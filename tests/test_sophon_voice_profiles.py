@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import asyncio
 import hashlib
+from threading import current_thread
 from types import SimpleNamespace
 
 import pytest
@@ -29,6 +30,44 @@ def voice_profiles():
         )
         for index, (key, value) in enumerate((("synthetic_a", 1.0), ("synthetic_b", 2.0)))
     }
+
+
+def test_launch_fences_terminal_batches_and_restores_engine(tmp_path, monkeypatch):
+    pytest.importorskip("torch")
+    web = pytest.importorskip("aiohttp.web")
+    core = SimpleNamespace(th=current_thread(), _tick=1)
+
+    class Render:
+        def __init__(self):
+            self.C = core
+            self.chunks = iter([1, 2])
+
+        def take(self, last, count):
+            return next(self.chunks, None)
+
+    engine = SimpleNamespace(__file__=tmp_path / "engine220.py", Render=Render, Session=object)
+    original_take, original_socket = Render.take, web.WebSocketResponse
+    monkeypatch.setenv("E2V2_KVC", "0")
+    monkeypatch.setenv("S220_E2B_ALL", "0")
+    monkeypatch.setattr(sophon_voice_profiles.importlib, "import_module", lambda _: engine)
+
+    def server(path):
+        assert path == tmp_path / "talker220_server.py"
+        assert engine.Session is not object
+        first, second = Render(), Render()
+        assert first.take(True, 2) == 1
+        assert first.take(True, 2) is None
+        assert second.take(True, 2) == 1
+        core._tick += 1
+        assert first.take(True, 2) == 2
+        raise RuntimeError("server exit")
+
+    with pytest.raises(RuntimeError, match="server exit"):
+        sophon_voice_profiles._launch(tmp_path, tmp_path, {}, 8120, run_server=server)
+
+    assert Render.take is original_take
+    assert engine.Session is object
+    assert web.WebSocketResponse is original_socket
 
 
 @pytest.mark.parametrize(("language", "voice"), [

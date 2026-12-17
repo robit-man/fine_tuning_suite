@@ -22,6 +22,7 @@ def load(path):
 
 def score(args):
     root = args.root
+    phase_only = load(root / 'qualification-contract.json').get('method') == 'phase-template'
     pins = load(args.teacher_manifest)
     for name, checksum in pins['files'].items():
         if digest(args.teacher / name) != checksum:
@@ -99,8 +100,10 @@ def score(args):
         summary.setdefault(group,{})[arm] = {'pairs':len(items),
             'median_cam':float(np.median([item['cam'] for item in items])),
             'median_ecapa':float(np.median([item['ecapa'] for item in items]))}
+    scope = ('Actual original-level matched speaker and baseline comparisons. Both CAM++ and ECAPA are external to the fitting-derived phase template.'
+             if phase_only else 'Actual original-level matched speaker and baseline comparisons. CAM++ is external to the joint acoustic optimizer; ECAPA is its frozen voice teacher measured again on held audio.')
     write_json(root / 'speaker.json', {
-        'scope':'Actual original-level matched speaker and baseline comparisons. CAM++ is external to the joint acoustic optimizer; ECAPA is its frozen voice teacher measured again on held audio.',
+        'scope':scope,
         'plan_sha256':digest(root/'lexical/plan.json'),'teacher_manifest_sha256':digest(args.teacher_manifest),
         'speaker_sha256':args.cam_sha256,'summary':summary,'previous_speaker_sha256':previous_pins,
         'reused_pairs':reused,'rows':rows,

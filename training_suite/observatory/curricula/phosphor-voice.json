@@ -8869,6 +8869,62 @@
       "note": "Prospectively freeze completed update 867; 280 original baseline captures and exact prior evidence reused, 280 actual new waveforms on identical registered source and default-native conditions. All 249 internal cases excluded from fitting, plus 31 original fitting native histories explicitly diagnostic. Both independent ASR clocks, external CAM++ and trained ECAPA teacher, original-level quality, actual mel/packet-join errors and unchanged strict guards. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-acoustic-retention-final.h3zonHdq"
     },
     {
+      "id": "parity-native-e2-packet-residual",
+      "title": "Measure native decoder phase residual independently of speech content",
+      "status": "done",
+      "estimate_minutes": 0,
+      "workflows": [
+        "phosphor-voice-native-e2-packet-residual-capture",
+        "phosphor-voice-native-e2-packet-residual-score"
+      ],
+      "note": "Actual direct measured-flow output reduced native default median 320ms packet modulation 8.56 to 2.30 dB but missed identity and word gates. Capture original native E2 mel for all 772 admitted same-voice fitting recordings, requiring exact previously captured held control graph. Remove each packet per-band offset, estimate cross-speaker fixed phase component on fitting sources only, and compare left-out fitting speakers and actual original/first/expanded internal mel. Do not apply a waveform correction or use held internal for optimization. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-packet-residual.8vRIhSdg All 772 original fitting mels exact graph control, 20 fitting speakers. Fitting template RMS .4243 native log-mel, strongest phase frame 14 .823, quiet .902. Leave-one-speaking-voice-out reduction of within-packet mel residual variance 18.3% human, 25.2% provider, 14.8% expressive human. Untouched internal original human 16.6% (quiet 21.6%), provider 20.0% (quiet 21.2%). Earlier flow candidate already removed much shared phase pattern, additional subtraction would worsen its feature error. This is common measured phase component, not an isolated waveform."
+    },
+    {
+      "id": "parity-native-e2-expresso-flow-targets",
+      "title": "Broaden measured native E2 with 8 supervised Expresso delivery directions",
+      "status": "running",
+      "estimate_minutes": 12,
+      "workflows": [
+        "phosphor-voice-native-e2-expresso-flow-whisper",
+        "phosphor-voice-native-e2-expresso-flow-targets"
+      ],
+      "note": "Five verified prior Expresso training corpora (1,401 sources) preserve original reserved scripts, source fingerprints and actor/text splits. 503 original-source CTC-exact candidates, 202 already have exact independently pinned Whisper; 301 new Whisper checks; 898 word/holdout exclusions preserved. Neutral, confused, enunciated, happy, sad, laugh, whisper and emphasis. Use independent same-reader different-text neutral enrollment, then actual measured native mel and existing exact codec features where available. No held audio opened. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-expresso-flow-targets.TU9frr7y"
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-phase-half",
+      "title": "Actual fitting-derived packet residual ablation, strength 0.5",
+      "status": "running",
+      "estimate_minutes": 12,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-phase-half-render",
+        "phosphor-voice-native-e2-acoustic-retention-phase-half-words",
+        "phosphor-voice-native-e2-acoustic-retention-phase-half-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-phase-half-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-phase-half-quality",
+        "phosphor-voice-native-e2-acoustic-retention-phase-half-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-phase-half-mel",
+        "phosphor-voice-native-e2-acoustic-retention-phase-half-decision"
+      ],
+      "note": "Fitting-only common packet phase template (772 recordings / 20 voices) at prospective amplitude 0.5. Apply zero-mean per-band correction to every native block including partial tail; verify each actual original baseline PCM exactly before regeneration through original causal HiFT. All 280 registered controls, internal word/identity/peak guards, external CAM++ and ECAPA, actual modulation and quality. Diagnostic only. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-phase-half.xLLsGgBQ"
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-phase-full",
+      "title": "Actual fitting-derived packet residual ablation, strength 1",
+      "status": "running",
+      "estimate_minutes": 12,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-phase-full-render",
+        "phosphor-voice-native-e2-acoustic-retention-phase-full-words",
+        "phosphor-voice-native-e2-acoustic-retention-phase-full-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-phase-full-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-phase-full-quality",
+        "phosphor-voice-native-e2-acoustic-retention-phase-full-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-phase-full-mel",
+        "phosphor-voice-native-e2-acoustic-retention-phase-full-decision"
+      ],
+      "note": "Fitting-only common packet phase template (772 recordings / 20 voices) at prospective amplitude 1. Apply zero-mean per-band correction to every native block including partial tail; verify each actual original baseline PCM exactly before regeneration through original causal HiFT. All 280 registered controls, internal word/identity/peak guards, external CAM++ and ECAPA, actual modulation and quality. Diagnostic only. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-phase-full.aOXwOUQH"
+    },
+    {
       "id": "deploy",
       "title": "Run blind listening and live voice tests, then deploy",
       "status": "planned"

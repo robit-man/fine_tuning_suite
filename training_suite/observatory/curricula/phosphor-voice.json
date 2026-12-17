@@ -5984,6 +5984,13 @@
       "note": "Frozen affine posterior calibrated on 24 independent native selection families. Same exposed evaluation native voiced recall 88.80→88.34%, unvoiced 95.53→95.93%; provider ≥6 st error still 2.10%. Native voiced and provider pitch gates missed. Preserve diagnostic and improve using fitting data. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-waveform-voicing-readout.5czzRl/calibration/report.json"
     },
     {
+      "id": "parity-eleven-provider-native-waveform-periodic-refinement",
+      "title": "Refine actual PCM pitch and voicing using harmonic and periodicity evidence",
+      "estimate_minutes": 4,
+      "status": "running",
+      "note": "24 epochs, frozen-parent warm start and epoch-zero comparator. Unchanged independent selection families. Add posterior-weighted harmonic features and a large F0 error penalty. Same exposed development evaluation; no release claim. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-waveform-voicing-periodic-refinement.qpwti6nq"
+    },
+    {
       "id": "parity-eleven-provider-native-psola-pitch-targets",
       "title": "Recover missing signed pitch target coverage with paired OLA resynthesis",
       "estimate_minutes": 3,

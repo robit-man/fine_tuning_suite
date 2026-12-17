@@ -21,6 +21,7 @@ from flask import Flask, Response, jsonify, request
 
 from training_suite.models.audio import DEFAULT_AUDIO_CONTRACT
 from training_suite.models.native_turn import MAX_ASSISTANT_TEXT_CHARS
+from training_suite.sophon_affect import split_affect
 from training_suite.sophon_acoustic_protocol import OUTPUT_SAMPLE_RATE as SAMPLE_RATE
 from training_suite.sophon_segment_pacing import SegmentPacing
 from training_suite.sophon_spoken_numeric import spell_english_money_and_dates
@@ -141,6 +142,7 @@ def _spell_english_multiplication(text: str) -> str:
 
 def validate_speech_text(text: str) -> None:
     """Accept finalized spoken text and the pinned upstream expressive markup."""
+    _, text = split_affect(text)
     stack: list[str] = []
     for match in MARKUP.finditer(text):
         value = match.group()
@@ -272,7 +274,8 @@ class SophonSpeech:
 
     def __init__(self, url: str, *, timeout_s: float = 45.0, voice: str | None = None,
                  allow_expression: bool = True, refresh_on_pcm: bool = False, end_fade_ms: int = 0,
-                 exclude_consumer_wait: bool = False, segment_pacing: SegmentPacing | None = None):
+                 exclude_consumer_wait: bool = False, segment_pacing: SegmentPacing | None = None,
+                 allow_affect: bool = False):
         endpoint = urlsplit(url)
         if (
             endpoint.scheme != "ws"
@@ -291,6 +294,7 @@ class SophonSpeech:
         self.timeout_s = timeout_s
         self.voice = voice
         self.allow_expression = allow_expression
+        self.allow_affect = allow_affect
         self.refresh_on_pcm = refresh_on_pcm
         self.end_fade_bytes = end_fade_ms * SAMPLE_RATE // 1_000 * 2
         self.exclude_consumer_wait = exclude_consumer_wait
@@ -356,6 +360,8 @@ class SophonSpeech:
             text = MARKUP.sub("", text).strip()
             if not text:
                 raise ValueError("plain speech requires speakable text")
+        elif split_affect(text)[0] is not None and (not self.allow_affect or language != "en"):
+            raise ValueError("Learned affect controls require an enabled English Sophon worker")
         if language == "en":
             text = _spell_english_multiplication(_spell_english_clock_times(_spell_english_temperatures(text)))
             text = spell_english_money_and_dates(text)
@@ -364,6 +370,7 @@ class SophonSpeech:
     def _stream_frames(
         self, text: str, language: str, cancelled: Event | None, *, final_text: Future[str] | None = None,
     ) -> Iterator[bytes | None]:
+        affect, text = split_affect(text)
         deadline = time.monotonic() + self.timeout_s
         utterance_deadline = deadline + MAX_AUDIO_BYTES / (2 * SAMPLE_RATE)
         total = 0
@@ -375,6 +382,8 @@ class SophonSpeech:
             pacing = self.segment_pacing
             if pacing is not None:
                 start["segment_pacing"] = {"style": pacing.style, "strength": pacing.strength}
+            if affect is not None:
+                start["affect"] = affect.as_dict()
             socket.send(json.dumps(start))
 
             def send_text(value: str) -> None:
@@ -397,7 +406,9 @@ class SophonSpeech:
                     acknowledgements["segment_pacing.ready"] = {"type": "segment_pacing.ready", **start["segment_pacing"]}
                 if self.voice is not None:
                     acknowledgements["voice.ready"] = {"type": "voice.ready", "voice": self.voice, "language": language}
-                pacing_deadline = deadline if pacing is None else min(deadline, time.monotonic() + 5)
+                if affect is not None:
+                    acknowledgements["affect.ready"] = {"type": "affect.ready", **affect.as_dict()}
+                control_deadline = deadline if pacing is None and affect is None else min(deadline, time.monotonic() + 5)
                 ready = not acknowledgements
                 if ready:
                     submit_text()
@@ -406,16 +417,22 @@ class SophonSpeech:
                         return
                     if ready and not ended and final_text is not None and final_text.done():
                         complete, _ = self._prepare_text(final_text.result(), language)
+                        final_affect, complete = split_affect(complete)
+                        if final_affect != affect:
+                            raise SophonSpeechError("final affect differs from the committed speech")
                         if complete != text:
                             if not complete.startswith(text) or not complete[len(text)].isspace():
                                 raise SophonSpeechError("final speech differs from the committed sentence")
                             send_text(complete[len(text):].lstrip())
                         finish_input()
                     pacing_ready = "segment_pacing.ready" not in acknowledgements
-                    remaining = (deadline if pacing_ready else pacing_deadline) - time.monotonic()
+                    affect_ready = "affect.ready" not in acknowledgements
+                    remaining = (deadline if pacing_ready and affect_ready else control_deadline) - time.monotonic()
                     if remaining <= 0:
                         if not pacing_ready:
                             raise SophonSpeechError("Sophon did not confirm segment pacing")
+                        if not affect_ready:
+                            raise SophonSpeechError("Sophon did not confirm the selected affect")
                         raise SophonSpeechDeadlineExceeded("Sophon synthesis deadline exceeded")
                     try:
                         frame = socket.recv(timeout=min(remaining, 0.05) if cancelled is not None else remaining)
@@ -423,6 +440,8 @@ class SophonSpeech:
                         if cancelled is None:
                             if not pacing_ready:
                                 raise SophonSpeechError("Sophon did not confirm segment pacing") from exc
+                            if not affect_ready:
+                                raise SophonSpeechError("Sophon did not confirm the selected affect") from exc
                             raise SophonSpeechDeadlineExceeded("Sophon synthesis deadline exceeded") from exc
                         if final_text is not None:
                             yield None
@@ -431,6 +450,7 @@ class SophonSpeech:
                         return
                     if not ready:
                         message = ("Sophon did not confirm segment pacing" if not pacing_ready
+                                   else "Sophon did not confirm the selected affect" if "affect.ready" in acknowledgements
                                    else "Sophon did not confirm the configured voice")
                         try:
                             event = json.loads(frame) if isinstance(frame, str) else None
@@ -438,7 +458,7 @@ class SophonSpeech:
                             raise SophonSpeechError(message if not pacing_ready else "invalid Sophon voice acknowledgement") from exc
                         kind = event.get("type") if isinstance(event, dict) else None
                         if not isinstance(kind, str) or kind not in acknowledgements or event != acknowledgements[kind]:
-                            detail = event.get("detail") if isinstance(event, dict) else None
+                            detail = (event.get("detail") or event.get("message")) if isinstance(event, dict) else None
                             raise SophonSpeechError(detail or message)
                         del acknowledgements[kind]
                         ready = not acknowledgements

@@ -43,6 +43,33 @@ class LocalWorker(SophonSpeech):
         yield socket
 
 
+def test_learned_affect_is_metadata_and_not_spoken():
+    worker = LocalWorker(allow_affect=True)
+    worker.frames_to_return = [
+        '{"type":"affect.ready","style":"sadness","grade":"light"}',
+        b"\x00\x10", '{"type":"done"}',
+    ]
+    assert list(worker.frames("[affect=sadness:light] [sigh] I miss that place.", "en")) == [b"\x00\x10"]
+    assert worker.sockets[0].sent == [
+        {"type": "start", "lang": "en", "voice": "brand_en",
+         "affect": {"style": "sadness", "grade": "light"}},
+        {"type": "text", "t": "[sigh] I miss that place."},
+        {"type": "end"},
+    ]
+
+
+@pytest.mark.parametrize("text", [
+    "[affect=unknown:light] Hello.",
+    "Hello. [affect=joy:light] Again.",
+    "[affect=joy:strong] [affect=sadness:light] Hello.",
+])
+def test_wrong_affect_markup_never_opens_the_worker(text):
+    worker = LocalWorker(allow_affect=True)
+    response = create_app(worker).test_client().post("/synthesize/stream", json={"text": text})
+    assert response.status_code == 422
+    assert not worker.sockets
+
+
 def test_wav_and_batch_passthrough():
     worker = LocalWorker()
     client = create_app(worker).test_client()

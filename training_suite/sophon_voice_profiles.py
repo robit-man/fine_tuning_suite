@@ -27,6 +27,7 @@ from types import FunctionType
 from typing import TYPE_CHECKING
 
 from training_suite.sophon_causal_drain import fence_terminal_drains
+from training_suite.sophon_affect import AffectCue, AffectProfile, install_renderer
 
 if TYPE_CHECKING:
     from torch import Tensor
@@ -125,16 +126,25 @@ def _with_local_cache(function: Callable, name: str) -> FunctionType:
 
 def _session_class(
     stock_session: type, profiles: Mapping[str, VoicePrompt], prompt_kv: Callable | None = None,
+    affect_profile: AffectProfile | None = None,
 ) -> type:
     import torch
 
     class ProfiledSession(stock_session):
         def __init__(self, core, lang, voice_key, emit):
+            self._affect_cue = None
+            if isinstance(voice_key, str) and "\x1f" in voice_key:
+                voice_key, style, grade = voice_key.split("\x1f")
+                if affect_profile is None or lang != "en":
+                    raise ValueError("Learned affect is unavailable for this speech worker")
+                self._affect_cue = AffectCue(style, grade)
             self._profile_name = _select_voice(lang, voice_key, profiles)
             self._profile_renderer = None
             super().__init__(core, lang, voice_key, emit)
 
         def refresh(self, core, j, curj=0):
+            if self._affect_cue is not None:
+                self.R.affect_cue = self._affect_cue
             if self._profile_name is not None and self.R is not self._profile_renderer:
                 old = self.R.v2
                 if (
@@ -164,7 +174,8 @@ def _session_class(
     return ProfiledSession
 
 
-def _websocket_class(stock_socket: type, profiles: Mapping[str, VoicePrompt]) -> type:
+def _websocket_class(stock_socket: type, profiles: Mapping[str, VoicePrompt],
+                     affect_profile: AffectProfile | None = None) -> type:
     from aiohttp import WSCloseCode, WSMessage, WSMsgType
 
     class ProfiledWebSocket(stock_socket):
@@ -189,9 +200,25 @@ def _websocket_class(stock_socket: type, profiles: Mapping[str, VoicePrompt]) ->
                 await self.send_json({"type": "error", "code": "invalid_voice", "message": str(exc)})
                 await self.close(code=WSCloseCode.POLICY_VIOLATION)
                 return WSMessage(WSMsgType.CLOSED, None, None)
+            cue = None
+            try:
+                if "affect" in event:
+                    value = event["affect"]
+                    if (affect_profile is None or language != "en" or not isinstance(value, dict)
+                            or set(value) != {"style", "grade"}):
+                        raise ValueError("Learned affect is unavailable or invalid for this speech worker")
+                    cue = AffectCue(**value)
+            except ValueError as exc:
+                await self.send_json({"type": "error", "code": "invalid_affect", "message": str(exc)})
+                await self.close(code=WSCloseCode.POLICY_VIOLATION)
+                return WSMessage(WSMsgType.CLOSED, None, None)
             self._voice_selected = True
             if profile is not None:
                 await self.send_json({"type": "voice.ready", "voice": profile, "language": language})
+            if cue is not None:
+                await self.send_json({"type": "affect.ready", **cue.as_dict()})
+                event["voice"] = "\x1f".join((event.get("voice") or "", cue.style, cue.grade))
+                return WSMessage(WSMsgType.TEXT, json.dumps(event), message.extra)
             return message
 
     return ProfiledWebSocket
@@ -218,13 +245,16 @@ def _launch(engine_dir: Path, model_dir: Path, profiles: Mapping[str, VoicePromp
                 raise RuntimeError("Sophon KV module was imported from an unexpected directory")
             prompt_kv = kv.prompt_kv
         stock_session = engine.Session
-        profiled_session = _session_class(stock_session, profiles, prompt_kv)
+        affect_path = model_dir / "affect-controls.json"
+        affect_profile = AffectProfile.load(affect_path) if affect_path.is_file() else None
+        profiled_session = _session_class(stock_session, profiles, prompt_kv, affect_profile)
         stock_take = fence_terminal_drains(engine)
+        restore_affect = install_renderer(engine, affect_profile) if affect_profile is not None else None
         try:
             engine.Session = profiled_session
             # The original server creates this response before it constructs its
             # first Session. Intercept only the start frame in this worker process.
-            web.WebSocketResponse = _websocket_class(stock_socket, profiles)
+            web.WebSocketResponse = _websocket_class(stock_socket, profiles, affect_profile)
             if run_server is None:
                 runpy.run_path(str(server), run_name="__main__")
             else:
@@ -233,6 +263,8 @@ def _launch(engine_dir: Path, model_dir: Path, profiles: Mapping[str, VoicePromp
             web.WebSocketResponse = stock_socket
             engine.Session = stock_session
             engine.Render.take = stock_take
+            if restore_affect is not None:
+                restore_affect()
     finally:
         sys.argv = saved_argv
         sys.path[:] = saved_path

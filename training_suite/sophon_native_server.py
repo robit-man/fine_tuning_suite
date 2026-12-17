@@ -16,7 +16,7 @@ PROFILE_SCHEMA = "robit.sophon-native-server.v1"
 _REQUIRED = {"schema", "model", "donor_config", "connector", "system_prompt", "speech_worker_url"}
 _OPTIONAL = {"language", "voice", "max_new_tokens", "max_input_frames", "mcp", "qwen4",
              "donor_projector", "donor_safetensors", "prism_video", "speech_expression", "phosphor_harness",
-             "speech_end_fade_ms", "speech_worker_variants"}
+             "speech_end_fade_ms", "speech_worker_variants", "speech_affect"}
 _QWEN4_PINS = {"tokenizer_sha256", "encoder_sha256"}
 _QWEN4_INT8_KERNEL_FLAGS = ("fused_int8_decode", "fused_int8_prefill")
 _QWEN4_BF16_KERNEL_FLAGS = ("fused_bf16_decode", "fused_bf16_prefill")
@@ -32,21 +32,16 @@ _EXPRESSION_LEVELS = (
     "Use vivid, exuberant delivery when the mood supports it. For difficult emotions, convey the requested "
     "feeling strongly and appropriately. A cue and a focused emphasis span can work together.",
 )
-_EXPRESSION_GRAMMAR = (
-    "Use only these exact point cues when appropriate: [breath], [laughter], [sigh], [cry], and [gasp]. "
-    "Use <strong> and </strong> around a word or short phrase for emphasis. "
-    "Fear can use [gasp] when startled, [breath] to gather composure, or emphasis for urgency. "
-    "Express requested anger with firm words and focused emphasis. "
-    "An ordinary or factual reply can be plain."
-)
+def _speech_prompt(prompt: str, level: int | None, allow_affect: bool = False) -> str:
+    from training_suite.sophon_affect import AFFECT_GUIDANCE, POINT_CUE_GUIDANCE
 
-
-def _speech_prompt(prompt: str, level: int | None) -> str:
     if level is None:
-        return prompt
+        return f"{prompt.rstrip()}\n\n{POINT_CUE_GUIDANCE}\n{AFFECT_GUIDANCE}" if allow_affect else prompt
     policy = "For the final spoken reply, preserve the requested words, facts, and tool results. " + _EXPRESSION_LEVELS[level]
     if level > 0:
-        policy += " " + _EXPRESSION_GRAMMAR
+        policy += " " + POINT_CUE_GUIDANCE
+        if allow_affect:
+            policy += " " + AFFECT_GUIDANCE
     return f"{prompt.rstrip()}\n\n{policy}"
 
 
@@ -79,6 +74,8 @@ def read_profile(path: Path) -> dict:
     if (not isinstance(profile, dict) or not _REQUIRED <= profile.keys() <= _REQUIRED | _OPTIONAL
             or profile["schema"] != PROFILE_SCHEMA):
         raise ValueError("invalid Sophon native server profile")
+    if type(profile.get("speech_affect", False)) is not bool:
+        raise ValueError("speech_affect must be a boolean")
     donor_sources = profile.keys() & {"donor_projector", "donor_safetensors"}
     if len(donor_sources) != 1:
         raise ValueError("choose exactly one acoustic donor source")
@@ -390,7 +387,8 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
                                 "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest()}
     expression = profile.get("speech_expression")
     worker_options = {"voice": profile.get("voice"), "allow_expression": expression != 0,
-                      "end_fade_ms": profile.get("speech_end_fade_ms", 0)}
+                      "end_fade_ms": profile.get("speech_end_fade_ms", 0),
+                      "allow_affect": profile.get("speech_affect", False)}
     variants = profile.get("speech_worker_variants", {})
     speech_workers = {None: SophonSpeech(profile["speech_worker_url"], **worker_options)}
     for name, settings in variants.items():
@@ -415,7 +413,7 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
         metadata["speech_expression"] = expression
     if profile.get("speech_end_fade_ms", 0):
         metadata["speech_end_fade_ms"] = profile["speech_end_fade_ms"]
-    messages = [{"role": "system", "content": _speech_prompt(prompt, expression)},
+    messages = [{"role": "system", "content": _speech_prompt(prompt, expression, profile.get("speech_affect", False))},
                 {"role": "user", "content": ""}]
     options = {"language": profile["language"], "max_new_tokens": profile["max_new_tokens"]}
     mcp_settings = profile.get("mcp")

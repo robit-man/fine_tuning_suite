@@ -9616,7 +9616,7 @@
     {
       "id": "parity-native-e2-acoustic-retention-provider-rich-final",
       "title": "Provider-rich frozen actual final qualification",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 25,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-provider-rich-final-render",
@@ -9629,7 +9629,7 @@
         "phosphor-voice-native-e2-acoustic-retention-provider-rich-final-decision",
         "phosphor-voice-native-e2-acoustic-retention-provider-rich-final-physical-level"
       ],
-      "note": "Exact original stock/source registration and checkpoint contract will be bound as the provider-rich fitter becomes ready; all actual independent gates unchanged. Actual fit contract and original frozen evaluation inputs now sealed. Render and CPU observers waiting. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-final.xJFrTFMn/inputs.sha256 Verified full optimizer and release receipt; actual full endpoint capture started."
+      "note": "Exact original stock/source registration and checkpoint contract will be bound as the provider-rich fitter becomes ready; all actual independent gates unchanged. Actual fit contract and original frozen evaluation inputs now sealed. Render and CPU observers waiting. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-final.xJFrTFMn/inputs.sha256 Verified full optimizer and release receipt; actual full endpoint capture started. Full actual endpoint completed. Word retention 117/161 human,33/41 provider same,33/41 provider default,5/6 native; 3/0/1/0 final losses. 244/280 lower packet modulation, zero peaks. Four strict cohort gates failed. Operator subsequently authorized active bundle release based on original-level listening; separate release evidence."
     },
     {
       "id": "parity-native-e2-repaired-stock-replay",
@@ -9700,7 +9700,7 @@
     {
       "id": "parity-native-e2-expressive-development",
       "title": "Independent human expressive development reconstruction and default transfer",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 65,
       "workflows": [
         "phosphor-voice-native-e2-expressive-development-selection",
@@ -9714,7 +9714,32 @@
         "phosphor-voice-native-e2-expressive-development-quality",
         "phosphor-voice-native-e2-expressive-development-events"
       ],
-      "note": "/eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-expressive-development.aFGCNmgY. 78 publisher development recordings (16 actor/script groups, 39 each ex03 and ex04, eight styles); all source text, audio and speakers disjoint from the combined acoustic fit. Source actor original and default native voice transfer for every recording, 156 cases per checkpoint. Stock, dense100 warmstart, provider-rich endpoint and actual original human references. Preserve all word/identity/peak/packet/cue contrast misses. Development diagnostic only. Frozen independent YAMNet AudioSet event probabilities on original human and each generated route, with matched neutral laughter and whisper comparisons."
+      "note": "/eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-expressive-development.aFGCNmgY. 78 publisher development recordings (16 actor/script groups, 39 each ex03 and ex04, eight styles); all source text, audio and speakers disjoint from the combined acoustic fit. Source actor original and default native voice transfer for every recording, 156 cases per checkpoint. Stock, dense100 warmstart, provider-rich endpoint and actual original human references. Preserve all word/identity/peak/packet/cue contrast misses. Development diagnostic only. Frozen independent YAMNet AudioSet event probabilities on original human and each generated route, with matched neutral laughter and whisper comparisons. All 546 distinct PCM ASR, quality, prosody and event tracks and 1248 speaker comparisons sealed. Initial speaker root metadata failure recovered on exact same PCM. Source-actor/default word retention warm71/78 and64/78, rich57/78 and62/78; rich default lost 4 final anchors. All human dev cohorts remain diagnostic."
+    },
+    {
+      "id": "parity-native-e2-provider-rich-release",
+      "title": "Operator-approved provider-rich active voice bundle publication",
+      "status": "done",
+      "estimate_minutes": 30,
+      "workflows": [
+        "phosphor-voice-native-e2-provider-rich-package",
+        "phosphor-voice-native-e2-provider-rich-publication",
+        "phosphor-voice-native-e2-provider-rich-package-diagnostic",
+        "phosphor-voice-native-e2-provider-rich-runtime-package"
+      ],
+      "note": "/eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-release.CarwgoGB. Operator listened to original provider-rich and repair100 PCM, approved provider-rich endpoint after wider affectation trial. Exact active native E2 full-weight package and all 280 original-PCM outputs verified before replacing both HF speech E2 bundle components. Preserve full strict independent cohort misses; user listening approval separately documented. Standalone CUDA merge differed for 4 ff.ff.2 tensors; actual original runtime module export and fresh-process package replay verified 280/280 exact PCM and mel. 3,173,884,452 bytes (unchanged size), 21 changed/588 unchanged tensors. Both HF active weight repos updated and anonymous metadata verified. Local normal updater downloaded both active bundle copies to matching SHA. Phosphor 8d906d3f15ca9957b8f635ccf6078a2da7b77e49, Prism 871f1251c6d7f719c19b8b5ad114c5e00f587fcc."
+    },
+    {
+      "id": "parity-native-e2-live-affect-deployment",
+      "title": "Contextual affect selection and live workstation Prism deployment",
+      "status": "running",
+      "estimate_minutes": 40,
+      "workflows": [
+        "phosphor-voice-native-e2-live-affect-runtime",
+        "phosphor-voice-native-e2-live-affect-prism",
+        "phosphor-voice-native-e2-live-affect-qualification"
+      ],
+      "note": "Operator requests contextual automatic natural cue selection and local Prism/harness deployment. New acoustic bundle already downloaded by normal updater. Implement optional conversation-selected full learned affect profile with exact spoken text and native events, per-request acknowledged delivery metadata. Integrated live Talker qualification and physical interaction follow."
     },
     {
       "id": "deploy",

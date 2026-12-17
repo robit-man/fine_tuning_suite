@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1622,
+  "revision": 1623,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5827,7 +5827,7 @@
       "title": "Independently screen paired pitch training targets for word retention",
       "status": "running",
       "estimate_minutes": 6,
-      "note": "158 acoustically admitted targets, 158 exact registered stock-clock reuses. CTC running; Whisper-only retry recovered stale incomplete shard catalogs after a startup log race. Require no added edits or lost word anchors for admission. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-paired-pitch-targets.BzOASL/lexical"
+      "note": "158/158 target CTC complete, 158 paired exact registered stock-clock reuses. Whisper retry uses identical hardlinked PCM within receipt after startup path rejection; independent recognition active. Require no additional edits or lost word anchors. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-paired-pitch-targets.BzOASL/lexical"
     },
     {
       "id": "parity-eleven-provider-original-source-operator-thump-response",

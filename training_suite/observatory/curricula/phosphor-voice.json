@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1711,
+  "revision": 1714,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -8464,7 +8464,7 @@
     {
       "id": "parity-native-continuous-provider-harmonicity-policy",
       "title": "Learn provider-grade breathiness from measured continuous harmonic response",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 10,
       "workflows": [
         "phosphor-voice-native-continuous-hnr-grade-fit",
@@ -8472,19 +8472,19 @@
         "phosphor-voice-native-continuous-hnr-grade-words",
         "phosphor-voice-native-continuous-hnr-grade-speaker"
       ],
-      "note": "Physical response screens complete, waiting for independently retained original-level word targets before learning. Fit on family-disjoint stock word HNR curves and render the reserved native calibration with actual acoustic and voice-retention guards. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-continuous-provider-harmonicity-policy.ZSJt6Ppa Fit supervisor waits for complete independently word- and speaker-checked physical probes; then 80 CPU epochs and actual native waveform calibration. Word/identity supervisors wait on the frozen replay."
+      "note": "Physical response screens complete, waiting for independently retained original-level word targets before learning. Fit on family-disjoint stock word HNR curves and render the reserved native calibration with actual acoustic and voice-retention guards. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-continuous-provider-harmonicity-policy.ZSJt6Ppa Fit supervisor waits for complete independently word- and speaker-checked physical probes; then 80 CPU epochs and actual native waveform calibration. Word/identity supervisors wait on the frozen replay. 80 CPU epochs completed. Actual physical calibration selected epoch 0 unchanged score 2.80517; all 138 grade replays byte-exact baseline, zero distinct waveforms. No harmonicity authority achieved."
     },
     {
       "id": "parity-native-voiced-aligned-continuous-pitch",
       "title": "Preserve native articulation using phase-aligned voiced-only continuous pitch",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 10,
       "workflows": [
         "phosphor-voice-native-voiced-aligned-pitch",
         "phosphor-voice-native-voiced-aligned-pitch-words",
         "phosphor-voice-native-voiced-aligned-pitch-speaker"
       ],
-      "note": "Full continuous phase-vocoder response moved actual pitch accurately but word and clone retention still miss. Test generic bounded envelope alignment followed by inside-voicing phase alignment and exact duration/unvoiced preservation across all same fixed controls and grades, including misses. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-voiced-aligned-continuous-pitch.31FVh77g All 402 adjusted targets attempted, 400 emitted and 299 acoustically admitted. Median fixed voice retention .793 vs direct .873; signed pitch ratio .994. Grade .785 vs direct .889; oversampled peak median -4.845 dBFS. Both clocks queued behind prior active continuous pitch word audit to reuse complete receipts."
+      "note": "Full continuous phase-vocoder response moved actual pitch accurately but word and clone retention still miss. Test generic bounded envelope alignment followed by inside-voicing phase alignment and exact duration/unvoiced preservation across all same fixed controls and grades, including misses. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-voiced-aligned-continuous-pitch.31FVh77g All 402 adjusted targets attempted, 400 emitted and 299 acoustically admitted. Median fixed voice retention .793 vs direct .873; signed pitch ratio .994. Grade .785 vs direct .889; oversampled peak median -4.845 dBFS. Both clocks queued behind prior active continuous pitch word audit to reuse complete receipts. Absolute unique 140/329 both exact, 299/329 final anchors, zero sample or intersample clips. Separate grade retains 7/14, final anchors 12/14. CAM++ .871 and ECAPA .826, better ECAPA than direct learned grades (.744), but word and voiced support qualification remain failed."
     },
     {
       "id": "parity-native-seed-rehearsal",
@@ -8504,7 +8504,7 @@
     {
       "id": "parity-native-causal-decoder-batches",
       "title": "Qualify native E2 and HiFT state advancement across final decoder batches",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 12,
       "workflows": [
         "phosphor-voice-native-causal-decoder-batches",
@@ -8512,9 +8512,37 @@
         "phosphor-voice-native-causal-decoder-ctc",
         "phosphor-voice-native-causal-decoder-whisper",
         "phosphor-voice-native-causal-decoder-speaker",
-        "phosphor-voice-native-causal-scheduler"
+        "phosphor-voice-native-causal-scheduler",
+        "phosphor-harness-causal-runtime-backport"
       ],
-      "note": "Fixed-frame 56 original + 19 alternate schedules, 300 total replays, exact stock reconstruction and preserved duration. Compare separate E2/HiFT serialization and combined chronological state advancement; check independent ASR and original-level acoustics. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-causal-decoder-batches.7fWB2vp6 300/300 replays exact duration, original stock exact on 75/75. E2 serialization alone equalized 4/19 changed pairs, HiFT alone 0/19, both 19/19. 149 distinct new waveforms under independent CTC/Whisper with all 300 logical comparisons kept. Existing actual scheduler fence test on 112 captures launched; shipped pinned Suite predates fence."
+      "note": "Fixed-frame 56 original + 19 alternate schedules, 300 total replays, exact stock reconstruction and preserved duration. Compare separate E2/HiFT serialization and combined chronological state advancement; check independent ASR and original-level acoustics. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-causal-decoder-batches.7fWB2vp6 300/300 replays exact duration, original stock exact on 75/75. E2 serialization alone equalized 4/19 changed pairs, HiFT alone 0/19, both 19/19. 149 distinct new waveforms under independent CTC/Whisper with all 300 logical comparisons kept. Existing actual scheduler fence test on 112 captures launched; shipped pinned Suite predates fence. Actual native Core._loop with existing terminal-drain fence produced 112/112 byte-identical causal references, all 56 initial-phase pairs exact, all actual batches one and all adapter windows unchanged. Causal timing passed all 112. Original 56 script ASR stock exact 38, final 53, edits 17/29. Causal both exact 36, final 54, edits 16/33, one lost final anchor, 50/56 word-retained. Separate 7/7 retained with 5 exact and 6 final as stock. No clips on 149 new unique PCM. Broad word retention missed; deployment backport candidate 676148a pushed after 11 tests; publication held pending repair."
+    },
+    {
+      "id": "parity-native-causal-training-archive",
+      "title": "Rebuild original native training and held sources on the deterministic production decoder",
+      "status": "done",
+      "estimate_minutes": 7,
+      "workflows": [
+        "phosphor-voice-native-causal-training-archive",
+        "phosphor-voice-native-causal-training-mels"
+      ],
+      "note": "Await independent word timing on causal factorial; rebase 56 original scripts and preserved Talker frames using 112 exact actual scheduler replays. Preserve frozen family partitions, original reference links, full original-level PCM and exact ASR lineage, recapture all causal native mels. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-causal-training-archive.ZsKcNNNE Built independent causal archives of all 56 original scripts, 51 PCM changed, all frames exact, words reused; regenerated all 56 native mel features with exact causal PCM replay. GPU lease released."
+    },
+    {
+      "id": "parity-native-causal-terminal-mel-fit",
+      "title": "Train and independently measure native terminal articulation repair on the causal acoustic clock",
+      "status": "running",
+      "estimate_minutes": 8,
+      "workflows": [
+        "phosphor-voice-native-causal-terminal-mel-fit",
+        "phosphor-voice-native-causal-terminal-mel-replay",
+        "phosphor-voice-native-causal-terminal-mel-words",
+        "phosphor-voice-native-causal-terminal-mel-ctc",
+        "phosphor-voice-native-causal-terminal-mel-whisper",
+        "phosphor-voice-native-causal-terminal-mel-speaker",
+        "phosphor-voice-native-causal-terminal-mel-selection"
+      ],
+      "note": "31 fit families with three independent better old E2 mel targets replayed through causal HiFT, identity rehearsal otherwise. 372 actual CPU updates, fixed epochs 4, 8 and 12, 111 fitting/internal actual PCM replays. Require independent words, final anchors, peak and identity; separate 7 families sealed for selection. Feasibility pilot; insufficient for broad parity. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-causal-terminal-mel-fit.msn2V2vQ Fixed calibration gate requires all fitting and internal words retained, zero peak misses, median paired similarity >= .99 on both, at least one independently improved fitting repair and one independent calibration improvement. Only a selected checkpoint opens seven separate validation families."
     },
     {
       "id": "deploy",

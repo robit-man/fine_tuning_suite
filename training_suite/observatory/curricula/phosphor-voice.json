@@ -8941,7 +8941,7 @@
     {
       "id": "parity-native-e2-packet-source-isolation",
       "title": "Isolate native phase correction from original speaker pitch and excitation",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 5,
       "workflows": [
         "phosphor-voice-native-e2-packet-source-render",
@@ -8949,17 +8949,35 @@
         "phosphor-voice-native-e2-packet-source-speaker",
         "phosphor-voice-native-e2-packet-source-decision"
       ],
-      "note": "Half-strength fitted all-band phase correction lowers actual packet modulation by 2.1–2.4 dB paired median and improves same-source human/provider identity medians, but most default paired voices miss .98. Prospectively isolate original pitch/excitation exactly with all-band half and first-four-low-mel full residual on all 78 default-native controls (47 internal +31 fitting diagnostic). Check original PCM and every native source waveform hash, actual physical and external speaker evidence. Narrow diagnostic only; no bypass of broad word/voice gates. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-packet-source-probe.qLgEIxeK"
+      "note": "Half-strength fitted all-band phase correction lowers actual packet modulation by 2.1–2.4 dB paired median and improves same-source human/provider identity medians, but most default paired voices miss .98. Prospectively isolate original pitch/excitation exactly with all-band half and first-four-low-mel full residual on all 78 default-native controls (47 internal +31 fitting diagnostic). Check original PCM and every native source waveform hash, actual physical and external speaker evidence. Narrow diagnostic only; no bypass of broad word/voice gates. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-packet-source-probe.qLgEIxeK All 78 original controls exact. First-four-band correction with source pitch and excitation locked preserved both paired voice scores >=.98 on 6/6 native default internal, 40/41 provider default internal and 28/31 fitting controls. Internal median packet modulation 8.557 to 3.185 dB native and 8.883 to 5.315 provider. Broader dual-ASR and voice gates remain mandatory."
     },
     {
       "id": "parity-native-e2-waveform-phase-gradient-isolation",
       "title": "Isolate native waveform phase gradient instability",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 5,
       "workflows": [
         "phosphor-voice-native-e2-waveform-gradient-isolation"
       ],
-      "note": "Original actual waveform-retention fit clipped all first 551 updates (median gradient norm 57.4, max 5981.9). Frozen update 400 changed held measured source mel very little. Diagnose 13 prospectively sampled fitting cases at identical forward PCM with full source phase derivative versus carrying the same forward pitch by value. Measure supervised mel gradient, weighted actual speaker/phone waveform gradient, magnitude and direction, no optimizer update. No held source or gate adjustment. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-waveform-gradient-isolation.jdTkVDbA"
+      "note": "Original actual waveform-retention fit clipped all first 551 updates (median gradient norm 57.4, max 5981.9). Frozen update 400 changed held measured source mel very little. Diagnose 13 prospectively sampled fitting cases at identical forward PCM with full source phase derivative versus carrying the same forward pitch by value. Measure supervised mel gradient, weighted actual speaker/phone waveform gradient, magnitude and direction, no optimizer update. No held source or gate adjustment. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-waveform-gradient-isolation.jdTkVDbA All 13 fixed-source derivative forwards reproduce byte-identical PCM. Median weighted waveform gradient norm 57.65 to 3.69, maximum 2212.42 to 16.72; median per-case reduction 20.53x. Reason to balance true forward waveform loss derivatives in next native fitting run."
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-phase-low-four-fixed-source",
+      "title": "Full native low-four-band fixed-source PCM and word/identity qualification",
+      "status": "running",
+      "estimate_minutes": 25,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-phase-low-four-fixed-source-render",
+        "phosphor-voice-native-e2-acoustic-retention-phase-low-four-fixed-source-words",
+        "phosphor-voice-native-e2-acoustic-retention-phase-low-four-fixed-source-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-phase-low-four-fixed-source-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-phase-low-four-fixed-source-quality",
+        "phosphor-voice-native-e2-acoustic-retention-phase-low-four-fixed-source-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-phase-low-four-fixed-source-mel",
+        "phosphor-voice-native-e2-acoustic-retention-phase-low-four-fixed-source-physical",
+        "phosphor-voice-native-e2-acoustic-retention-phase-low-four-fixed-source-decision"
+      ],
+      "note": "Original causal HiFT correction learned from 772 fitting recordings; preserve original source pitch and excitation in every causal window. Reuse all 280 original controls and 78 already verified candidate diagnostics; additionally render 202 held same-voice cases. Both independent actual PCM word clocks, unchanged speaker and word gates, final anchor, peak and packet modulation. No playback during overnight automation. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-phase-low-four-fixed-source.srQKkK1R"
     },
     {
       "id": "deploy",

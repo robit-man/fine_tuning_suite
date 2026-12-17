@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1730,
+  "revision": 1734,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -8693,8 +8693,8 @@
     {
       "id": "parity-native-committed-provider-delivery-fit",
       "title": "Train shared graded cue conditions from validated provider-native code frames",
-      "status": "running",
-      "estimate_minutes": 17,
+      "status": "failed",
+      "estimate_minutes": 0,
       "workflows": [
         "phosphor-voice-native-committed-provider-delivery-fit",
         "phosphor-voice-native-committed-provider-delivery-generated",
@@ -8705,7 +8705,44 @@
         "phosphor-voice-native-committed-provider-delivery-ctc",
         "phosphor-voice-native-committed-provider-delivery-whisper"
       ],
-      "note": "Ten independently qualified directed fitting targets, 8 styles: anger/fear/sadness/sly/suggestive/sultry/surprise/whisper. Shared native condition weights with 31 unrelated fitting-only rehearsal sources, 80 updates, fixed epoch4/8. Neutral exact zero; all calibration examples excluded from updates. Actual autoregressive generated histories and committed code projection evaluated before choosing any release. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-committed-provider-delivery-fit.0JzCixV8 All 80 fitting updates complete, two fixed checkpoints saved. Actual generation panel contains 24 eligible grade directions on five scripts, 38 unsupported fitting/internal directions retained as misses, seven separate cases sealed. 101 actual generated utterances and 197 fixed waveform comparisons queued. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-committed-provider-delivery-generated.vLWqRnps"
+      "note": "Ten independently qualified directed fitting targets, 8 styles: anger/fear/sadness/sly/suggestive/sultry/surprise/whisper. Shared native condition weights with 31 unrelated fitting-only rehearsal sources, 80 updates, fixed epoch4/8. Neutral exact zero; all calibration examples excluded from updates. Actual autoregressive generated histories and committed code projection evaluated before choosing any release. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-committed-provider-delivery-fit.0JzCixV8 All 80 fitting updates complete, two fixed checkpoints saved. Actual generation panel contains 24 eligible grade directions on five scripts, 38 unsupported fitting/internal directions retained as misses, seven separate cases sealed. 101 actual generated utterances and 197 fixed waveform comparisons queued. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-committed-provider-delivery-generated.vLWqRnps Complete 101/101 actual generated histories and exact replays, 197 decoder output WAVs, 190 distinct new independent dual-ASR. 121/190 both exact, 190 final anchors and zero clips. At every strong internal route 0/7 retain original word checks, both axes family-balanced loss exceeds zero and no ordered word grades with all guards. No deploy; separate validation sealed."
+    },
+    {
+      "id": "parity-native-automated-quality",
+      "title": "Independent reference-free speech enhancement quality diagnostics",
+      "status": "done",
+      "estimate_minutes": 0,
+      "workflows": [
+        "phosphor-voice-native-automated-quality-models",
+        "phosphor-voice-native-automated-quality-generated",
+        "phosphor-voice-native-automated-quality-provider"
+      ],
+      "note": "Pinned official TorchAudio SQUIM objective predictions of STOI/PESQ/SI-SDR, original-level PCM resampled to the model 16 kHz input. Compare actual generated cue panel and original provider/converted native teacher on full partitions. Ancillary independent estimated speech quality and audibility, separate from ASR timing/word/identity and human naturalness/affect gates. No playback. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-automated-quality-models.2vIu24qH All 195 distinct actual generated-panel PCM and all 434 matched raw provider/native code teacher PCM scored. Fitting reference median estimated STOI .9855 provider vs .9096 decoded, estimated PESQ 3.373 vs 1.650. Supplemental diagnostic, not a human naturalness score. The generated strong internal committed route improved estimated STOI from .8972 to .9606 at epoch 8 while the actual independent word gate failed. Keep independent gates."
+    },
+    {
+      "id": "parity-native-provider-hift-quality-oracle",
+      "title": "Localize original HiFT versus E2 generated mel quality gap",
+      "status": "running",
+      "estimate_minutes": 22,
+      "workflows": [
+        "phosphor-voice-native-provider-hift-quality-oracle",
+        "phosphor-voice-native-provider-hift-quality-oracle-words",
+        "phosphor-voice-native-provider-hift-quality-oracle-ctc",
+        "phosphor-voice-native-provider-hift-quality-oracle-whisper",
+        "phosphor-voice-native-provider-hift-quality-estimator",
+        "phosphor-voice-native-provider-hift-quality-decision"
+      ],
+      "note": "217 already registered provider source and native-code audio pairs. Same original HiFT, true 24k source mel vs actual native E2 mel and causal vs complete timing, matched runtime gain .5. Four arms, 868 logical comparisons. Reuse previous provider/byte-identical teacher ASR and SQUIM scores. Independently evaluate novel audio and preserve partition roles. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-provider-hift-quality-oracle.9Z8IroGz All 868 actual controls rendered and GPU released. Original code-causal waveform differs from previously captured teacher despite identical mel (median waveform correlation .983); 868 distinct new PCM require independent clocks. Reuse raw provider scores only. At this stage Whisper estimated about 20 minutes. First CPU registration imported Praat unnecessarily and recovered without rerender."
+    },
+    {
+      "id": "parity-native-hift-excitation-seed",
+      "title": "Verify original HiFT excitation initialization and exact seed reproducibility",
+      "status": "running",
+      "estimate_minutes": 5,
+      "workflows": [
+        "phosphor-voice-native-hift-excitation-seed"
+      ],
+      "note": "The actual code-causal oracle differed from the prior teacher despite identical mel and timing, median waveform correlation .983 and peak difference .407. HiFT absolute phase source uses random non-state-dict excitation tables created on model initialization. Compare exact original teacher loading/seed to dedicated generator with same distribution, repeat and alternate seeds. Fixed fitting-only styles, independent of original oracle scoring. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-hift-excitation-seed.HKfNj1Us"
     },
     {
       "id": "deploy",

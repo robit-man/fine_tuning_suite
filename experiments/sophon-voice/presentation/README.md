@@ -2,6 +2,22 @@
 
 The pipeline builds a portable report with registered decisions, measured counts, evidence hashes and playable paired excerpts. The live lab uses the same page assets and adds typed synthesis, duplex conversation, voice enrollment and an input queue. The first filled report uses the frozen Phosphor word-control replay.
 
+## Silent automated audibility evaluation
+
+For unattended voice evaluation, score original-level native PCM with both pinned independent CTC and Whisper word clocks and `score_native_audibility.py`. Record exact transcripts, word edits, actual supported timing spans, final-word relative level, peak and packet-modulation measurements. Deduplicate actual PCM by checksum and retain prior identical independent evidence. Keep all missed, unavailable and excluded cases in the registered denominator. Keep listening sessions silent when the operator requests unattended evaluation.
+
+Use the published TorchAudio SQUIM objective model as a supplemental independent estimate of speech enhancement quality. Prepare and checksum its exact checkpoint and runtime versions, then evaluate a sealed generated lexical plan or the provider-code teacher reconstruction receipt. The model receives original-level PCM resampled to its documented 16 kHz input. In the presentation identify the estimated STOI, estimated PESQ and estimated SI-SDR as predictions, with matched baseline/provider and candidate values, missing scores and separate fitting/internal/held partitions. Label independent word retention, physical artifact, clone identity and human judgments explicitly. A higher estimate can accompany worse actual transcription; preserve that disagreement in the gate table. [TorchAudio SQUIM documentation](https://docs.pytorch.org/audio/stable/tutorials/squim_tutorial.html)
+
+```bash
+CUDA_VISIBLE_DEVICES='' PYTHONPATH="$PWD:$PWD/experiments/sophon-voice" .venv-test/bin/python \
+  experiments/sophon-voice/prepare_native_reference_free_quality.py --out /path/to/model-receipt
+CUDA_VISIBLE_DEVICES='' PYTHONPATH="$PWD:$PWD/experiments/sophon-voice" .venv-test/bin/python \
+  experiments/sophon-voice/score_native_reference_free_quality.py generated \
+  --models /path/to/model-receipt --root /path/to/generated-receipt --out /path/to/quality.json
+```
+
+Use `provider` in place of `generated` for the registered original provider/native-code teacher capture. Check model and PCM hashes and record the evaluation in the Observatory during execution. Include the sealed score receipt in the presentation manifest as ancillary metrics. Independent listening and live-device qualification retain their own documented gates.
+
 ## Build a report
 
 Run from the Fine-Tuning Suite checkout. Choose a new output directory so each shared edition stays reproducible.

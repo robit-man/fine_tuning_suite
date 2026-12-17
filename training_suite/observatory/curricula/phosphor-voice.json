@@ -9602,7 +9602,7 @@
     {
       "id": "parity-native-e2-repaired-stock-targets",
       "title": "Prepare realizable artifact-reduced native rehearsal targets",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 15,
       "workflows": [
         "phosphor-voice-native-e2-repaired-stock-render",
@@ -9612,7 +9612,7 @@
         "phosphor-voice-native-e2-repaired-stock-speaker",
         "phosphor-voice-native-e2-repaired-stock-admission"
       ],
-      "note": "Native rehearsal currently targets raw stock PCM including packet artifacts. Render two fixed fitting-only adaptive phase amplitudes on 95 original native stock sources using actual native pitch prediction, not source lock. Verify exact original stock PCM. Independently admit only actual candidates preserving both original word clocks/anchors, paired speaker identity >=.98, lower packet modulation and zero peaks; otherwise keep original stock. Fitting data only, held sets unchanged, no new provider requests. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-repaired-stock.Vs3i4pOK"
+      "note": "Native rehearsal currently targets raw stock PCM including packet artifacts. Render two fixed fitting-only adaptive phase amplitudes on 95 original native stock sources using actual native pitch prediction, not source lock. Verify exact original stock PCM. Independently admit only actual candidates preserving both original word clocks/anchors, paired speaker identity >=.98, lower packet modulation and zero peaks; otherwise keep original stock. Fitting data only, held sets unchanged, no new provider requests. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-repaired-stock.Vs3i4pOK Admission finished: 58/95 independently qualified, 38 full and 20 half strength; 37 original. Selected median packet 8.151→4.887 dB, median paired improvement 3.045 dB. Both word clocks and original anchors retained, min CAM .98074 and ECAPA .98036, zero peaks. 190 candidate attempts preserved, including 91 identity, 19 word, 5 final-anchor and seven packet failures (overlap)."
     },
     {
       "id": "parity-native-e2-acoustic-retention-provider-rich-final",
@@ -9635,7 +9635,7 @@
     {
       "id": "parity-native-e2-repaired-stock-replay",
       "title": "Matched native replay with independently repaired stock targets",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 85,
       "workflows": [
         "phosphor-voice-native-e2-repaired-stock-replay-prepare",
@@ -9643,7 +9643,7 @@
         "phosphor-voice-native-e2-repaired-stock-replay-validation",
         "phosphor-voice-native-e2-repaired-stock-replay-eval-plan"
       ],
-      "note": "/eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-repaired-stock-replay.R63KgHuI. Pending actual fitting-only admission. Repeat the original provider-rich schedule with identical optimizer seed, start weights, source order, all 336 provider and 336 human sources and all 95 stock sources. Only independently qualified native stock PCM/mel/energy targets change. Reuse original matched control fit. Compare frozen actual update100,400,1008 separately."
+      "note": "/eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-repaired-stock-replay.R63KgHuI. Pending actual fitting-only admission. Repeat the original provider-rich schedule with identical optimizer seed, start weights, source order, all 336 provider and 336 human sources and all 95 stock sources. Only independently qualified native stock PCM/mel/energy targets change. Reuse original matched control fit. Compare frozen actual update100,400,1008 separately. Preparation verified 58 replacements and all original 1,008 update IDs/order. Broker GPU2 requested 22,000 MiB."
     },
     {
       "id": "parity-native-e2-acoustic-retention-repaired-stock-update100-monitor",

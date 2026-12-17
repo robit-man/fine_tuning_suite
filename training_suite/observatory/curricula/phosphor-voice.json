@@ -9824,11 +9824,14 @@
         "phosphor-voice-contextual-control-selection-register",
         "phosphor-voice-contextual-control-selection-collection",
         "phosphor-voice-contextual-control-selection-words",
+        "phosphor-voice-contextual-control-selection-repair-capture",
+        "phosphor-voice-contextual-control-selection-repair-words",
+        "phosphor-voice-contextual-control-selection-repair-coverage",
         "phosphor-voice-contextual-control-selection-prism-fit",
         "phosphor-voice-contextual-control-selection-ornith-fit",
         "phosphor-voice-contextual-control-selection-frozen-eval"
       ],
-      "note": "Actual control interface works across 18 styles/2 grades, but native language backplane has not reliably selected the learned style. Registered 256 source/scene examples (174 fit, 28 internal calibration, 54 independent validation), all 18 styles by grade plus neutral, no cross-partition exact words or family. Generate original native Talker speech with two fitting caller voices and a held-out voice; independently verify all input words before fitting. Retain general conversation and action evidence. Planned fit estimate provisional pending actual memory lease and trial."
+      "note": "Actual control interface works across 18 styles/2 grades, but native language backplane has not reliably selected the learned style. Registered 256 source/scene examples (174 fit, 28 internal calibration, 54 independent validation), all 18 styles by grade plus neutral, no cross-partition exact words or family. Original native Talker 256/256 captured with two fitting voices and a held-out voice; independent exact speech admission 187/256, missing two fitting and ten held-out style/grade groups. Preserve all 69 misses and register 88 alternate phrase-boundary captures with exact source words and the same caller voices; independently audit and require full group coverage. Retain general conversation and action evidence. Planned fit estimate provisional pending actual memory lease and trial."
     },
     {
       "id": "parity-native-e2-broad-active-affect",

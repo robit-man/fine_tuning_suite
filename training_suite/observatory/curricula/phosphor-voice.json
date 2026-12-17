@@ -9558,17 +9558,17 @@
     {
       "id": "parity-native-e2-phone-sequence-pilot",
       "title": "Matched alignment-invariant source phoneme supervision pilot",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 10,
       "workflows": [
         "phosphor-voice-native-e2-phone-sequence-pilot"
       ],
-      "note": "Actual provider-rich full400 source identity improves yet word gate fails. Test a genuinely different phonetic sequence objective: collapsed nonblank IPA teacher phonemes from each original fitting PCM, CTC allows natural frame timing shifts while preserving order; same separately protected speaker and phone cap. Both sequential arms begin identical provider-rich update100 checkpoint, 36 exact subsequent original fitting exposures each (13 provider incl11 recovered archive, 11 human, 12 stock); matched AdamW .00005, actual native forward. External held word recognizers still independent from this phoneme teacher. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-phone-sequence-pilot.wo0iUwo2"
+      "note": "Actual provider-rich full400 source identity improves yet word gate fails. Test a genuinely different phonetic sequence objective: collapsed nonblank IPA teacher phonemes from each original fitting PCM, CTC allows natural frame timing shifts while preserving order; same separately protected speaker and phone cap. Both sequential arms begin identical provider-rich update100 checkpoint, 36 exact subsequent original fitting exposures each (13 provider incl11 recovered archive, 11 human, 12 stock); matched AdamW .00005, actual native forward. External held word recognizers still independent from this phoneme teacher. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-phone-sequence-pilot.wo0iUwo2 Both matched actual arms completed 36 sequential updates each, 72 total fitting exposures, original GPU2 release confirmed. Fitting median source phoneme CTC .3116→.2976 control vs sequence, phone KL .1089→.1064, actual speaker cosine .6195/.6194 and mel1.9236/1.9247; peak7,954 MiB. Both actual fixed independent PCM renders requested. No candidate selection based on fitting-only loss."
     },
     {
       "id": "parity-native-e2-acoustic-retention-pilot-frame-phone-control",
       "title": "Matched frame-phone-control actual frozen PCM",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 6,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-pilot-frame-phone-control-render",
@@ -9580,12 +9580,12 @@
         "phosphor-voice-native-e2-acoustic-retention-pilot-frame-phone-control-levels",
         "phosphor-voice-native-e2-acoustic-retention-pilot-frame-phone-control-physical"
       ],
-      "note": "Prospectively exact 34 original source and stock conditions, actual frozen independent word/voice/physical/quality checks for both matched arms. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-frame-phone-control.YkqchUp2"
+      "note": "Prospectively exact 34 original source and stock conditions, actual frozen independent word/voice/physical/quality checks for both matched arms. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-frame-phone-control.YkqchUp2 Both matched checkpoints sealed and actual 34-case renders launched through scoped broker. Independent PCM, word and voice evidence follows."
     },
     {
       "id": "parity-native-e2-acoustic-retention-pilot-phone-sequence",
       "title": "Matched phone-sequence actual frozen PCM",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 6,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-pilot-phone-sequence-render",
@@ -9597,7 +9597,7 @@
         "phosphor-voice-native-e2-acoustic-retention-pilot-phone-sequence-levels",
         "phosphor-voice-native-e2-acoustic-retention-pilot-phone-sequence-physical"
       ],
-      "note": "Prospectively exact 34 original source and stock conditions, actual frozen independent word/voice/physical/quality checks for both matched arms. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-phone-sequence.VrszdipT"
+      "note": "Prospectively exact 34 original source and stock conditions, actual frozen independent word/voice/physical/quality checks for both matched arms. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-phone-sequence.VrszdipT Both matched checkpoints sealed and actual 34-case renders launched through scoped broker. Independent PCM, word and voice evidence follows."
     },
     {
       "id": "parity-native-e2-acoustic-retention-provider-rich-final",

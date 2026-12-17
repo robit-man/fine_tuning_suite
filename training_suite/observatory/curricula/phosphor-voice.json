@@ -9337,6 +9337,33 @@
       "note": "Same fixed 34 actual voice, peak, packet, original-level word and speaker monitor with exact original stock and source conditions, shared with dense update100/200/800. Candidate full qualification remains separate. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-projected-rehearsal.lyOLROBb Actual matched frozen pilot checkpoint sealed and render admitted through shared broker. Distinct 34-candidate recognition with exact archived stock controls, full physical/peak/quality/speaker evidence pending. Actual 34 completed: words retained 10/12 human, 5/8 provider same, 8/8 provider default, 6/6 native default (29/34), no lost final. Source CAM/ECAPA .7531/.6463 and .6464/.4649. Paired default .9842/.9694 and .9824/.9722, both >=.98 on 1/8 and 1/6. 29/34 physical packet improvement, zero peaks. Both arms improve total retention from warmstart 26/34 but no clear general winner. Native default and provider-default words improve with projection while some same-source edits remain. Strict gate still misses. Continue dense trajectory and pursue fitting-only localized phonetic and conflict-aware objectives."
     },
     {
+      "id": "parity-native-e2-local-phone-pilot",
+      "title": "Matched local phonetic and objective-conflict pilot",
+      "status": "running",
+      "estimate_minutes": 8,
+      "workflows": [
+        "phosphor-voice-native-e2-local-phone-pilot"
+      ],
+      "note": "Third prospective matched arm from identical actual update400, 16 original three-source/one-native groups and fresh matched AdamW. Independent capped phone loss now includes the highest-divergence confident native phone frames, protect mutually conflicting true objective derivatives and use original projected source-stock combination. Measured earlier two-arm outcomes 29/34 each and opposite tradeoffs; no gate relaxation. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-local-phone-pilot.Tu4zgzeh"
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-pilot-local-phone",
+      "title": "Matched local-phone pilot actual frozen PCM",
+      "status": "waiting",
+      "estimate_minutes": 6,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-pilot-local-phone-render",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-local-phone-words",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-local-phone-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-local-phone-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-local-phone-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-local-phone-quality",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-local-phone-levels",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-local-phone-physical"
+      ],
+      "note": "Prospectively pinned same 34 actual original waveform conditions and unchanged independent ASR/speaker/level/physical/quality evidence. Compare against both matched prior arms from same checkpoint. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-local-phone.KBfeNxMX"
+    },
+    {
       "id": "parity-native-e2-acoustic-retention-gain-dense-final",
       "title": "Actual dense native rehearsal final frozen qualification",
       "status": "waiting",

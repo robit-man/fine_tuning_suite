@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1718,
+  "revision": 1720,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -8577,7 +8577,21 @@
         "phosphor-voice-native-expanded-causal-terminal-mel-held-words",
         "phosphor-voice-native-expanded-causal-terminal-mel-held-speaker"
       ],
-      "note": "Automatic follow-on once expanded contextual stock/causal acoustic teacher word and voice checks seal. Fit 103 original-only training scripts with original 6 internal and 7 separate family reserves. Fixed 12 epochs, 1236 update estimate. Repeat actual causal word/peak/identity selection. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-expanded-causal-terminal-mel-fit.COXsy575 Actual calibration selection and conditional independent held replay supervised automatically; no additional listening needed for these computational gates. Expanded fit completed 1236 updates with all 103 fitting examples and seven total independently verified repair teachers (four new). Fixed candidate PCM replay active. Original six internal and seven separate families excluded from optimization."
+      "note": "Automatic follow-on once expanded contextual stock/causal acoustic teacher word and voice checks seal. Fit 103 original-only training scripts with original 6 internal and 7 separate family reserves. Fixed 12 epochs, 1236 update estimate. Repeat actual causal word/peak/identity selection. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-expanded-causal-terminal-mel-fit.COXsy575 Actual calibration selection and conditional independent held replay supervised automatically; no additional listening needed for these computational gates. Expanded fit completed 1236 updates with all 103 fitting examples and seven total independently verified repair teachers (four new). Fixed candidate PCM replay active. Original six internal and seven separate families excluded from optimization. All 327 fixed fitting and internal-calibration candidate waveforms emitted on unchanged original causal duration with exact source and teacher PCM verification; independent recognition active."
+    },
+    {
+      "id": "parity-native-periodic-source-control",
+      "title": "Measure independent periodic pitch and aperiodic harmonicity control on causal native speech",
+      "status": "running",
+      "estimate_minutes": 14,
+      "workflows": [
+        "phosphor-voice-native-periodic-source-screen",
+        "phosphor-voice-native-periodic-source-words",
+        "phosphor-voice-native-periodic-source-ctc",
+        "phosphor-voice-native-periodic-source-whisper",
+        "phosphor-voice-native-periodic-source-speaker"
+      ],
+      "note": "572 fixed acoustic probes on 44 corrected original voice scripts. Three-period source decomposition shifts only supported periodic energy and preserves its exact complementary original aperiodic speech; independent signed HNR perturbation. Fixed grid, all acoustic fails preserved and both word clocks and identity on admissions. Qualification before learned joint affect policy. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-periodic-source-screen.h7qndkFO All 572 fixed probes and 44 exact zero complete. Physical pitch median closely matches desired, but ±8 common voicing .52–.60, ±4 .67–.68. +12 dB command median actual HNR +2.54 dB. 264 distinct acoustic admissions under independent word and voice scoring; no strength qualification."
     },
     {
       "id": "deploy",

@@ -157,6 +157,19 @@ def test_curriculum_reload_keeps_live_stage_edits_at_the_same_revision(tmp_path,
     observatory.load_curricula()
     assert observatory.store.view()["curricula"][0]["stages"][0]["status"] == "done"
 
+    # The running daemon must discover a new stage even when an agent edits
+    # the curriculum file without increasing its revision.
+    same_revision = {**definition, "stages": [
+        definition["stages"][0], {"id": "additional", "title": "Additional fit", "workflows": ["fit"]},
+    ]}
+    path.write_text(json.dumps(same_revision))
+    observatory.store.report({"workflow": "fit", "status": "running", "done": 1, "total": 10})
+    observatory.load_curricula()
+    captured, additional = observatory.store.view()["curricula"][0]["stages"]
+    assert captured["status"] == "done"
+    assert additional["id"] == "additional"
+    assert additional["status"] == "running"
+
     (definitions / "partial.json").write_text("{")
     revised = {**definition, "revision": 2, "stages": [
         {"id": "capture", "title": "Capture", "status": "done"}, {"id": "qualify", "title": "Qualification"},

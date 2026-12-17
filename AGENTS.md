@@ -19,6 +19,8 @@ the user can't see it. Keeping it complete and current comes before any other ta
   restarts, and changed plans. Put the reason in the workflow `log`.
 - Keep the curriculum in `training_suite/observatory/curricula/` current. Mark stages done or failed with `observe_stage`,
   update estimates and notes, and add stages when plans change.
+  After editing the file, check the running Observatory state for the new stage, linked workflow and primary run ETA.
+  A saved definition alone does not establish that the live application shows it.
 - GPU memory: size every new lease to what Ollama and existing leases leave free:
   `python -m training_suite.observatory fit --want MIB --floor MIB --gpus 0,1 --shell`.
   Don't evict Ollama models to make room. If nothing fits, report the wait in the observatory and retry later.

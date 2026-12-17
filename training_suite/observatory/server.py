@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import json
+from hashlib import sha256
 import logging
 import re
 import signal
@@ -28,6 +29,10 @@ TYPES = {".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=u
 LOG = logging.getLogger(__name__)
 
 
+def definition_digest(definition: dict) -> str:
+    return sha256(json.dumps(definition, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
 class Observatory:
     def __init__(self):
         state = paths.state_dir()
@@ -41,20 +46,45 @@ class Observatory:
             try:
                 definition = json.loads(path.read_text())
                 revision = definition.get("revision") or 0
+                fingerprint = definition_digest(definition)
                 with self.store.lock:
                     known = self.store.curricula.get(definition["id"])
                     current_revision = (known.get("revision") or 0) if known is not None else None
-                    changed = current_revision is None or revision > current_revision
+                    current_fingerprint = known.get("_definition_digest") if known is not None else None
+                    same_revision_change = revision == current_revision and current_fingerprint is not None and (
+                        fingerprint != current_fingerprint
+                    )
+                    changed = current_revision is None or revision > current_revision or same_revision_change
+                    if known is not None and revision == current_revision and current_fingerprint is None:
+                        # Older snapshots did not store source fingerprints.
+                        # Establish the file baseline while preserving live edits.
+                        known["_definition_digest"] = fingerprint
+                        fingerprints = {stage["id"]: definition_digest(stage) for stage in definition.get("stages", [])}
+                        for stage in known.get("stages", []):
+                            if stage["id"] in fingerprints:
+                                stage["_definition_digest"] = fingerprints[stage["id"]]
                     if changed:
                         previous_stages = {stage["id"]: stage for stage in (known or {}).get("stages", [])}
+                        stages = []
                         for stage in definition.get("stages", []):
                             previous = previous_stages.get(stage["id"], {})
+                            stage_fingerprint = definition_digest(stage)
+                            if same_revision_change and previous.get("_definition_digest") == stage_fingerprint:
+                                # A different stage was edited. Preserve this
+                                # stage's live status, notes and countdown.
+                                stages.append(dict(previous))
+                                continue
+                            stage["_definition_digest"] = stage_fingerprint
+                            stages.append(stage)
                             if stage.get("status") in ("done", "skipped", "failed") or "estimated_end" in stage:
                                 continue
                             for field in ("estimated_end", "estimated_measured_end", "estimated_workflow", "estimated_note"):
                                 if field in previous:
                                     stage[field] = previous[field]
-                        self.store.curriculum({k: v for k, v in definition.items() if k != "sources"})
+                        self.store.curriculum({
+                            **{k: v for k, v in definition.items() if k != "sources"},
+                            "stages": stages, "_definition_digest": fingerprint,
+                        })
                 if changed or (restore_sources and revision == current_revision):
                     attached = {spec["id"] for spec in self.watcher.specs()}
                     for spec in definition.get("sources", []):

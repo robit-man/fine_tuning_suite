@@ -55,7 +55,9 @@ The live indicator reports delays in resource sampling.
 Curricula live in `curricula/*.json`: `id`, `revision`, `title`, `goal`, `targets`, `stages`
 (`id`, `title`, `status`, `workflows`, `estimate_minutes`, `note`) and `sources`. A stage's status and ETA come
 from its linked workflows. Planned estimates fill in where nothing has been measured yet, and the window labels
-them as estimates. Raise `revision` to make the running daemon reload a changed file on its next 15-second check.
+them as estimates. The daemon reloads changed definitions on its next 15-second check, including additions at the same
+revision. It retains live edits for stages whose definitions did not change. Increase `revision` when publishing a new
+curriculum edition. An older revision cannot replace the live edition.
 Live stage edits go through
 `observe_stage` or `python -m training_suite.observatory stage CURRICULUM STAGE status=done note=...`.
 Use `remaining_minutes=12` to revise a running stage's remaining time from now. Set it to zero to clear the revision.

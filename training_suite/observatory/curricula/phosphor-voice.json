@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1738,
+  "revision": 1739,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -8827,12 +8827,12 @@
       "id": "parity-native-e2-acoustic-retention",
       "title": "Train actual E2 spoken audio with measured mel and voice/phone retention",
       "status": "running",
-      "estimate_minutes": 90,
+      "estimate_minutes": 67,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention",
         "phosphor-voice-native-e2-acoustic-retention-validation"
       ],
-      "note": "Both direct-velocity training epochs failed actual identity gate despite substantial measured mel improvement. New fit backpropagates through actual native two-step solver and causal HiFT excitation/PCM, with frozen ECAPA voice and separate phonetic posterior teacher on actual source and native default voice. Original measured fitting data 772 + 64 default code + 31 default native history = 867; all internal 249 held, fixed 34 monitoring only. Source mel and packet-transition loss, identity and phone retention; source teacher ECAPA and phone model are training supervisors, independent CAM++ and Whisper remain external gates. Verify original causal HiFT exact PCM and gradient path first. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-acoustic-retention.4NGsHwb7 GPU0 broker admission 22,169 MiB at 04:49. Native causal HiFT reconstructed the exact original control PCM bytes (266,880 bytes); differentiable eager E2 mel MAE .00224 against actual original graph. All 34 fixed monitor cases completed base; actual first optimization updates confirmed independent nonzero speaker and phonetic gradients (norm 5.3109/20.5795), then ordinary optimizer steps. GPU worker continues."
+      "note": "Both direct-velocity training epochs failed actual identity gate despite substantial measured mel improvement. New fit backpropagates through actual native two-step solver and causal HiFT excitation/PCM, with frozen ECAPA voice and separate phonetic posterior teacher on actual source and native default voice. Original measured fitting data 772 + 64 default code + 31 default native history = 867; all internal 249 held, fixed 34 monitoring only. Source mel and packet-transition loss, identity and phone retention; source teacher ECAPA and phone model are training supervisors, independent CAM++ and Whisper remain external gates. Verify original causal HiFT exact PCM and gradient path first. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-acoustic-retention.4NGsHwb7 GPU0 broker admission 22,169 MiB at 04:49. Native causal HiFT reconstructed the exact original control PCM bytes (266,880 bytes); differentiable eager E2 mel MAE .00224 against actual original graph. All 34 fixed monitor cases completed base; actual first optimization updates confirmed independent nonzero speaker and phonetic gradients (norm 5.3109/20.5795), then ordinary optimizer steps. GPU worker continues. Early measured fit ETA 2h19m at 13/867; planned upper range updated to 145 minutes pending stabilized rate. Measured 57/867 at 04:53; current full fit ETA approximately 63 minutes, with final monitoring afterward. Original stage revision remains unchanged; automatic curriculum definition sync now picks up the revised estimate."
     },
     {
       "id": "deploy",

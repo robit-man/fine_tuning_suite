@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1619,
+  "revision": 1620,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5811,9 +5811,16 @@
     {
       "id": "parity-eleven-provider-native-source-fusion-authority",
       "title": "Measure native decoder excitation fusion authority by layer",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 4,
-      "note": "Measure original source-vs-main activation ratios and signed actual PCM F0 across controlled gains on four fitting-only scripts, preserving original native geometry. Identify where source power fails to control emitted pitch. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-source-fusion-authority.Dm6GFF"
+      "note": "104/104 responses and four exact stock replays. Three source/main RMS ratios 0.613/0.055/0.065 at baseline. First branch gain ≥2 severely degrades voicing; later branch gains through 8 do not move signed actual pitch. No safe authority from gain scaling. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-source-fusion-authority.Dm6GFF"
+    },
+    {
+      "id": "parity-eleven-provider-native-paired-pitch-targets",
+      "title": "Build physically grounded matched native pitch waveform targets",
+      "status": "running",
+      "estimate_minutes": 3,
+      "note": "174 derived original-voice fitting-family targets with formant-preserving pitch transformations and measured pitch, duration, clipping and voiced support admission. 23 fit and six internal-calibration families; independent phonetic audit before decoder branch training. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-paired-pitch-targets.BzOASL"
     },
     {
       "id": "parity-eleven-provider-original-source-operator-thump-response",

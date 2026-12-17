@@ -9465,6 +9465,16 @@
       "note": "Original 202 same-voice full-panel cases (7 human speakers and 2 provider voices), actual source, stock, dense100, dense400 and dense final PCM. Compute correct nearest independent original same-voice enrollment centroid and margins versus other actual speakers using two pinned models. Exact enrollment cache vectors reused. Diagnose source CAM deterioration without changing any existing acoustic/word/identity gates. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-speaker-separability.58iRXcWN Complete 1010 actual logical comparisons with genuine independent enrollment. Seven human held speaker labels all nearest CAM target on source, stock, 100,400,final (161/161). Median own/other CAM .834/.666 stock, .835/.664 dense100, .819/.615 dense400, .736/.556 final; median own-minus-other margin .175/.180/.192/.185. ECAPA nearest160/161 stock and100,161/161 at400/final; margins .352/.355/.369/.351. Provider both models 41/41 nearest for every checkpoint. Own source/reference resemblance declines but distinct speaker discrimination remains intact. Strict paired source identity gate unchanged. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-speaker-separability.58iRXcWN/evidence.sha256"
     },
     {
+      "id": "parity-native-e2-acoustic-shape",
+      "title": "Original-source pitch, voicing and spectral shape attribution",
+      "status": "running",
+      "estimate_minutes": 8,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-shape"
+      ],
+      "note": "Original 36 deterministic same-voice examples, four per each held source speaker, compare source/raw stock/actual dense100,400,final pitch and spectral shape on original-level PCM. Investigate cause of absolute CAM resemblance decrease while different-speaker discrimination is preserved. No optimization or gate change. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-acoustic-shape.WPiN0DhY"
+    },
+    {
       "id": "parity-native-e2-provider-rich-replay",
       "title": "Provider-rich incremental acoustic fitting with balanced original replay",
       "status": "running",

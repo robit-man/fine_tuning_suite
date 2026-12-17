@@ -9568,7 +9568,7 @@
     {
       "id": "parity-native-e2-acoustic-retention-pilot-frame-phone-control",
       "title": "Matched frame-phone-control actual frozen PCM",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 6,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-pilot-frame-phone-control-render",
@@ -9580,12 +9580,12 @@
         "phosphor-voice-native-e2-acoustic-retention-pilot-frame-phone-control-levels",
         "phosphor-voice-native-e2-acoustic-retention-pilot-frame-phone-control-physical"
       ],
-      "note": "Prospectively exact 34 original source and stock conditions, actual frozen independent word/voice/physical/quality checks for both matched arms. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-frame-phone-control.YkqchUp2 Both matched checkpoints sealed and actual 34-case renders launched through scoped broker. Independent PCM, word and voice evidence follows."
+      "note": "Prospectively exact 34 original source and stock conditions, actual frozen independent word/voice/physical/quality checks for both matched arms. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-frame-phone-control.YkqchUp2 Both matched checkpoints sealed and actual 34-case renders launched through scoped broker. Independent PCM, word and voice evidence follows. Actual 34 complete: words human11/12,provider same7/8,provider default7/8,native4/6 (29/34), no final-word losses. Actual CTC edits10/3/7/2 and Whisper4/2/6/4. Source CAM/ECAPA .7571/.6288 and .6606/.4496, default paired .9878/.9784 and .9877/.9747. 30/34 physical lower, zero peaks. Strict gate unmet."
     },
     {
       "id": "parity-native-e2-acoustic-retention-pilot-phone-sequence",
       "title": "Matched phone-sequence actual frozen PCM",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 6,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-pilot-phone-sequence-render",
@@ -9597,7 +9597,7 @@
         "phosphor-voice-native-e2-acoustic-retention-pilot-phone-sequence-levels",
         "phosphor-voice-native-e2-acoustic-retention-pilot-phone-sequence-physical"
       ],
-      "note": "Prospectively exact 34 original source and stock conditions, actual frozen independent word/voice/physical/quality checks for both matched arms. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-phone-sequence.VrszdipT Both matched checkpoints sealed and actual 34-case renders launched through scoped broker. Independent PCM, word and voice evidence follows."
+      "note": "Prospectively exact 34 original source and stock conditions, actual frozen independent word/voice/physical/quality checks for both matched arms. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-phone-sequence.VrszdipT Both matched checkpoints sealed and actual 34-case renders launched through scoped broker. Independent PCM, word and voice evidence follows. Actual 34 complete: words human11/12,provider same7/8,provider default7/8,native4/6 (29/34), one provider-default final loss. CTC9/2/7/4, Whisper4/2/6/2. Source CAM/ECAPA .7539/.6372 and .6528/.4497, default paired .9888/.9763 and .9836/.9724. 30/34 packet improvements, zero peaks. No robust aggregate gain versus frame-only control despite training sequence objective improving. Preserve both, no stronger candidate chosen; continue full provider-rich fit."
     },
     {
       "id": "parity-native-e2-acoustic-retention-provider-rich-final",

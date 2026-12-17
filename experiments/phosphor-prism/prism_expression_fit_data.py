@@ -29,9 +29,11 @@ class ExpressionExample:
     response: str
     task: str = "fixed_reading"
     role_contrast: str | None = None
+    affect_enabled: bool = False
 
     def messages(self, prompt):
-        return [{"role": "system", "content": _speech_prompt(prompt, self.level)}, {"role": "user", "content": ""}]
+        return [{"role": "system", "content": _speech_prompt(prompt, self.level, self.affect_enabled)},
+                {"role": "user", "content": ""}]
 
 
 def _audio(root, name, sha256):
@@ -112,6 +114,89 @@ def load_examples(render_manifest, screening_receipt):
                 splits[split].extend(targets)
     if not all(splits.values()):
         raise ValueError("each expression split requires a lexical pair with a flat control")
+    return splits
+
+
+
+def load_affect_selection_examples(receipt, evidence_sha256):
+    """Admit exactly audited native spoken requests without weakening held-out coverage."""
+    from training_suite.sophon_affect import GRADES, STYLES, split_affect
+
+    evidence = receipt / "lexical-evidence.sha256"
+    if hashlib.sha256(evidence.read_bytes()).hexdigest() != evidence_sha256:
+        raise ValueError("The contextual affect lexical evidence manifest changed")
+    required = {"registration.json", "requests.json", "whisper-input.json", "whisper.json", "lexical-admission.json"}
+    verified = set()
+    for line in evidence.read_text().splitlines():
+        expected, filename = line.split(maxsplit=1)
+        path = Path(filename.strip()).resolve()
+        if path.parent != receipt.resolve() or path.name not in required or path.name in verified:
+            raise ValueError("Unexpected or duplicate contextual affect receipt artifact")
+        if hashlib.sha256(path.read_bytes()).hexdigest() != expected:
+            raise ValueError(f"Contextual affect receipt artifact changed: {path.name}")
+        verified.add(path.name)
+    if verified != required:
+        raise ValueError("Contextual affect lexical evidence is incomplete")
+    registration = json.loads((receipt / "registration.json").read_text())["rows"]
+    capture = json.loads((receipt / "requests.json").read_text())
+    if capture["registration_sha256"] != hashlib.sha256((receipt / "registration.json").read_bytes()).hexdigest():
+        raise ValueError("Contextual request recording registration changed")
+    recordings = {row["id"]: row for row in capture["rows"]}
+    screen = json.loads((receipt / "whisper.json").read_text())
+    if screen["catalog_sha256"] != hashlib.sha256((receipt / "whisper-input.json").read_bytes()).hexdigest():
+        raise ValueError("Contextual affect ASR input catalog changed")
+    words = {row["id"]: row for row in screen["rows"]}
+    admission = json.loads((receipt / "lexical-admission.json").read_text())
+    ids = {row["id"] for row in registration}
+    if (set(recordings) != ids or set(words) != ids or len(registration) != len(ids)
+            or len(capture["rows"]) != len(ids) or len(screen["rows"]) != len(ids)
+            or set(admission["accepted"]) | set(admission["rejected"]) != ids):
+        raise ValueError("Contextual affect input coverage differs from registration")
+    expected_accepted = {row["id"] for row in words.values() if row["word_error_rate"] == 0}
+    if set(admission["accepted"]) != expected_accepted or set(admission["rejected"]) != ids - expected_accepted:
+        raise ValueError("Contextual affect word admission differs from independent ASR results")
+    splits = {"train": [], "validation": [], "holdout": []}
+    partition = {"fit": "train", "internal-calibration": "validation", "separate-validation": "holdout"}
+    coverage = {name: set() for name in splits}
+    waveform_partitions = {}
+    for row in registration:
+        name = row["id"]
+        recording, observed = recordings[name], words[name]
+        if (recording["status"] != "captured" or recording["request"] != row["request"]
+                or observed["input_sha256"] != recording["sha256"]
+                or observed["reference"] != " ".join(MARKUP.sub("", row["request"]).split())):
+            raise ValueError(f"Contextual affect recording identity differs: {name}")
+        if waveform_partitions.setdefault(recording["sha256"], row["partition"]) != row["partition"]:
+            raise ValueError("Identical contextual request audio crosses partitions")
+        path = Path(recording["file"]).resolve()
+        if path.parent != (receipt / "requests").resolve() or hashlib.sha256(path.read_bytes()).hexdigest() != recording["sha256"]:
+            raise ValueError(f"Contextual affect request audio changed: {name}")
+        if name not in expected_accepted:
+            continue
+        reply = row["response"]
+        control, plain = split_affect(reply)
+        if plain != row["spoken_reply"] or (control.as_dict() if control else None) != (
+                {"style": row["style"], "grade": row["grade"]} if row["style"] != "neutral" else None):
+            raise ValueError(f"Contextual affect label changed spoken wording: {name}")
+        validate_speech_text(reply)
+        with wave.open(str(path), "rb") as handle:
+            if (handle.getframerate(), handle.getnchannels(), handle.getsampwidth()) != (16_000, 1, 2):
+                raise ValueError(f"Invalid native request format: {name}")
+            pcm = handle.readframes(handle.getnframes())
+        if not pcm or len(pcm) > 16_000 * 2 * 20:
+            raise ValueError(f"Contextual affect request exceeds native acoustic budget: {name}")
+        split = partition[row["partition"]]
+        coverage[split].add((row["style"], row["grade"]))
+        splits[split].append(ExpressionExample(name, split, row["style"], 2, recording["sha256"], pcm,
+                                              row["request"], plain, reply,
+                                              "fixed_reading" if row["mode"] == "reading" else "conversational_reply",
+                                              affect_enabled=True))
+    required_controls = {(style, grade) for style in STYLES for grade in GRADES} | {("neutral", "none")}
+    for name in ("train", "holdout"):
+        if missing := required_controls - coverage[name]:
+            raise ValueError(f"Contextual affect {name} lacks admitted delivery controls: {sorted(missing)}")
+    if not splits["validation"]:
+        raise ValueError("Contextual affect calibration has no admitted examples")
     return splits
 
 

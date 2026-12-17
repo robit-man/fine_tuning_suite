@@ -621,6 +621,7 @@ def save_state(path, identity, step, parameters, optimizer, *, best_loss):
 def expression_eval(backplane, profile, examples, audio, path, *, transcripts=None, tools=None, on_case=None):
     from training_suite.evals.transcription import word_error_rate
     from training_suite.sophon_speech import MARKUP, validate_speech_text
+    from training_suite.sophon_affect import split_affect
 
     rows = []
     for example in examples:
@@ -658,6 +659,12 @@ def expression_eval(backplane, profile, examples, audio, path, *, transcripts=No
                         if example.role_contrast else {}),
                      "cue_sequence_exact": valid_cues and expected == observed,
                      "exact_words_and_cue_positions": exact_placement})
+        if example.affect_enabled:
+            expected_control, _ = split_affect(example.response)
+            selected_control = split_affect(answer)[0] if valid_cues else None
+            rows[-1].update(expected_affect=expected_control.as_dict() if expected_control else None,
+                            selected_affect=selected_control.as_dict() if selected_control else None,
+                            affect_exact=valid_cues and selected_control == expected_control)
         if on_case is not None:
             on_case(rows[-1])
     fixed = [row for row in rows if row["task"] == "fixed_reading"]
@@ -666,6 +673,14 @@ def expression_eval(backplane, profile, examples, audio, path, *, transcripts=No
               "exact_cue_sequences": sum(row["cue_sequence_exact"] for row in fixed),
               "exact_words_and_cues": sum(row["wer"] == 0 and row["cue_sequence_exact"] for row in fixed),
               "exact_words_and_cue_positions": sum(row["exact_words_and_cue_positions"] for row in fixed), "rows": rows}
+    affect_rows = [row for row in rows if "affect_exact" in row]
+    if affect_rows:
+        expressive = [row for row in affect_rows if row["expected_affect"] is not None]
+        neutral = [row for row in affect_rows if row["expected_affect"] is None]
+        result["learned_affect"] = {"expressive_cases": len(expressive),
+                                    "expressive_exact": sum(row["affect_exact"] for row in expressive),
+                                    "neutral_cases": len(neutral),
+                                    "neutral_exact": sum(row["affect_exact"] for row in neutral)}
     if tools is not None:
         result["turns_with_unrequested_tools"] = sum(bool(row["unrequested_tools"]) for row in rows)
         result["speakable_replies"] = sum(row["valid_cues"] for row in rows)
@@ -745,9 +760,13 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             recipe["expression_replay_schedule_sha256"] = sha(args.expression_replay_schedule)
         if args.expression_case_schedule:
             recipe["expression_case_schedule_sha256"] = sha(args.expression_case_schedule)
-        recipe.update(expression_render_sha256=sha(args.expression_renders),
-                      expression_screen_sha256=sha(args.expression_screen),
-                      expression_loader_sha256=sha(Path(__file__).with_name("prism_expression_fit_data.py")),
+        if args.affect_selection_receipt:
+            recipe.update(affect_selection_evidence_sha256=args.affect_selection_evidence_sha256,
+                          affect_selection_registration_sha256=sha(args.affect_selection_receipt / "registration.json"))
+        else:
+            recipe.update(expression_render_sha256=sha(args.expression_renders),
+                          expression_screen_sha256=sha(args.expression_screen))
+        recipe.update(expression_loader_sha256=sha(Path(__file__).with_name("prism_expression_fit_data.py")),
                       expression_counts={split: len(items) for split, items in expression.items()})
         if args.expression_echo_contrast or args.expression_instruction_echo_contrast:
             recipe.update(expression_echo_tokens=4, expression_echo_margin=0.5)
@@ -886,9 +905,10 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         if expression_tools is not None:
             train.extend(pack_expression(sample, expression_tools, "expression_tools")
                          for sample in expression["train"] if sample.task == "conversational_reply")
-            validation["expression_tools"] = [pack_expression_validation(sample, expression_tools)
-                                               for sample in expression["validation"]
-                                               if sample.task == "conversational_reply"]
+            conversational_validation = [sample for sample in expression["validation"] if sample.task == "conversational_reply"]
+            if conversational_validation:
+                validation["expression_tools"] = [pack_expression_validation(sample, expression_tools)
+                                                   for sample in conversational_validation]
             tool_holdout = [sample for sample in expression["holdout"] if sample.task == "conversational_reply"]
             frozen_expression_tools = args.out / "expression-reference-tools-present.json"
         if args.expression_text_replay:
@@ -1157,6 +1177,8 @@ def main():
     parser.add_argument("--read-receipt-context", type=Path)
     parser.add_argument("--literal-arguments", type=Path, nargs=3, metavar=("DATA", "CONTEXT", "SERVING_PROFILE"),
                         help="Fit typed native literal arguments with pinned serving schemas and typed rehearsal")
+    parser.add_argument("--affect-selection-receipt", type=Path)
+    parser.add_argument("--affect-selection-evidence-sha256")
     parser.add_argument("--expression-renders", type=Path)
     parser.add_argument("--expression-screen", type=Path)
     parser.add_argument("--expression-text-replay", action="store_true",
@@ -1225,7 +1247,7 @@ def main():
         parser.error("observed expression preferences require a review and its SHA-256")
     if args.expression_review and not (args.expression_echo_contrast and args.expression_replay_schedule):
         parser.error("reviewed expression preferences require a positive contrast weight and fixed replay schedule")
-    if args.defer_generation_eval and not (args.mode == "fit" and args.expression_renders):
+    if args.defer_generation_eval and not (args.mode == "fit" and (args.expression_renders or args.affect_selection_receipt)):
         parser.error("generation deferral applies only to an expression fit")
     if not math.isfinite(args.no_tool_loss_weight) or args.no_tool_loss_weight < 0:
         parser.error("no-tool loss weight must be finite and nonnegative")
@@ -1267,7 +1289,7 @@ def main():
     literal_arguments = None
     if args.literal_arguments:
         if (args.mode != "fit" or args.acoustic_recipe or any(receipt_inputs) or args.initial_validation
-                or args.expression_renders or args.expression_tool_context or "phosphor_harness" not in profile
+                or args.expression_renders or args.affect_selection_receipt or args.expression_tool_context or "phosphor_harness" not in profile
                 or args.updates < len(LITERAL_ARGUMENT_CYCLE)):
             parser.error("literal-argument training requires a standalone Phosphor profile and a full sampling cycle")
         literal_arguments = admit_literals(*args.literal_arguments, profile)
@@ -1275,13 +1297,21 @@ def main():
         parser.error("expression transcript distillation requires a pinned initial adapter")
     expression = None
     expression_tools = None
-    if (args.expression_renders or args.expression_screen or args.expression_text_replay
+    if bool(args.affect_selection_receipt) != bool(args.affect_selection_evidence_sha256):
+        parser.error("Contextual affect selection fitting requires the lexical evidence receipt and its digest")
+    if args.affect_selection_receipt and (args.expression_renders or args.expression_screen or args.expression_balance_cues):
+        parser.error("Use the contextual affect receipt's own style/grade labels and grouping")
+    if (args.expression_renders or args.expression_screen or args.affect_selection_receipt or args.expression_text_replay
             or args.expression_echo_contrast or args.expression_instruction_echo_contrast or args.expression_tool_context):
-        if not (args.mode == "fit" and args.acoustic_recipe and args.expression_renders and args.expression_screen):
-            raise ValueError("expression fitting requires both receipts and acoustic retention replay")
-        from prism_expression_fit_data import load_examples
+        if not (args.mode == "fit" and args.acoustic_recipe and (args.affect_selection_receipt or
+                                                               (args.expression_renders and args.expression_screen))):
+            raise ValueError("expression fitting requires screened receipts and acoustic retention replay")
+        from prism_expression_fit_data import load_affect_selection_examples, load_examples
 
-        expression = load_examples(args.expression_renders, args.expression_screen)
+        if args.affect_selection_receipt:
+            expression = load_affect_selection_examples(args.affect_selection_receipt, args.affect_selection_evidence_sha256)
+        else:
+            expression = load_examples(args.expression_renders, args.expression_screen)
         if (args.expression_role_pairs_first or args.expression_role_reply_contrast) and not any(
                 sample.role_contrast for sample in expression["train"]):
             parser.error("quotation role training requires screened paired roles in the training split")
@@ -1297,8 +1327,9 @@ def main():
         if args.expression_reading_echo_contrast and not any(sample.task == "fixed_reading" for sample in expression["train"]):
             parser.error("reading echo contrast requires fixed-reading training pairs")
         if args.expression_tool_context:
-            if not all(any(s.task == "conversational_reply" for s in rows) for rows in expression.values()):
-                parser.error("expression tool context requires conversational pairs in each split")
+            conversation_splits = ("train", "holdout") if args.affect_selection_receipt and args.expression_tool_reading else tuple(expression)
+            if not all(any(s.task == "conversational_reply" for s in expression[split]) for split in conversation_splits):
+                parser.error("expression tool context requires conversational pairs in the relevant splits")
             if "phosphor_harness" in profile:
                 from sophon_harness.tools import PortalTools, active_tools
                 from training_suite.sophon_harness_session import phosphor_live_prompt

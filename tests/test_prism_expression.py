@@ -575,3 +575,58 @@ def test_pinned_expression_case_preserves_replay_and_requires_matching_training_
     for invalid in ({"step": 1}, {"lane": "expression_tools"}, {"recording_sha256": "unregistered"}):
         with pytest.raises(ValueError, match="does not match a training case"):
             pin_expression_indices(train, [0, 1, 3], [{**override, **invalid}])
+
+
+def test_contextual_affect_loader_requires_pinned_words_and_complete_control_coverage(tmp_path):
+    from prism_expression_fit_data import load_affect_selection_examples
+    from training_suite.sophon_affect import GRADES, STYLES, split_affect
+
+    audio = tmp_path / "requests"
+    audio.mkdir()
+    controls = [(style, grade) for style in STYLES for grade in GRADES] + [("neutral", "none")]
+    registration, records, words, cases = [], [], [], []
+    partitions = {"fit": controls, "internal-calibration": [("neutral", "none")], "separate-validation": controls}
+    for partition_index, (partition, values) in enumerate(partitions.items()):
+        for index, (style, grade) in enumerate(values):
+            name = f"{partition}-{index}"
+            path = audio / (name + ".wav")
+            with wave.open(str(path), "wb") as out:
+                out.setnchannels(1)
+                out.setsampwidth(2)
+                out.setframerate(16000)
+                out.writeframes((partition_index * 100 + index).to_bytes(2, "little"))
+            request, plain = f"Request {name}.", f"Response {name}."
+            response = plain if style == "neutral" else f"[affect={style}:{grade}] {plain}"
+            registration.append({"id": name, "partition": partition, "style": style, "grade": grade,
+                                 "request": request, "spoken_reply": plain, "response": response, "mode": "reading"})
+            records.append({"id": name, "request": request, "status": "captured", "file": str(path), "sha256": digest(path)})
+            words.append({"id": name, "reference": request, "input_sha256": digest(path), "word_error_rate": 0})
+            cases.append({"id": name, "waveform_sha256": digest(path)})
+
+    def write(name, data):
+        path = tmp_path / name
+        path.write_text(json.dumps(data))
+        return path
+
+    registration_path = write("registration.json", {"rows": registration})
+    requests_path = write("requests.json", {"rows": records, "registration_sha256": digest(registration_path)})
+    catalog_path = write("whisper-input.json", {"cases": cases})
+    whisper_path = write("whisper.json", {"catalog_sha256": digest(catalog_path), "rows": words})
+    admission_path = write("lexical-admission.json", {"accepted": [row["id"] for row in words], "rejected": []})
+    files = [registration_path, requests_path, catalog_path, whisper_path, admission_path]
+    evidence = tmp_path / "lexical-evidence.sha256"
+    evidence.write_text("".join(f"{digest(path)}  {path}\n" for path in files))
+    splits = load_affect_selection_examples(tmp_path, digest(evidence))
+    assert {name: len(rows) for name, rows in splits.items()} == {"train": 37, "validation": 1, "holdout": 37}
+    expressive = splits["train"][0]
+    assert expressive.affect_enabled and "[affect=STYLE:GRADE]" in expressive.messages("Speak naturally.")[0]["content"]
+    assert split_affect(expressive.response)[0].style == "anger"
+    assert split_affect(splits["holdout"][-1].response)[0] is None
+    # A missed style in the held-out split must be retained and repaired before fitting.
+    words[-2]["word_error_rate"] = 0.5
+    write("whisper.json", {"catalog_sha256": digest(catalog_path), "rows": words})
+    write("lexical-admission.json", {"accepted": [row["id"] for row in words if row["word_error_rate"] == 0],
+                                    "rejected": [words[-2]["id"]]})
+    evidence.write_text("".join(f"{digest(path)}  {path}\n" for path in files))
+    with pytest.raises(ValueError, match="lacks admitted delivery controls"):
+        load_affect_selection_examples(tmp_path, digest(evidence))

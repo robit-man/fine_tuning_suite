@@ -9460,9 +9460,64 @@
       "status": "waiting",
       "estimate_minutes": 90,
       "workflows": [
-        "phosphor-voice-native-e2-provider-rich-replay"
+        "phosphor-voice-native-e2-provider-rich-replay",
+        "phosphor-voice-native-e2-provider-rich-replay-validation",
+        "phosphor-voice-native-e2-provider-rich-replay-eval-plan"
       ],
-      "note": "Pinned 767 distinct fitting sources: 336 original provider (all 273 newly recovered plus 63 original), 336 balanced historical human replay (112 each LibriTTS, ESD, Expresso, spread across 22 speakers and all present styles), 95 original native stock; identical 249 internal. 672 measured updates plus 336 stock repeats, one native rehearsal after two measured sources, total1008. Exact already measured gain-aware features reused. Prior full corpus/active current fit retained. Warmstart to be selected using independent actual full earlier checkpoint and late dense evidence; reduced .00005 LR proposed to protect native identity. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-replay.NAdPBzia"
+      "note": "Pinned 767 distinct fitting sources: 336 original provider (all 273 newly recovered plus 63 original), 336 balanced historical human replay (112 each LibriTTS, ESD, Expresso, spread across 22 speakers and all present styles), 95 original native stock; identical 249 internal. 672 measured updates plus 336 stock repeats, one native rehearsal after two measured sources, total1008. Exact already measured gain-aware features reused. Prior full corpus/active current fit retained. Warmstart to be selected using independent actual full earlier checkpoint and late dense evidence; reduced .00005 LR proposed to protect native identity. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-replay.NAdPBzia Fit and frozen evaluation supervisors prepared: update100 identical 34, update400 and full1008 original 280, all original gates with full actual PCM and redundant recognition cache."
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-provider-rich-update100-monitor",
+      "title": "Provider-rich frozen actual update100-monitor qualification",
+      "status": "waiting",
+      "estimate_minutes": 8,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-update100-monitor-render",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-update100-monitor-words",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-update100-monitor-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-update100-monitor-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-update100-monitor-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-update100-monitor-quality",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-update100-monitor-levels",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-update100-monitor-physical"
+      ],
+      "note": "Exact original stock/source registration and checkpoint contract will be bound as the provider-rich fitter becomes ready; all actual independent gates unchanged."
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-provider-rich-midpoint",
+      "title": "Provider-rich frozen actual midpoint qualification",
+      "status": "waiting",
+      "estimate_minutes": 25,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-midpoint-render",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-midpoint-words",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-midpoint-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-midpoint-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-midpoint-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-midpoint-quality",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-midpoint-mel",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-midpoint-decision",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-midpoint-physical-level"
+      ],
+      "note": "Exact original stock/source registration and checkpoint contract will be bound as the provider-rich fitter becomes ready; all actual independent gates unchanged."
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-provider-rich-final",
+      "title": "Provider-rich frozen actual final qualification",
+      "status": "waiting",
+      "estimate_minutes": 25,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-final-render",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-final-words",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-final-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-final-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-final-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-final-quality",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-final-mel",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-final-decision",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-final-physical-level"
+      ],
+      "note": "Exact original stock/source registration and checkpoint contract will be bound as the provider-rich fitter becomes ready; all actual independent gates unchanged."
     },
     {
       "id": "deploy",

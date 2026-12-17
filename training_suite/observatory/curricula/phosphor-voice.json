@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1714,
+  "revision": 1717,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -8531,7 +8531,7 @@
     {
       "id": "parity-native-causal-terminal-mel-fit",
       "title": "Train and independently measure native terminal articulation repair on the causal acoustic clock",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 8,
       "workflows": [
         "phosphor-voice-native-causal-terminal-mel-fit",
@@ -8542,7 +8542,41 @@
         "phosphor-voice-native-causal-terminal-mel-speaker",
         "phosphor-voice-native-causal-terminal-mel-selection"
       ],
-      "note": "31 fit families with three independent better old E2 mel targets replayed through causal HiFT, identity rehearsal otherwise. 372 actual CPU updates, fixed epochs 4, 8 and 12, 111 fitting/internal actual PCM replays. Require independent words, final anchors, peak and identity; separate 7 families sealed for selection. Feasibility pilot; insufficient for broad parity. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-causal-terminal-mel-fit.msn2V2vQ Fixed calibration gate requires all fitting and internal words retained, zero peak misses, median paired similarity >= .99 on both, at least one independently improved fitting repair and one independent calibration improvement. Only a selected checkpoint opens seven separate validation families."
+      "note": "31 fit families with three independent better old E2 mel targets replayed through causal HiFT, identity rehearsal otherwise. 372 actual CPU updates, fixed epochs 4, 8 and 12, 111 fitting/internal actual PCM replays. Require independent words, final anchors, peak and identity; separate 7 families sealed for selection. Feasibility pilot; insufficient for broad parity. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-causal-terminal-mel-fit.msn2V2vQ Fixed calibration gate requires all fitting and internal words retained, zero peak misses, median paired similarity >= .99 on both, at least one independently improved fitting repair and one independent calibration improvement. Only a selected checkpoint opens seven separate validation families. All 111 candidate PCM independent word and speaker checks complete, zero clips. Epoch 12 improved two fitting word checks including one of three actual repair targets, retained 30/31 fitting and 5/6 internal words with no internal improvement. All epochs missed qualification. Separate families remain sealed. Expand the teacher corpus instead of selecting a held-specific setting."
+    },
+    {
+      "id": "parity-native-terminal-rehearsal-expansion",
+      "title": "Expand lexical acoustic teacher coverage on verified fitting-only contextual speech",
+      "status": "running",
+      "estimate_minutes": 18,
+      "workflows": [
+        "phosphor-voice-native-terminal-rehearsal-expansion",
+        "phosphor-voice-native-terminal-rehearsal-expansion-words",
+        "phosphor-voice-native-terminal-rehearsal-expansion-ctc",
+        "phosphor-voice-native-terminal-rehearsal-expansion-whisper",
+        "phosphor-voice-native-terminal-rehearsal-expansion-speaker"
+      ],
+      "note": "72 additional registered independent-reader training scripts with all earlier fitting, internal and separate script duplicates excluded. 216 fixed-frame native PCM/mel arms, exact original stock, both causal and chronological HiFT teacher, independent original-level ASR and voice evidence. No held family enters optimization. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-terminal-rehearsal-expansion.VvYFa2B9"
+    },
+    {
+      "id": "parity-native-expanded-causal-terminal-mel-fit",
+      "title": "Fit expanded lexical terminal acoustic correction with original family reserves",
+      "status": "running",
+      "estimate_minutes": 20,
+      "workflows": [
+        "phosphor-voice-native-expanded-causal-terminal-mel-fit",
+        "phosphor-voice-native-expanded-causal-terminal-mel-replay",
+        "phosphor-voice-native-expanded-causal-terminal-mel-words",
+        "phosphor-voice-native-expanded-causal-terminal-mel-ctc",
+        "phosphor-voice-native-expanded-causal-terminal-mel-whisper",
+        "phosphor-voice-native-expanded-causal-terminal-mel-speaker",
+        "phosphor-voice-native-expanded-causal-terminal-mel-selection",
+        "phosphor-voice-native-expanded-causal-terminal-mel-held",
+        "phosphor-voice-native-expanded-causal-terminal-mel-held-replay",
+        "phosphor-voice-native-expanded-causal-terminal-mel-held-words",
+        "phosphor-voice-native-expanded-causal-terminal-mel-held-speaker"
+      ],
+      "note": "Automatic follow-on once expanded contextual stock/causal acoustic teacher word and voice checks seal. Fit 103 original-only training scripts with original 6 internal and 7 separate family reserves. Fixed 12 epochs, 1236 update estimate. Repeat actual causal word/peak/identity selection. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-expanded-causal-terminal-mel-fit.COXsy575 Actual calibration selection and conditional independent held replay supervised automatically; no additional listening needed for these computational gates."
     },
     {
       "id": "deploy",

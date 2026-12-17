@@ -8,7 +8,6 @@ import re
 from audit_opening_breath import digest, read_pinned, words, write_json
 from capture_registered_duration_baselines import capture as capture_stock
 from compare_native_expression import verified_word_clocks, word_catalog
-from prepare_native_duration_code_targets import supported_interval
 
 
 def variants(text, fresh):
@@ -93,6 +92,8 @@ def stage(args, plan):
 
 
 def select(args, plan):
+    from prepare_native_duration_code_targets import supported_interval
+
     root = args.out
     clocks = verified_word_clocks(root, word_catalog(root))
     audio = read_pinned(root/'audibility.json', digest(root/'audibility.json'))

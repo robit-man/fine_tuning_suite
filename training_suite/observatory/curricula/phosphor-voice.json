@@ -9957,7 +9957,7 @@
     {
       "id": "parity-native-duration-renewed-targets",
       "title": "Expand source-admitted duration frame targets using the approved neutral voice",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 45,
       "workflows": [
         "phosphor-voice-duration-renewed-targets-register",
@@ -9966,21 +9966,22 @@
         "phosphor-voice-duration-renewed-targets-speaker",
         "phosphor-voice-duration-renewed-targets-decision"
       ],
-      "note": "Renewed actual approved neutral speech yields 35 eligible fitting style/script rows over 18 distinct scripts, 13 fresh baseline misses retained. Twelve styles represented; breath, cadence, intimate, restraint, sigh and teasing still lack eligible sources. Full two-grade population with exact native code inverse followed by the measured stronger residual refinement. Require actual independent words, final timing and peaks; retain the original strict speaker gate and separately compare identity to matched authentic fitting-only provider grade references."
+      "note": "Renewed actual approved neutral speech yields 35 eligible fitting style/script rows over 18 distinct scripts, 13 fresh baseline misses retained. Twelve styles represented; breath, cadence, intimate, restraint, sigh and teasing still lack eligible sources. Full two-grade population with exact native code inverse followed by the measured stronger residual refinement. Require actual independent words, final timing and peaks; retain the original strict speaker gate and separately compare identity to matched authentic fitting-only provider grade references. Actual70 attempts/41 captures,29 unrepresentable. 105 logical/48 unique original PCM, all four strict and supporting gate measures recorded; 0 strict admitted, 11 matched provider-relative acoustic admissions, all 11 float32 cursor reachable. Ten originals were already scored in older archives; this started recognition before the new reuse requirement. Pending panels now use exact inherited cache."
     },
     {
       "id": "parity-native-duration-source-repair",
       "title": "Recover independent fitting baselines without changing their spoken words",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 20,
       "workflows": [
         "phosphor-voice-duration-source-repair-register",
         "phosphor-voice-duration-source-repair-render",
         "phosphor-voice-duration-source-repair-words",
         "phosphor-voice-duration-source-repair-decision",
-        "phosphor-voice-duration-cursor-audit"
+        "phosphor-voice-duration-cursor-audit",
+        "phosphor-voice-duration-clock-cache-qualification"
       ],
-      "note": "All 13 previously excluded fitting neutral baselines and three new genuine provider source scripts. 37 prospectively registered alternate punctuation-only source captures with same exact spoken words. Both independent word clocks, final support and original PCM physical checks determine first admissible variant by registered order; every attempt retained. Fresh provider source adds five exact grade pairs, including strong breath, with light breath lexical failure retained."
+      "note": "All 13 previously excluded fitting neutral baselines and three new genuine provider source scripts. 37 prospectively registered alternate punctuation-only source captures with same exact spoken words. Both independent word clocks, final support and original PCM physical checks determine first admissible variant by registered order; every attempt retained. Fresh provider source adds five exact grade pairs, including strong breath, with light breath lexical failure retained. Startup failure from unnecessary CPU Praat import before loading fixed and rearmed. Verified actual 10 renamed identical original PCM inputs reused both pinned clocks with zero new recognition. Pending repair and reconstruction inherit earlier recognition archives."
     },
     {
       "id": "parity-native-duration-repaired-targets",
@@ -10005,6 +10006,39 @@
         "phosphor-voice-duration-cursor-repaired"
       ],
       "note": "Earlier actual native prior and refined arms each have 18/18 captured bounded float32 cursor schedules, with four in each also passing the separately registered authentic provider-relative acoustic admission. Twelve unrepresentable grades are retained. Apply the same mathematical feasibility test to both expanded fitting panels before training a shared conditional timing head. This does not qualify free generation."
+    },
+    {
+      "id": "parity-native-duration-readout-pilot",
+      "title": "Fit shared style-conditioned duration and endpoint readouts on admitted native trajectories",
+      "status": "done",
+      "estimate_minutes": 4,
+      "workflows": [
+        "phosphor-voice-native-duration-readout-pilot",
+        "phosphor-voice-native-duration-readout-tail-pilot"
+      ],
+      "note": "Internal CPU float32 component feasibility on the four earlier acoustically admitted native refined style-grade trajectories. Learn from actual pinned text memory, native target frames, bounded float32 cursor trajectory and minimum-KL expected advance distribution; zero controls must preserve original logits exactly. No held or target-free generation qualification. Larger fitting panel and held native render follow after source admission. First actual 160-update fit 0.253→0.138 tokens mean fractional progress error, 4/4 neutral exact, all four teacher-forced integer clocks already exact. A corrected matched run respects the actual forced terminal stop instead of training an ignored final logit; both receipts retained. Corrected native-tail run actual 160 updates; mean fractional progress error 0.253→0.148 tokens, 4/4 native terminal and neutral logit checks, two per-case fractional misses retained. Teacher integer clocks already exact; free speech unqualified."
+    },
+    {
+      "id": "parity-native-duration-readout-held",
+      "title": "Freeze the learned duration prototype and render the complete held native affect panel",
+      "status": "failed",
+      "estimate_minutes": 12,
+      "workflows": [
+        "phosphor-voice-native-duration-readout-held-render",
+        "phosphor-voice-native-duration-readout-held-words",
+        "phosphor-voice-native-duration-readout-held-decision"
+      ],
+      "note": "Actual isolated native service with unchanged model/voice and deployed affect profile. All 133 previously registered clips, no overlapping fitting scripts; learned duration active on four trained styles, both grades, explicit neutral and 14 inactive styles as integration guards. Compare all original-level paired PCM, complete dual word and final checks and independently supported provider timing on available matching held scripts. Experimental candidate only; independent speaker/listening qualification still required. Actual 133/133 render, 126 identical original PCM clocks reused, seven distinct fresh. Two exact lexical regressions, zero lost finals, two CTC and one Whisper per-case misses; no improvement on comparable independent provider duration targets. All 115 inactive clips identical. Rejected; production untouched."
+    },
+    {
+      "id": "parity-native-duration-teacher-feedback",
+      "title": "Measure retimed native teacher forcing against original native acoustic histories",
+      "status": "running",
+      "estimate_minutes": 5,
+      "workflows": [
+        "phosphor-voice-native-duration-teacher-feedback"
+      ],
+      "note": "All 11 matched provider-relative admitted and reachable refreshed fitting trajectories. Exact audited frozen CPU Talker and original E2 adapter compare ordinary source-history and retimed-history latent, code and residual accuracy, then save actual native feedback for the next shared joint acoustic and duration fit. This component diagnostic has no held or free-speech claim."
     },
     {
       "id": "deploy",

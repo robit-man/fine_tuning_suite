@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1609,
+  "revision": 1613,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5751,6 +5751,27 @@
       "status": "failed",
       "estimate_minutes": 8,
       "note": "270 exact strong gain waveforms and 330 baseline/light aliases corrected, zero and unity matched. 65% pitch and doubled bounded harmonic contrast passed all fitting acoustic gates: 35/46 vs 33/46, strong endpoint 0.812 vs 0.842. Seven separate validation scripts missed order 11/14 vs 12/14, endpoint 1.105 vs 1.053 and peak +0.038 dB. GPU released. Preserve nine-grid response for broader calibration."
+    },
+    {
+      "id": "parity-eleven-provider-native-cepstral-policy",
+      "title": "Learn family-generalized affect response with independent word safety supervision",
+      "status": "failed",
+      "estimate_minutes": 9,
+      "note": "230 logical fitting takes scored, 184 new WAVs and 46 exact archive reuses. Shared cue-response ridge fit, 36 settings across ten family folds. OOF order 34/46 vs 33/46, endpoint 0.813 vs 0.842, five word regressions and five lost anchors. Final in-fit model changed two without new words; separate validation changed one, order 11/14 vs 12/14, endpoint 1.05465 vs 1.05347 and one added Whisper edit. No qualification."
+    },
+    {
+      "id": "parity-eleven-provider-native-cepstral-voiced-control",
+      "title": "Learn voicing-sensitive cepstral control and preserve phonetic transitions",
+      "status": "failed",
+      "estimate_minutes": 7,
+      "note": "Stock classifier saturation calibrated by ten family folds; validation unvoiced activity 0.054 vs 0.386, voiced coverage 76.2% vs 81.5%. All 90 newly gated strong PCM and 330 aliases verified. Best fitting order 38/46 vs 33/46 and endpoint 0.798 vs 0.826. Validation order 9/14 vs 12/14, endpoint 1.136 vs 1.092, peak +0.032 dB. Independent words missed: fitting 16/17 vs 12/15 and four lost anchors, validation 1/2 vs 1/0 with zero lost anchors. 217 logical takes independently scored; 70 browser-verified listening tracks."
+    },
+    {
+      "id": "parity-eleven-provider-native-cepstral-expanded-response",
+      "title": "Expand source-response fitting to 62 original registered training prompts",
+      "status": "running",
+      "estimate_minutes": 15,
+      "note": "39 additional fitting prompts, 27 new transcript families; exact 546 physical grade waveforms and 39 stock identity checks, 468 logical light aliases and native-buffer correction complete. Combined exact 13-route response on 62 scripts across 37 families; 356 common supported words over 363. GPU released, both CPU word clocks running on 546 distinct new waveforms. Previous seven validation families excluded. Measured Whisper remaining approximately twelve minutes as of 16:30. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-cepstral-expanded-response.XX0PXy"
     },
     {
       "id": "parity-eleven-provider-original-source-operator-thump-response",

@@ -11,7 +11,7 @@ from fit_emitted_cadence import stage
 def load(path):return read_pinned(path,digest(path))
 
 
-def prepare(root, teacher, native):
+def prepare(root, teacher, native, previous_words=None):
     registration=load(root/'registration.json')
     captures={arm:load(root/arm/'summary.json') for arm in ('base','epoch-1','epoch-2')}
     for arm,value in captures.items():
@@ -22,6 +22,8 @@ def prepare(root, teacher, native):
     if any(set(group)!=ids or len(group)!=len(ids) for group in cases.values()):
         raise ValueError('Fixed actual native checkpoint comparison incomplete')
     archive_paths={'teacher':teacher/'lexical'}
+    if previous_words is not None:
+        archive_paths['previous-e2']=previous_words
     original_archive=load(native/'summary.json')
     for source in original_archive['archives']:
         archive_paths['native-'+source['archive']]=Path(source['root'])/'clock'
@@ -67,4 +69,5 @@ def prepare(root, teacher, native):
 if __name__=='__main__':
     cli=ArgumentParser(description=__doc__)
     for name in ('root','teacher','native'):cli.add_argument('--'+name,type=Path,required=True)
-    args=cli.parse_args();prepare(args.root,args.teacher,args.native)
+    cli.add_argument('--previous-words',type=Path)
+    args=cli.parse_args();prepare(args.root,args.teacher,args.native,args.previous_words)

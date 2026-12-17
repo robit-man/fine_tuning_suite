@@ -8798,13 +8798,30 @@
     {
       "id": "parity-native-e2-expressive-flow-fit",
       "title": "Fit broader measured native acoustic flow with human expressions",
-      "status": "running",
-      "estimate_minutes": 10,
+      "status": "done",
+      "estimate_minutes": 0,
       "workflows": [
         "phosphor-voice-native-e2-expressive-flow-fit",
         "phosphor-voice-native-e2-expressive-flow-fit-validation"
       ],
-      "note": "Controlled extension of direct native flow training, same original model and optimizer geometry, fresh original baseline. 3306 updates, two full epochs over 772 fitting targets with new 326 independently word-admitted human expressions. Identical held 202 internal calibration isolated. Actual original and prior fixed checkpoint audio currently evaluated independently; compare expanded candidate before any deployment."
+      "note": "Controlled extension of direct native flow training, same original model and optimizer geometry, fresh original baseline. 3306 updates, two full epochs over 772 fitting targets with new 326 independently word-admitted human expressions. Identical held 202 internal calibration isolated. Actual original and prior fixed checkpoint audio currently evaluated independently; compare expanded candidate before any deployment. Both full epochs complete: 3,306 actual optimizer updates. Fixed internal velocity loss human 1.88152 → .62841 and provider 1.56259 → .66497. GPU0 released at 04:39 PST."
+    },
+    {
+      "id": "parity-native-e2-expressive-flow-generated",
+      "title": "Evaluate broader expression fit on identical actual internal audio",
+      "status": "running",
+      "estimate_minutes": 30,
+      "workflows": [
+        "phosphor-voice-native-e2-expressive-flow-generated",
+        "phosphor-voice-native-e2-expressive-flow-words",
+        "phosphor-voice-native-e2-expressive-flow-ctc",
+        "phosphor-voice-native-e2-expressive-flow-whisper",
+        "phosphor-voice-native-e2-expressive-flow-quality",
+        "phosphor-voice-native-e2-expressive-flow-speaker",
+        "phosphor-voice-native-e2-expressive-flow-mel-score",
+        "phosphor-voice-native-e2-expressive-flow-decision"
+      ],
+      "note": "All 280 original baseline controls have identical registered inputs and pinned exact actual PCM/mel from prior fit. Reuse original output and completed prior word and quality scores once sealed. Render 560 actual new checkpoint outputs after expanded fit. First metadata registration used the archive index instead of the pinned committed-code capture; corrected before any render. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-expressive-flow-generated.8OJfZe5M GPU0 scope admitted 11000 MiB at 04:40. Actual rendering underway. The new baseline registration strictly matches old capture inputs except fitting corpus identity; 280 PCM and mel digests verified. Word and quality supervisors wait for old sealed receipts to reuse exact prior PCM; speaker pairs cached by source/target hashes. Both epochs use identical independent quality and audibility gates."
     },
     {
       "id": "deploy",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1726,
+  "revision": 1727,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -8627,8 +8627,8 @@
     {
       "id": "parity-native-provider-codec-frame-fit",
       "title": "Fit actual native latent targets to independently qualified provider-style speech codes",
-      "status": "running",
-      "estimate_minutes": 10,
+      "status": "failed",
+      "estimate_minutes": 0,
       "workflows": [
         "phosphor-voice-native-provider-codec-frame-fit",
         "phosphor-voice-native-provider-codec-frame-words",
@@ -8637,13 +8637,13 @@
         "phosphor-voice-native-provider-codec-frame-speaker",
         "phosphor-voice-native-provider-codec-frame-grade"
       ],
-      "note": "Conditional fitting and internal target qualification. Match existing actual native word clock to each converted target. Optimize fixed latent code margins and separately suppress continuous acoustic residual toward the verified code-only decoder target, with all original emitted chunks and duration. No shared weights changed until actual independent PCM admission. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-provider-codec-frame-fit.Quv0AAlk 13 admitted fitting-only native teacher targets, with zero internal admitted pairs. Earlier broker scope refused. Verified registration reused on retry and scoped 11,000 MiB lease admitted, actual inverse frame fit rendering. No weights deployed."
+      "note": "Conditional fitting and internal target qualification. Match existing actual native word clock to each converted target. Optimize fixed latent code margins and separately suppress continuous acoustic residual toward the verified code-only decoder target, with all original emitted chunks and duration. No shared weights changed until actual independent PCM admission. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-provider-codec-frame-fit.Quv0AAlk 13 admitted fitting-only native teacher targets, with zero internal admitted pairs. Earlier broker scope refused. Verified registration reused on retry and scoped 11,000 MiB lease admitted, actual inverse frame fit rendering. No weights deployed. All 39 replays complete. Residual fit 849/850 exact codes (12/13 complete), 10/13 absolute dual-ASR, median paired CAM .929 and ECAPA .887; no inverse candidate passes all guards. Investigate native projection order and actual residual before shared training."
     },
     {
       "id": "parity-native-causal-periodic-hnr-policy",
       "title": "Fit causal harmonicity grade control from independently safe native physical responses",
-      "status": "running",
-      "estimate_minutes": 8,
+      "status": "failed",
+      "estimate_minutes": 0,
       "workflows": [
         "phosphor-voice-native-causal-periodic-hnr-fit",
         "phosphor-voice-native-causal-periodic-hnr-words",
@@ -8652,7 +8652,22 @@
         "phosphor-voice-native-causal-periodic-hnr-speaker",
         "phosphor-voice-native-causal-periodic-hnr-grade"
       ],
-      "note": "Learn fitting-only HNR controls on actual native physical action curves admitted by independent word retention and paired identity >= .98. 80 updates completed. Actual internal native waveform calibration selected epoch 16, score 2.78866 to 2.55470. 138 fixed outputs rendered. Independent absolute word, clone, peak and acoustic strength evidence running, separate-validation denominator kept intact. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-causal-periodic-hnr-policy.71k8W7aN"
+      "note": "Learn fitting-only HNR controls on actual native physical action curves admitted by independent word retention and paired identity >= .98. 80 updates completed. Actual internal native waveform calibration selected epoch 16, score 2.78866 to 2.55470. 138 fixed outputs rendered. Independent absolute word, clone, peak and acoustic strength evidence running, separate-validation denominator kept intact. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-causal-periodic-hnr-policy.71k8W7aN Both clocks and identity completed all 138: 88 dual-exact, 134 final anchor, one oversampled peak breach. Separate family HNR mean 3.434 to 3.070 dB, ordering 20/44, 14/44 with all guards. Internal error 2.838 to 2.921 dB and ten word-retention misses across both strengths. No release."
+    },
+    {
+      "id": "parity-native-committed-code-projection",
+      "title": "Diagnose actual committed speech-code projection and continuous residual",
+      "status": "running",
+      "estimate_minutes": 12,
+      "workflows": [
+        "phosphor-voice-native-committed-code-projection",
+        "phosphor-voice-native-committed-code-words",
+        "phosphor-voice-native-committed-code-ctc",
+        "phosphor-voice-native-committed-code-whisper",
+        "phosphor-voice-native-committed-code-speaker",
+        "phosphor-voice-native-committed-code-grade"
+      ],
+      "note": "Native adapter applies three-code pre-lookahead before every 26th code is removed and positions are committed from successive windows. Reconstruct projection from actual committed codes, preserving two-code prior context, three-code subsequent context, original continuous residual and exact duration. Fixed zero/half/full controls with prefix-stability and exact original replay. Compare native baseline and independently admitted inverse targets, no held scripts. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-committed-code-projection.O7apyBOs"
     },
     {
       "id": "deploy",

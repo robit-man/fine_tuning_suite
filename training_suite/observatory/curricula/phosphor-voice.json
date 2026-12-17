@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1717,
+  "revision": 1718,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -8524,9 +8524,10 @@
       "estimate_minutes": 7,
       "workflows": [
         "phosphor-voice-native-causal-training-archive",
-        "phosphor-voice-native-causal-training-mels"
+        "phosphor-voice-native-causal-training-mels",
+        "phosphor-voice-native-causal-provider-grade-targets"
       ],
-      "note": "Await independent word timing on causal factorial; rebase 56 original scripts and preserved Talker frames using 112 exact actual scheduler replays. Preserve frozen family partitions, original reference links, full original-level PCM and exact ASR lineage, recapture all causal native mels. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-causal-training-archive.ZsKcNNNE Built independent causal archives of all 56 original scripts, 51 PCM changed, all frames exact, words reused; regenerated all 56 native mel features with exact causal PCM replay. GPU lease released."
+      "note": "Await independent word timing on causal factorial; rebase 56 original scripts and preserved Talker frames using 112 exact actual scheduler replays. Preserve frozen family partitions, original reference links, full original-level PCM and exact ASR lineage, recapture all causal native mels. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-causal-training-archive.ZsKcNNNE Built independent causal archives of all 56 original scripts, 51 PCM changed, all frames exact, words reused; regenerated all 56 native mel features with exact causal PCM replay. GPU lease released. All 69 frozen provider-grade registrations rebased on exact causal word and mel clocks. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-causal-provider-grade-targets.DtBUkw3J"
     },
     {
       "id": "parity-native-causal-terminal-mel-fit",
@@ -8547,7 +8548,7 @@
     {
       "id": "parity-native-terminal-rehearsal-expansion",
       "title": "Expand lexical acoustic teacher coverage on verified fitting-only contextual speech",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 18,
       "workflows": [
         "phosphor-voice-native-terminal-rehearsal-expansion",
@@ -8556,7 +8557,7 @@
         "phosphor-voice-native-terminal-rehearsal-expansion-whisper",
         "phosphor-voice-native-terminal-rehearsal-expansion-speaker"
       ],
-      "note": "72 additional registered independent-reader training scripts with all earlier fitting, internal and separate script duplicates excluded. 216 fixed-frame native PCM/mel arms, exact original stock, both causal and chronological HiFT teacher, independent original-level ASR and voice evidence. No held family enters optimization. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-terminal-rehearsal-expansion.VvYFa2B9"
+      "note": "72 additional registered independent-reader training scripts with all earlier fitting, internal and separate script duplicates excluded. 216 fixed-frame native PCM/mel arms, exact original stock, both causal and chronological HiFT teacher, independent original-level ASR and voice evidence. No held family enters optimization. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-terminal-rehearsal-expansion.VvYFa2B9 All 216 captures and 172 unique dual-clock recordings completed; 60/172 exact on both, 163 final anchors, zero clipping. Four additional independently word-improving and voice-retaining native mel targets admitted for expanded fitting."
     },
     {
       "id": "parity-native-expanded-causal-terminal-mel-fit",
@@ -8576,7 +8577,7 @@
         "phosphor-voice-native-expanded-causal-terminal-mel-held-words",
         "phosphor-voice-native-expanded-causal-terminal-mel-held-speaker"
       ],
-      "note": "Automatic follow-on once expanded contextual stock/causal acoustic teacher word and voice checks seal. Fit 103 original-only training scripts with original 6 internal and 7 separate family reserves. Fixed 12 epochs, 1236 update estimate. Repeat actual causal word/peak/identity selection. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-expanded-causal-terminal-mel-fit.COXsy575 Actual calibration selection and conditional independent held replay supervised automatically; no additional listening needed for these computational gates."
+      "note": "Automatic follow-on once expanded contextual stock/causal acoustic teacher word and voice checks seal. Fit 103 original-only training scripts with original 6 internal and 7 separate family reserves. Fixed 12 epochs, 1236 update estimate. Repeat actual causal word/peak/identity selection. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-expanded-causal-terminal-mel-fit.COXsy575 Actual calibration selection and conditional independent held replay supervised automatically; no additional listening needed for these computational gates. Expanded fit completed 1236 updates with all 103 fitting examples and seven total independently verified repair teachers (four new). Fixed candidate PCM replay active. Original six internal and seven separate families excluded from optimization."
     },
     {
       "id": "deploy",

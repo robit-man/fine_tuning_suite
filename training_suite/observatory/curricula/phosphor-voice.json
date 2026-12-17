@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1620,
+  "revision": 1622,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5818,9 +5818,16 @@
     {
       "id": "parity-eleven-provider-native-paired-pitch-targets",
       "title": "Build physically grounded matched native pitch waveform targets",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 3,
-      "note": "174 derived original-voice fitting-family targets with formant-preserving pitch transformations and measured pitch, duration, clipping and voiced support admission. 23 fit and six internal-calibration families; independent phonetic audit before decoder branch training. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-paired-pitch-targets.BzOASL"
+      "note": "174/174 derived targets completed. 158 passed the independent pitch, voiced support, amplitude and duration acoustic screen (126 fit and 32 internal calibration), 16 rejected. Original source PCM archived. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-paired-pitch-targets.BzOASL"
+    },
+    {
+      "id": "parity-eleven-provider-native-paired-pitch-words",
+      "title": "Independently screen paired pitch training targets for word retention",
+      "status": "running",
+      "estimate_minutes": 6,
+      "note": "158 acoustically admitted targets, 158 exact registered stock-clock reuses. CTC running; Whisper-only retry recovered stale incomplete shard catalogs after a startup log race. Require no added edits or lost word anchors for admission. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-paired-pitch-targets.BzOASL/lexical"
     },
     {
       "id": "parity-eleven-provider-original-source-operator-thump-response",

@@ -9836,14 +9836,28 @@
     {
       "id": "parity-native-e2-broad-active-affect",
       "title": "Qualify broad actual published-checkpoint style and strength range",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 15,
       "workflows": [
         "phosphor-voice-native-e2-broad-active-affect-render",
         "phosphor-voice-native-e2-broad-active-affect-words",
-        "phosphor-voice-native-e2-broad-active-affect-decision"
+        "phosphor-voice-native-e2-broad-active-affect-decision",
+        "phosphor-voice-native-e2-broad-active-provider-matched"
       ],
       "note": "133 unique direct native controls on 47 separate contextual reply groups; each expressive group has matching neutral/light/strong wording. Covers every learned style, original published E2 and exact learned profile snapshot. Independent CTC/Whisper and acoustic physical metrics; spontaneous selection and independent affect perception remain separate. Dedicated short GPU0 Talker lease before the contextual fit."
+    },
+    {
+      "id": "parity-native-e2-broad-stock-comparison",
+      "title": "Matched original versus approved E2 on broad contextual style range",
+      "status": "running",
+      "estimate_minutes": 15,
+      "workflows": [
+        "phosphor-voice-native-e2-broad-stock-comparison-render",
+        "phosphor-voice-native-e2-broad-stock-comparison-words",
+        "phosphor-voice-native-e2-broad-stock-comparison-decision",
+        "phosphor-voice-native-e2-broad-stock-comparison-pair"
+      ],
+      "note": "Broad approved direct control gate: 95/133 dual exact, 115/133 supported final words, all distinct controls, zero peaks. Common neutral/accent failures and unchanged grade duration. Replay all identical 133 direct inputs with original E2 while preserving the current Talker, HiFT, conditioning and affect profile. Scope isolated from live service."
     },
     {
       "id": "deploy",

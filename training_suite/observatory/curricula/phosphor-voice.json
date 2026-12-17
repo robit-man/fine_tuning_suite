@@ -9740,9 +9740,29 @@
         "phosphor-voice-native-e2-live-affect-qualification",
         "phosphor-voice-native-e2-live-affect-profile-publication",
         "phosphor-voice-native-e2-live-harness-release",
-        "phosphor-voice-native-e2-live-affect-context"
+        "phosphor-voice-native-e2-live-affect-context",
+        "phosphor-voice-native-e2-managed-talk-smoke",
+        "phosphor-voice-native-e2-live-harness-compile",
+        "phosphor-voice-native-e2-live-context-audio-audit",
+        "phosphor-voice-native-e2-live-harness-recovery-release",
+        "phosphor-voice-native-e2-live-portable-profile-publication"
       ],
-      "note": "Both public bundles verified with exact operator-approved active E2 plus learned profile. Actual 37/37 fixed-sentence explicit style-and-grade native PCM cases retain all words in both ASR engines with zero peaks. Conversational recorded-input test failed on premature EOS within reasoning and a 71.7s initial prefill. Harness 0.4.50 pushed and npm publication accepted; wait for public availability, normal local update and managed backend activation. Contextual automatic selection, live physical mic and broader perceptual gates remain."
+      "note": "Both public active bundles and npm 0.4.51 verified; normal local updater completed both installs, package/voice hashes checked. Managed backend and local standard client active; three sample PCM outputs exactly matched prior audited. Four recorded conversational turns completed playback, but learned affect selection failed (quiet misheard; whisper returned gasp twice despite refined general policy). All three original committed recordings independently transcribed correctly. The separate contextual alignment stage addresses language-model cue planning. User-approved active acoustic checkpoint stays published."
+    },
+    {
+      "id": "parity-contextual-control-selection",
+      "title": "Align native conversational delivery control selection",
+      "status": "running",
+      "estimate_minutes": 75,
+      "workflows": [
+        "phosphor-voice-contextual-control-selection-register",
+        "phosphor-voice-contextual-control-selection-collection",
+        "phosphor-voice-contextual-control-selection-words",
+        "phosphor-voice-contextual-control-selection-prism-fit",
+        "phosphor-voice-contextual-control-selection-ornith-fit",
+        "phosphor-voice-contextual-control-selection-frozen-eval"
+      ],
+      "note": "Actual control interface works across 18 styles/2 grades, but native language backplane has not reliably selected the learned style. Registered 256 source/scene examples (174 fit, 28 internal calibration, 54 independent validation), all 18 styles by grade plus neutral, no cross-partition exact words or family. Generate original native Talker speech with two fitting caller voices and a held-out voice; independently verify all input words before fitting. Retain general conversation and action evidence. Planned fit estimate provisional pending actual memory lease and trial."
     },
     {
       "id": "deploy",

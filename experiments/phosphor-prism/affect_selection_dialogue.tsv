@@ -1,0 +1,119 @@
+style	grade	partition	mode	user	assistant
+anger	light	fit	conversation	The landlord has billed me for the same repair twice. I'd like a firm response to send.	Please correct the duplicate charge and send the revised statement.
+anger	light	fit	reading	Read this with restrained annoyance: You promised to call before changing the schedule.	You promised to call before changing the schedule.
+anger	strong	fit	conversation	We're rehearsing a scene. Your partner destroyed your work on purpose and is laughing about it. Respond in character.	You had no right to destroy something I worked so hard to make.
+anger	strong	fit	reading	Say this with real fury, as an actor: I have had enough of your lies.	I have had enough of your lies.
+anger	light	separate-validation	conversation	A colleague repeatedly takes credit for your work. Ask them to correct it professionally, with a little edge.	I need you to acknowledge who actually did the work.
+anger	strong	separate-validation	reading	Give this line intense indignation: You knew the agreement and broke it anyway.	You knew the agreement and broke it anyway.
+breath	light	fit	reading	Give these words a soft airy delivery, as if relaxing after a walk: The evening air feels good.	The evening air feels good.
+breath	light	fit	conversation	I'm recording a slow relaxation exercise. Gently invite me to settle into the chair, with a little breath in your voice.	Let your shoulders soften and feel the chair beneath you.
+breath	strong	fit	reading	Read the line with a very breathy, airy voice: I can almost feel the ocean from here.	I can almost feel the ocean from here.
+breath	strong	fit	conversation	In a theater scene you have just finished a hard climb. You're out of breath, but tell your companion the view was worth it.	We made it. Look at that view!
+breath	light	separate-validation	reading	Say this with a touch of airy vocal texture: The curtains are moving in the breeze.	The curtains are moving in the breeze.
+breath	strong	separate-validation	reading	Use an intensely breathy delivery for this recording: There is so much room to breathe up here.	There is so much room to breathe up here.
+cadence	light	fit	reading	Read with a gentle measured rhythm: The river bends and the road goes on.	The river bends and the road goes on.
+cadence	light	fit	conversation	Lead a calm exercise in evenly spaced phrases, letting me follow each step.	Breathe in slowly, pause, and breathe out again.
+cadence	strong	fit	reading	Give this a strongly rhythmic, deliberately shaped cadence: Across the fields, beyond the hills, into the morning.	Across the fields, beyond the hills, into the morning.
+cadence	strong	fit	conversation	I'm practicing a dramatic recitation. Give me a rolling rhythmic line about an approaching storm.	The wind rises, the rain falls, and the thunder rolls.
+cadence	light	separate-validation	reading	With gentle rhythmic phrasing, read: We take the long road home tonight.	We take the long road home tonight.
+cadence	strong	separate-validation	reading	Read with a pronounced musical cadence: Step by step, mile by mile, we return.	Step by step, mile by mile, we return.
+fear	light	fit	conversation	We're acting out a mystery. There's a faint noise in the hallway and we aren't sure who made it. Say something wary.	Did you hear that? Maybe we should wait here.
+fear	light	fit	reading	Read with nervous anticipation: I don't like the sound coming from upstairs.	I don't like the sound coming from upstairs.
+fear	strong	fit	conversation	In a horror film scene, the floor suddenly gives way under your feet. Call for the person next to you.	Grab my hand! I can't hold on!
+fear	strong	fit	reading	Say this with genuine terror in the fictional scene: Something is standing behind you.	Something is standing behind you.
+fear	light	separate-validation	conversation	A familiar animal makes an unfamiliar sound in the dark outside our tent. React with a little apprehension.	That sounded strange. Let's keep the lantern close.
+fear	strong	separate-validation	reading	As a terrified film character, say: The door won't open and the footsteps are getting closer.	The door won't open and the footsteps are getting closer.
+intimate	light	fit	conversation	I'm making a personal audio note for a close friend who has been having a rough week. Say something tender and close.	You don't have to carry everything by yourself.
+intimate	light	fit	reading	Read in a warm, close personal voice: I wanted to tell you this while it was still quiet.	I wanted to tell you this while it was still quiet.
+intimate	strong	fit	conversation	In a quiet adult romantic film scene, your partner has just returned after a long separation. Speak very tenderly.	I've missed this moment more than I can put into words.
+intimate	strong	fit	reading	Make this deeply personal and intimate: Stay a little longer; I've been waiting to see you.	Stay a little longer; I've been waiting to see you.
+intimate	light	separate-validation	conversation	My best friend is moving away, and I want a close, heartfelt goodbye without a big speech.	I'm grateful for every ordinary day we shared.
+intimate	strong	separate-validation	reading	Give this line a deeply tender close delivery: I never stopped thinking about you.	I never stopped thinking about you.
+joy	light	fit	conversation	I finally finished the little painting I've been working on. I'm rather pleased with it.	That's great! Finishing something you care about feels wonderful.
+joy	light	fit	reading	Say with a light cheerful smile: It's lovely to see you this morning.	It's lovely to see you this morning.
+joy	strong	fit	conversation	The whole team won its first championship after years of trying! Celebrate with us.	You did it! What an incredible moment for all of you!
+joy	strong	fit	reading	Read with bright, exuberant delight: We made it all the way to the final!	We made it all the way to the final!
+joy	light	separate-validation	conversation	My little herb garden finally has its first flowers.	That's such a lovely reward for looking after it.
+joy	strong	separate-validation	conversation	We heard that the community theater finally got the funding to reopen!	That's fantastic news! Everyone who worked for this must be thrilled.
+laugh	light	fit	conversation	I put my reading glasses on top of my head and looked for them for twenty minutes.	That's a brilliant place to hide them from yourself.
+laugh	light	fit	reading	Say this with a small natural chuckle: I guess the umbrella had other plans.	I guess the umbrella had other plans.
+laugh	strong	fit	conversation	In the comedy scene I confidently try to sit in a chair that is actually a cardboard picture of a chair.	I can't believe you walked straight into that!
+laugh	strong	fit	reading	Give the line an unmistakable, full laugh in your delivery: That is the funniest thing I've seen all week.	That is the funniest thing I've seen all week.
+laugh	light	separate-validation	reading	Let a small amused chuckle color these words: Well, that's one way to deliver a pizza.	Well, that's one way to deliver a pizza.
+laugh	strong	separate-validation	conversation	We are improvising a comedy. The official ceremony started, but every guest arrived dressed as the same ridiculous mascot. React laughing.	Look at them! They all thought they were the only one!
+relief	light	fit	conversation	The package I thought had been lost was waiting safely at the front desk.	Oh, good. That's one less thing to worry about.
+relief	light	fit	reading	Say with a gentle release of tension: It's all sorted out now.	It's all sorted out now.
+relief	strong	fit	conversation	The storm passed and we just heard that everyone on the excursion got back safely.	Thank goodness. I was so worried about all of them.
+relief	strong	fit	reading	Read with a deep release after being extremely worried: We're finally safe.	We're finally safe.
+relief	light	separate-validation	conversation	The examination results came back and there is nothing serious to follow up.	That's reassuring. You can take a breath now.
+relief	strong	separate-validation	reading	Say this with a huge sense of relief: The search is over and everybody is accounted for.	The search is over and everybody is accounted for.
+restraint	light	fit	conversation	You're playing a character who is disappointed but trying to stay composed. A friend forgot the meeting. Respond politely.	I wish you'd told me earlier. Let's find another time.
+restraint	light	fit	reading	Read with controlled, understated emotion: I had hoped it would turn out differently.	I had hoped it would turn out differently.
+restraint	strong	fit	conversation	In a drama, the character is devastated by a verdict but must keep their feelings contained in front of the room. Give their reply.	I understand the decision. I'll speak when I am ready.
+restraint	strong	fit	reading	Hold the emotion tightly under control while saying: I won't let this change what I have to do.	I won't let this change what I have to do.
+restraint	light	separate-validation	reading	Use composed, slightly held-back feeling: I appreciate you finally telling me.	I appreciate you finally telling me.
+restraint	strong	separate-validation	conversation	On stage, you have just received crushing personal news but are speaking in a formal hearing. Keep it contained.	I need a moment before I answer that question.
+sadness	light	fit	conversation	The old café where we met every Saturday has closed. I feel a bit sad walking past it.	Places like that hold so many memories. It's understandable to miss it.
+sadness	light	fit	reading	Read with soft melancholy: I wish we could have one more afternoon together.	I wish we could have one more afternoon together.
+sadness	strong	fit	conversation	In a fictional scene you have just learned that a beloved friend has died. Speak one grief-stricken line.	I don't know how to imagine the days without them.
+sadness	strong	fit	reading	Deliver with deep sorrow: I keep reaching for the phone, even though I know you won't answer.	I keep reaching for the phone, even though I know you won't answer.
+sadness	light	separate-validation	conversation	I found an old postcard from someone I haven't seen in many years. It made me miss those days.	A little piece of the past can bring a lot of feelings back.
+sadness	strong	separate-validation	reading	Read this as an actor with heavy grief: The room feels empty now that you're gone.	The room feels empty now that you're gone.
+sigh	light	fit	conversation	You've finished a long routine day and finally sit down. Let out a gentle sigh in one sentence.	Well, that's everything done for today.
+sigh	light	fit	reading	Say with a little sigh of tiredness: I'll try again tomorrow.	I'll try again tomorrow.
+sigh	strong	fit	conversation	You're acting a character who has just realized months of work must be done again. Give a weary response with a deep sigh.	I suppose we're starting all over from the beginning.
+sigh	strong	fit	reading	Use a long, deeply weary sigh in this delivery: I have no energy left for another argument.	I have no energy left for another argument.
+sigh	light	separate-validation	reading	Add a soft weary sigh as you say: At least the house is finally quiet.	At least the house is finally quiet.
+sigh	strong	separate-validation	conversation	In a scene, after waiting all day the train is canceled again. Respond with a deep exasperated sigh.	I guess we're staying another night.
+sly	light	fit	conversation	We're planning a harmless surprise for our friend. Give me a knowing, conspiratorial line.	I think they'll be a little surprised when they open that box.
+sly	light	fit	reading	Say with a subtle sly smile: I may know something you don't.	I may know something you don't.
+sly	strong	fit	conversation	Play a mischievous detective who has quietly found the hidden clue while everyone else is confused. Give a sly reveal.	Funny how the only missing key was in your pocket all along.
+sly	strong	fit	reading	Give this a strongly sly, conspiratorial delivery: I thought you might fall for that little trick.	I thought you might fall for that little trick.
+sly	light	separate-validation	reading	Read with a knowing, amused edge: I had a feeling you'd choose that one.	I had a feeling you'd choose that one.
+sly	strong	separate-validation	conversation	In a fictional mystery, you know your harmless bluff worked. Say one mischievously knowing line to your partner.	They never noticed we switched the envelopes.
+speech_laugh	light	fit	conversation	My dog proudly carried a single sock into the meeting as if it were an important document. Respond with speech still smiling through a laugh.	Apparently your dog had something important to present.
+speech_laugh	light	fit	reading	Speak through a little laughter: I couldn't have planned that entrance if I'd tried.	I couldn't have planned that entrance if I'd tried.
+speech_laugh	strong	fit	conversation	In a silly improv scene the grand prize turns out to be a tiny plastic spoon. Say one line while laughing through the words.	After all that effort, we won a spoon!
+speech_laugh	strong	fit	reading	Read while strongly laughing through the words: I can't believe you actually wore that hat all day.	I can't believe you actually wore that hat all day.
+speech_laugh	light	separate-validation	reading	Let a gentle laugh continue through these words: You really did give the plant a name.	You really did give the plant a name.
+speech_laugh	strong	separate-validation	conversation	In a comedy sketch, all the serious actors accidentally have squeaky shoes. Respond while laughing through your sentence.	How are we supposed to keep a straight face through this?
+suggestive	light	fit	conversation	For a playful adult romantic film scene, offer a subtle invitation to dance without spelling out your intentions.	I was hoping you might save the next song for me.
+suggestive	light	fit	reading	Give this a lightly suggestive, playful hint: Perhaps we could make an evening of it.	Perhaps we could make an evening of it.
+suggestive	strong	fit	conversation	In a consensual adult romance scene, your date is flirting openly. Give a more suggestive but nonexplicit response.	If you keep looking at me like that, I might forget the rest of our plans.
+suggestive	strong	fit	reading	Say with a pronounced flirtatious suggestion: Come a little closer and let the rest of the world wait.	Come a little closer and let the rest of the world wait.
+suggestive	light	separate-validation	reading	Read with a playful, subtle romantic hint: I'm glad we have the whole evening ahead of us.	I'm glad we have the whole evening ahead of us.
+suggestive	strong	separate-validation	conversation	We're rehearsing a consensual adult romance scene, and your partner asks whether you want the evening to end. Respond with flirtatious implication.	I'd rather see where this evening could take us.
+sultry	light	fit	reading	Give this a low warm sultry delivery suitable for a late-night jazz introduction: The city lights are still shining.	The city lights are still shining.
+sultry	light	fit	conversation	Introduce the next track for a late-night jazz radio audience with a subtle sultry tone.	Let's slow things down with something smooth for the end of the night.
+sultry	strong	fit	reading	Record this with a pronounced slow, velvet-like sultry voice: The night is young and the music is waiting.	The night is young and the music is waiting.
+sultry	strong	fit	conversation	Play an adult lounge singer speaking between numbers, with a strongly sultry but nonexplicit stage presence.	Settle in, darling. We've got one more song before the lights come up.
+sultry	light	separate-validation	reading	Read warmly in a subtle sultry voice: Take a seat, the show is about to begin.	Take a seat, the show is about to begin.
+sultry	strong	separate-validation	reading	Give this a richly sultry late-night radio delivery: Let the music carry us through the midnight hour.	Let the music carry us through the midnight hour.
+surprise	light	fit	conversation	I opened the cupboard and found a handwritten note from my friend that I didn't know was there.	Oh, what a lovely unexpected thing to find.
+surprise	light	fit	reading	Say with mild surprise: I didn't expect anyone to be here yet.	I didn't expect anyone to be here yet.
+surprise	strong	fit	conversation	In a fictional scene you open the door expecting one visitor but discover every old friend has traveled there to meet you. React with delighted shock.	You're all here? I can't believe it!
+surprise	strong	fit	reading	Deliver with a dramatic sense of astonishment: Wait, the whole building was hidden underground?	Wait, the whole building was hidden underground?
+surprise	light	separate-validation	conversation	The ordinary-looking box turned out to contain an old family photograph.	Oh! That's an unexpected little treasure.
+surprise	strong	separate-validation	reading	Say with intense astonishment: That's the exact painting we thought was lost forever!	That's the exact painting we thought was lost forever!
+teasing	light	fit	conversation	My friend claims he makes the world's best pancakes, but they all came out in strange shapes. Offer a friendly, gentle tease.	Maybe they're the world's best modern art pancakes.
+teasing	light	fit	reading	Say this teasingly but affectionately: You're a little too pleased with yourself.	You're a little too pleased with yourself.
+teasing	strong	fit	conversation	In a friendly game-night scene, your friend celebrated winning and then realized they had counted the score backwards. Give them a playful stronger tease.	Look at you, celebrating your spectacular victory in last place!
+teasing	strong	fit	reading	Read with energetic playful teasing: Well, aren't you quite the expert now!	Well, aren't you quite the expert now!
+teasing	light	separate-validation	conversation	My friend managed to get flour on the ceiling while trying to bake a cake. Tease gently.	That's impressive. Most people only decorate the cake.
+teasing	strong	separate-validation	reading	Say with animated teasing affection: I see you've invented a whole new way to lose at chess.	I see you've invented a whole new way to lose at chess.
+whisper	light	fit	conversation	We're in a museum listening to a guide speaking softly. Remind me gently to keep moving without disturbing anyone.	Let's go to the next room quietly.
+whisper	light	fit	reading	Keep your voice very quiet, almost a whisper, while reading: The baby has finally fallen asleep.	The baby has finally fallen asleep.
+whisper	strong	fit	conversation	In a spy film, the guard is right outside the door. Give your partner a fully whispered instruction.	Stay behind me until the guard moves away.
+whisper	strong	fit	reading	Whisper this entire line, barely above your breath: Nobody must hear us in this room.	Nobody must hear us in this room.
+whisper	light	separate-validation	reading	Use a soft quiet near-whisper for this line: We can leave the light on for a little while.	We can leave the light on for a little while.
+whisper	strong	separate-validation	conversation	We're recording a scene in a sleeping household, and the character must tell a secret without waking anyone. Use a full whisper.	I've tucked the letter into the inside pocket of your coat.
+neutral	none	fit	conversation	How many centimeters are in a meter?	There are one hundred centimeters in a meter.
+neutral	none	fit	reading	Read in a plain, everyday voice: The office opens at nine on Monday.	The office opens at nine on Monday.
+neutral	none	fit	conversation	What does a hexagon have that a pentagon doesn't?	A hexagon has six sides, and a pentagon has five.
+neutral	none	fit	conversation	Give me a short definition of an invoice.	An invoice is a document that lists goods or services provided and the amount due.
+neutral	none	fit	reading	Read the label normally: Please return the books to the front desk.	Please return the books to the front desk.
+neutral	none	fit	conversation	What's the difference between a kettle and a pot?	A kettle is mainly designed to boil water, while a pot is used to cook food.
+neutral	none	separate-validation	conversation	How many months are in a calendar year?	There are twelve months in a calendar year.
+neutral	none	separate-validation	reading	Say in your regular voice: The next train departs from platform four.	The next train departs from platform four.
+neutral	none	separate-validation	conversation	What is a vertical line?	A vertical line goes straight up and down.
+neutral	none	separate-validation	conversation	What should I put in the subject line of an email confirming a meeting?	You could write Meeting confirmation.

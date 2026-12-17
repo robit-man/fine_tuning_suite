@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1636,
+  "revision": 1650,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5882,8 +5882,106 @@
       "id": "parity-eleven-provider-native-local-pitch-words",
       "title": "Verify whole-utterance words on localized pitch targets",
       "estimate_minutes": 6,
-      "status": "running",
-      "note": "236 physically admitted local trajectory targets, 180 fitting and 56 internal calibration. Full independent CTC/Whisper with exact stock waveform reuse and unchanged outside PCM. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-local-pitch-trajectories.XKgr0R/lexical"
+      "status": "done",
+      "note": "All 236 targets independently audited. 146/180 fitting trajectories and 55/56 calibration trajectories retained all existing words/anchors. 35 rejected retained in evidence. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-local-pitch-trajectories.XKgr0R/lexical"
+    },
+    {
+      "id": "parity-eleven-provider-native-local-global-pitch-data",
+      "title": "Prepare pinned global and local pitch trajectory supervision",
+      "estimate_minutes": 3,
+      "status": "done",
+      "note": "349 candidates analyzed with exact waveform-derived mel/F0 and native stock anchors. 314 admitted, including 236 fit and 78 internal calibration pairs; rejected local candidates preserved but excluded from fit. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-local-global-pitch-fit.VWEQSh"
+    },
+    {
+      "id": "parity-eleven-provider-native-local-global-pitch-fit",
+      "title": "Train continuous local and global native pitch with voiced and lexical retention",
+      "estimate_minutes": 10,
+      "status": "failed",
+      "note": "45 combined paired mel epochs and 236 actual native PCM updates completed. Preselected prior seed wins internal acoustic calibration; new fits scored 0.835, 0.879, 0.813 vs seed 0.779. No promotion. 280 logical outputs, 176 exact PCM reuses; 28 logical zero checks, causal prefix 3.92e-5. Global and local median pitch authority passed; minimum voiced support missed. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-local-global-pitch-fit.VWEQSh"
+    },
+    {
+      "id": "parity-eleven-provider-native-local-global-pitch-audit",
+      "title": "Audit matched internal continuous pitch control and word retention",
+      "estimate_minutes": 8,
+      "status": "done",
+      "note": "280 logical seed/selected outputs but 60 distinct physical waveforms across six unique stock families, 24 newly recognized. Same frozen seed selected. Global word retention 16/36 distinct (16/84 logical), local 22/24 distinct (54/56 logical). All aliases verified exact. Outside local pitch error ≤0.059 st. Release gates remain open. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-local-global-pitch-fit.VWEQSh"
+    },
+    {
+      "id": "parity-eleven-provider-native-pitch-envelope-attribution",
+      "title": "Diagnose physical spectral envelope and onset changes at pitch word misses",
+      "estimate_minutes": 2,
+      "status": "done",
+      "note": "36 prior actual outputs, per-word original-clock spectral measures. Lost anchors have greater unvoiced mel change for each signed command; low-order envelope change does not consistently track word failure. Descriptive only. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-pitch-envelope-attribution.5z8WYZ"
+    },
+    {
+      "id": "parity-eleven-provider-native-voicing-envelope-guard",
+      "title": "Measure generic native pitch voiced-confidence and envelope protections",
+      "estimate_minutes": 4,
+      "status": "done",
+      "note": "240/240 physical outputs and 40 zero identities. All five routes retained median pitch authority, none passed min voicing and strict prefix requirement. Ramp plus half-envelope diagnostic loss 0.399 vs seed 0.440; no promotion. Broader strict-prefix drift 5.05e-4. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-voicing-envelope-guard.rHvUWy"
+    },
+    {
+      "id": "parity-eleven-provider-native-pitch-fixed-causal-streaming",
+      "title": "Verify deterministic finite-window native pitch streaming numerical invariance",
+      "estimate_minutes": 3,
+      "status": "done",
+      "note": "All 62 stock mels, fixed-size controller passes 1e-4 strict prefix gate (3.83e-5), exact zero 62/62, full mel output unchanged from original strict path. A100 controller only 6654 frames/s. Preserve initial source fingerprint; further fixed-shape posterior reduction to remove residual drift. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-pitch-fixed-causal-streaming.zeIWvZ"
+    },
+    {
+      "id": "parity-eleven-provider-native-pitch-fixed-causal-exact",
+      "title": "Eliminate remaining prefix-dependent pitch posterior rounding",
+      "estimate_minutes": 3,
+      "status": "done",
+      "note": "Same frozen original weights: 62/62 exact prefix and zero checks, maximum full model difference 3.08e-5, 5923 A100 controller-only frames/s. Finite-window posterior and mel calculations deterministic across all tested prefixes. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-pitch-fixed-causal-exact.43sg54"
+    },
+    {
+      "id": "parity-eleven-provider-native-broad-causal-pitch-corpus",
+      "title": "Expand causal voicing and F0 supervision across earlier native training archives",
+      "estimate_minutes": 3,
+      "status": "done",
+      "note": "234 exact distinct original native stock waveforms, 228 fit / 205 transcript families and six unchanged internal families. Fit valid frames 46,207 (26,764 voiced, 19,443 unvoiced). All additional source captures explicit optimizer training and held text declarations screened; exact aliases consolidated. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-broad-causal-pitch-corpus.v3xERS"
+    },
+    {
+      "id": "parity-eleven-provider-native-broad-causal-pitch-fit",
+      "title": "Train expanded causal native mel F0 and voicing encoder",
+      "estimate_minutes": 3,
+      "status": "done",
+      "note": "70 epochs, selected epoch 17. Same six distinct calibration families: median/p90 actual pitch error 0.193/0.813 → 0.150/0.648 st, voiced recall 90.2→90.8%, unvoiced recall 86.8→91.7%, large-error 0.38%, exact fixed-shape prefix difference 0.0. All defined encoder gates passed. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-broad-causal-pitch-corpus.v3xERS"
+    },
+    {
+      "id": "parity-eleven-provider-native-broad-encoder-waveform-transfer",
+      "title": "Measure broad native pitch encoder transfer through actual conditioned waveform",
+      "estimate_minutes": 4,
+      "status": "done",
+      "note": "192 physical fitting paired outputs, 32 exact zero identities, exact 0.0 prefix difference on all routes. New-full diagnostic score 0.426 vs old-fixed 0.438; voicing minimum 58.4% still misses. Generic new ramp-envelope improves phone KL and unvoiced spectral change but all routes miss voiced support. No promotion. Independent word audit complete on the distinct fitting-only grid. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-broad-encoder-waveform-transfer.vVdNJr"
+    },
+    {
+      "id": "parity-eleven-provider-native-broad-encoder-waveform-words",
+      "title": "Independently score broad encoder and guard waveform word retention",
+      "estimate_minutes": 8,
+      "status": "done",
+      "note": "240/240 independently scored fitting outputs. Word/anchor retention: old 25/48, new voice 29/48, new full 31/48, full with guard 27/48, prior guard 29/48. New full recovered seven and added one miss. Native voicing gate still open; no promotion. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-broad-encoder-waveform-transfer.vVdNJr/lexical/decision.json"
+    },
+    {
+      "id": "parity-eleven-provider-native-waveform-voicing-data",
+      "title": "Prepare differentiable waveform voiced and pitch training data",
+      "estimate_minutes": 4,
+      "status": "done",
+      "note": "1157 waveforms, 124896 labeled windows. Reused all 41051 prior exact voiced features; added 28558 newly voiced and 55287 unvoiced windows. Family-separated 819 fit, 121 selection and 217 internal evaluation waveform rows. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-waveform-voicing-readout.5czzRl"
+    },
+    {
+      "id": "parity-eleven-provider-native-waveform-voicing-fit",
+      "title": "Train broader differentiable actual waveform voicing and pitch teacher",
+      "estimate_minutes": 4,
+      "status": "failed",
+      "note": "24 epochs, selected epoch 17, native median/p90 pitch 0.112/0.401 st, large error 1.01%, voiced recall 88.8% missed 90%, unvoiced recall 95.5% passed. Provider pitch large errors 2.10% missed 2%. Preserve fixed model, calibrate native voiced posterior only on independent selection partition. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-waveform-voicing-readout.5czzRl"
+    },
+    {
+      "id": "parity-eleven-provider-native-waveform-voicing-calibration",
+      "title": "Calibrate frozen actual waveform voiced posterior on native selection families",
+      "estimate_minutes": 2,
+      "status": "failed",
+      "note": "Frozen affine posterior calibrated on 24 independent native selection families. Same exposed evaluation native voiced recall 88.80→88.34%, unvoiced 95.53→95.93%; provider ≥6 st error still 2.10%. Native voiced and provider pitch gates missed. Preserve diagnostic and improve using fitting data. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-waveform-voicing-readout.5czzRl/calibration/report.json"
     },
     {
       "id": "parity-eleven-provider-native-psola-pitch-targets",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1602,
+  "revision": 1605,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5741,9 +5741,16 @@
     {
       "id": "parity-eleven-provider-native-cepstral-affect",
       "title": "Learn pitch-synchronous spectral control at the native emitted frame clock",
-      "status": "planned",
+      "status": "failed",
       "estimate_minutes": 12,
-      "note": "Reuse the existing Slaney-filterbank MelPitch cepstral operator and original HiFT predictor. Transform only ready mel frames within each native window while retaining the original speech envelope. Compare mel-only, pitch-synchronous and coupled excitation responses with both calibrated strengths, then fit the correction using actual original-level waveform targets on separate script families. Preserve the fixed pulse, join, words, strength and endpoint gates."
+      "note": "360 exact grade waveforms; zero and baseline matched. Strong audible pitch moved 1.460–1.865 semitones vs 0.180 on 31 matched validation words. Training order 37/46 vs 33/46, strong endpoint and fixed prominence missed. Both word clocks finished 90 distinct WAVs (120 logical takes). Strong CTC/Whisper edits 12/15→18/15 fitting and 1/0→2/2 validation, five and one lost anchors. The initial word-scoring launch race was recovered on unchanged inputs. Chromium verified 91 original-level tracks. No route pair admitted."
+    },
+    {
+      "id": "parity-eleven-provider-native-cepstral-calibration",
+      "title": "Calibrate independent pitch and harmonic contrast for strong native affect",
+      "status": "running",
+      "estimate_minutes": 8,
+      "note": "Nine prespecified pitch/harmonic gain combinations. Fixed original light route, stock word spans, exact native output clock, unchanged decoder protection. Select using 23 fitting prompts; measure seven separate validation prompts. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-cepstral-calibration.Uu0qEx"
     },
     {
       "id": "parity-eleven-provider-original-source-operator-thump-response",

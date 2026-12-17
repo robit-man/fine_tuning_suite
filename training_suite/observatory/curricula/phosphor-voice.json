@@ -9259,9 +9259,10 @@
         "phosphor-voice-native-e2-acoustic-retention-gain-dense-midpoint-quality",
         "phosphor-voice-native-e2-acoustic-retention-gain-dense-midpoint-mel",
         "phosphor-voice-native-e2-acoustic-retention-gain-dense-midpoint-decision",
-        "phosphor-voice-native-e2-acoustic-retention-gain-dense-midpoint-physical-level"
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-midpoint-physical-level",
+        "phosphor-voice-native-e2-transitive-clock-cache"
       ],
-      "note": "Prospectively pinned update400 checkpoint verified. Full 280-case actual PCM capture started at 07:37 PST on broker-shared GPU0 with all original baseline audio cached. Independent word clocks, speaker, waveform/quality, source mel and final gate decision follow. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-dense-midpoint.miFqYw5F All 280 new candidate WAVs rendered and GPU released. Full physical score: 262/280 reduce packet modulation (150/161 human,36/41 provider same,39/41 provider default,37/37 native default), zero peak breaches. Median speech P75 stock-relative -2.52/-2.02/+.15/+.30 dB; source-relative human -2.53 and provider same -.23 dB. Actual source mel MSE medians 2.632→1.367 human, 3.231→1.898 provider. CPU physical/level scorer retried after correcting missing import path. Both independent transcript clocks, identity and quality still running."
+      "note": "Prospectively pinned update400 checkpoint verified. Full 280-case actual PCM capture started at 07:37 PST on broker-shared GPU0 with all original baseline audio cached. Independent word clocks, speaker, waveform/quality, source mel and final gate decision follow. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-dense-midpoint.miFqYw5F All 280 new candidate WAVs rendered and GPU released. Full physical score: 262/280 reduce packet modulation (150/161 human,36/41 provider same,39/41 provider default,37/37 native default), zero peak breaches. Median speech P75 stock-relative -2.52/-2.02/+.15/+.30 dB; source-relative human -2.53 and provider same -.23 dB. Actual source mel MSE medians 2.632→1.367 human, 3.231→1.898 provider. CPU physical/level scorer retried after correcting missing import path. Both independent transcript clocks, identity and quality still running. Word plan directly inherited only the previous run clock catalog, redundantly recognizing 202 identical stock controls already archived by an earlier run. Actual active midpoint plan preserved. Validated transitive pinned archive cache against the same full original PCM: all 560 logical paired comparisons and SHA/text identities exact, 482 to 280 new unique waveform clocks. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-transitive-clock-cache.76yI1qGQ/evidence.sha256"
     },
     {
       "id": "parity-native-e2-acoustic-retention-gain-dense-final",
@@ -9276,9 +9277,10 @@
         "phosphor-voice-native-e2-acoustic-retention-gain-dense-final-speaker",
         "phosphor-voice-native-e2-acoustic-retention-gain-dense-final-quality",
         "phosphor-voice-native-e2-acoustic-retention-gain-dense-final-mel",
-        "phosphor-voice-native-e2-acoustic-retention-gain-dense-final-decision"
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-final-decision",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-final-physical-level"
       ],
-      "note": "Fixed actual 34 monitor at update100, complete 280 registration at update400 and final update1838; exact original baseline, word, speaker gates, no normalization. Warm-start reference is recorded separately. Prospective registration and original PCM evidence verified before update 4. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-dense-final.QV4mweO9"
+      "note": "Fixed actual 34 monitor at update100, complete 280 registration at update400 and final update1838; exact original baseline, word, speaker gates, no normalization. Warm-start reference is recorded separately. Prospective registration and original PCM evidence verified before update 4. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-dense-final.QV4mweO9 Prospective cache-only final amendment: verified exact transitive old CTC/Whisper clocks and unchanged model IDs, identical logical case/audio hashes, 202 redundant stock controls eliminated from new ASR workload. Waiting CPU word/quality/speaker/decision supervisors restarted, with same prospectively fixed checkpoint, registration and gate rules. Final full physical/level scorer also waiting. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-dense-final.QV4mweO9/word-cache-amendment.sha256"
     },
     {
       "id": "parity-native-e2-acoustic-retention-gain-dense-update200-monitor",

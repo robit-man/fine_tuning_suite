@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1613,
+  "revision": 1617,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5769,9 +5769,30 @@
     {
       "id": "parity-eleven-provider-native-cepstral-expanded-response",
       "title": "Expand source-response fitting to 62 original registered training prompts",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 15,
-      "note": "39 additional fitting prompts, 27 new transcript families; exact 546 physical grade waveforms and 39 stock identity checks, 468 logical light aliases and native-buffer correction complete. Combined exact 13-route response on 62 scripts across 37 families; 356 common supported words over 363. GPU released, both CPU word clocks running on 546 distinct new waveforms. Previous seven validation families excluded. Measured Whisper remaining approximately twelve minutes as of 16:30. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-cepstral-expanded-response.XX0PXy"
+      "note": "All 546 distinct new original-level corrected WAVs finished both independent CPU word clocks. Combined 13-route fitting response on 62 scripts and 37 families uses 356 common supported words; seven separate validation families excluded. Expanded acoustic/lexical data now frozen and used for causal model training."
+    },
+    {
+      "id": "parity-eleven-provider-native-cepstral-frame-policy",
+      "title": "Learn continuous causal affect control on native word-scale acoustic response",
+      "status": "failed",
+      "estimate_minutes": 10,
+      "note": "356 common word observations across 8,452 causal frames, 2,760 supervised frames. Forty grouped fits, 24-unit hidden model selected. Twelve native baseline/zero/one-hot checks exact. All 138 learned strong and 69 baseline identity replays exact. Full fitting order 91/124 vs 79/124, strong endpoint 0.68197 vs 0.68783, all acoustic gates pass; 10 paired word regressions and 10 lost anchors. Separate validation order 13/14 vs 12/14, strong endpoint 1.07876 vs 1.05209, two added Whisper edits and no lost anchors. 35 original-level listening tracks browser verified."
+    },
+    {
+      "id": "parity-eleven-provider-native-absolute-periodic-response",
+      "title": "Measure extended signed pitch and periodicity authority for the native voice",
+      "status": "done",
+      "estimate_minutes": 9,
+      "note": "15 training cue representatives from ten families, 180 native probe waveform captures exact. 70/83 common words. +4 periodicity moved HNR +2.656 dB, −8 moved −4.720 dB. +10 source pitch moved 10 semitones while emitted waveform moved 0.057. Word-and-PCM constrained fitting-only range improved harmonicity outside-range fraction 80.9% to 55.7%; pitch remained 92.7%. Both clocks completed 120 unique new WAVs; 30 baseline and 60 exact within-grid aliases reused. No release qualification."
+    },
+    {
+      "id": "parity-eleven-provider-native-linear-periodic-response",
+      "title": "Calibrate pitch and periodicity through the native positive spectrum inverse",
+      "status": "running",
+      "estimate_minutes": 5,
+      "note": "15 stock identities and 180 positive linear-spectrum response WAVs exact; correction and acoustic measurements complete, GPU lease released. Common support 38/83 vs older absolute route grid 70/83. Same 38-word matched range: pitch outside fraction 87.7%→70.2%, harmonicity 28.3%→22.5%. +4 actual pitch 0.315 vs 0.085 semitones; +10 only 0.088. CTC finished 120/120 and Whisper evaluating 120 unique matched WAVs. Independent word/PCM-safe range reducer queued. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-linear-periodic-response.GtLqLf"
     },
     {
       "id": "parity-eleven-provider-original-source-operator-thump-response",

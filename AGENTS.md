@@ -41,6 +41,12 @@ the user can't see it. Keeping it complete and current comes before any other ta
 - Report estimates as estimates and keep misses, timeouts, and excluded trials
   visible. Verify the requested end-to-end result before telling the user that
   a latency target was reached.
+- Reuse completed speech-recognition results for identical original PCM and
+  reference text under the same verified recognizer models and settings.
+  Follow pinned inherited clock archives as well as the last evaluation's
+  immediate catalog. For native E2 panels, use
+  `experiments/sophon-voice/prepare_e2_evaluation_with_archive_cache.py`.
+  Report the full logical case count and distinct new recognition workload.
 
 Read `training_suite/AGENTS.md` when working in the training suite.
 

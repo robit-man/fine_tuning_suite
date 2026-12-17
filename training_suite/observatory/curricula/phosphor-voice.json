@@ -9467,12 +9467,12 @@
     {
       "id": "parity-native-e2-acoustic-shape",
       "title": "Original-source pitch, voicing and spectral shape attribution",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 8,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-shape"
       ],
-      "note": "Original 36 deterministic same-voice examples, four per each held source speaker, compare source/raw stock/actual dense100,400,final pitch and spectral shape on original-level PCM. Investigate cause of absolute CAM resemblance decrease while different-speaker discrimination is preserved. No optimization or gate change. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-acoustic-shape.WPiN0DhY"
+      "note": "Original 36 deterministic same-voice examples, four per each held source speaker, compare source/raw stock/actual dense100,400,final pitch and spectral shape on original-level PCM. Investigate cause of absolute CAM resemblance decrease while different-speaker discrimination is preserved. No optimization or gate change. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-acoustic-shape.WPiN0DhY Complete 36 deterministic source cases and 144 actual comparisons. Human stock→dense final original-source spectral shape RMSE5.488→2.648 dB, median absolute F0 error1.05→.875 semitones and voiced fraction abs error .068→.046; provider spectral shape6.684→4.430 dB, while F0 1.15→1.774 and voiced fraction .106→.151. Human CAM change vs shape-error change rank correlation .579; lower source spectral error coincides with lower CAM in this subset, so neither broad level nor broad pitch/spectrum worsening explains human source CAM failure. Original voice and word gates remain unchanged."
     },
     {
       "id": "parity-native-e2-provider-rich-replay",

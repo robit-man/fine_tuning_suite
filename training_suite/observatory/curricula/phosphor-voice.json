@@ -8847,9 +8847,10 @@
         "phosphor-voice-native-e2-acoustic-retention-midpoint-quality",
         "phosphor-voice-native-e2-acoustic-retention-midpoint-speaker",
         "phosphor-voice-native-e2-acoustic-retention-midpoint-mel",
-        "phosphor-voice-native-e2-acoustic-retention-midpoint-decision"
+        "phosphor-voice-native-e2-acoustic-retention-midpoint-decision",
+        "phosphor-voice-native-e2-acoustic-retention-midpoint-physical"
       ],
-      "note": "Prospectively freeze update 400; 280 original baseline captures and exact prior evidence reused, 280 actual new waveforms on identical registered source and default-native conditions. All 249 internal cases excluded from fitting, plus 31 original fitting native histories explicitly diagnostic. Both independent ASR clocks, external CAM++ and trained ECAPA teacher, original-level quality, actual mel/packet-join errors and unchanged strict guards. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-acoustic-retention-midpoint.AzJqQbf5 Update 400 checked in. Initial supervisor passed damaged continuation tokens to broker CLI and was rejected before acquisition; preserved attempt and fixed all multiline CLI arguments. Same checkpoint hash retained, retry promptly."
+      "note": "Prospectively freeze update 400; 280 original baseline captures and exact prior evidence reused, 280 actual new waveforms on identical registered source and default-native conditions. All 249 internal cases excluded from fitting, plus 31 original fitting native histories explicitly diagnostic. Both independent ASR clocks, external CAM++ and trained ECAPA teacher, original-level quality, actual mel/packet-join errors and unchanged strict guards. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-acoustic-retention-midpoint.AzJqQbf5 Update 400 checked in. Initial supervisor passed damaged continuation tokens to broker CLI and was rejected before acquisition; preserved attempt and fixed all multiline CLI arguments. Same checkpoint hash retained, retry promptly. All 280 new actual midpoint waveforms complete and GPU2 released. Measured source-mel MSE human 2.6319 to 2.6256, provider 3.2310 to 3.2232; paired actual packet median changes human +.024, provider same -.050, provider default -.067 and native default +.052 dB. Despite 400 optimizer updates, acoustic effect is negligible. Actual identity and words continue; phase-gradient attribution added."
     },
     {
       "id": "parity-native-e2-acoustic-retention-final",
@@ -8906,7 +8907,7 @@
         "phosphor-voice-native-e2-acoustic-retention-phase-half-decision",
         "phosphor-voice-native-e2-acoustic-retention-phase-half-physical"
       ],
-      "note": "Fitting-only common packet phase template (772 recordings / 20 voices) at prospective amplitude 0.5. Apply zero-mean per-band correction to every native block including partial tail; verify each actual original baseline PCM exactly before regeneration through original causal HiFT. All 280 registered controls, internal word/identity/peak guards, external CAM++ and ECAPA, actual modulation and quality. Diagnostic only. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-phase-half.xLLsGgBQ All original control PCMs reproduced exactly and 280 half-strength waveforms complete. CPU scoring supervisors restarted to repair command argument continuation, no GPU replay. Actual half-strength PCM complete, all 280 original controls exactly reproduced. Early original-level physical score reduced median packet modulation in human same-voice 5.840 to 3.741 dB, provider same-voice 9.967 to 7.502 dB, provider default 8.883 to 7.171 dB, native default internal 8.557 to 5.724 dB. Across all 280 cases 258 improved, no full-scale/oversampled peak breaches. Measured human join error .818 to .627 and provider .947 to .731; actual word/identity qualification in progress."
+      "note": "Fitting-only common packet phase template (772 recordings / 20 voices) at prospective amplitude 0.5. Apply zero-mean per-band correction to every native block including partial tail; verify each actual original baseline PCM exactly before regeneration through original causal HiFT. All 280 registered controls, internal word/identity/peak guards, external CAM++ and ECAPA, actual modulation and quality. Diagnostic only. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-phase-half.xLLsGgBQ All original control PCMs reproduced exactly and 280 half-strength waveforms complete. CPU scoring supervisors restarted to repair command argument continuation, no GPU replay. Actual half-strength PCM complete, all 280 original controls exactly reproduced. Early original-level physical score reduced median packet modulation in human same-voice 5.840 to 3.741 dB, provider same-voice 9.967 to 7.502 dB, provider default 8.883 to 7.171 dB, native default internal 8.557 to 5.724 dB. Across all 280 cases 258 improved, no full-scale/oversampled peak breaches. Measured human join error .818 to .627 and provider .947 to .731; actual word/identity qualification in progress. Independent held speaker screen finished: source human CAM++/ECAPA .7835/.6458 vs .7813/.6426 stock and provider .6629/.4741 vs .6622/.4638. Default provider paired .9823/.9700 with 5/41 both >=.98, native default .9787/.9667 with 1/6. Thus substantial packet relief and closer same-source voices, but default strict paired voice still fails. Original-pitch isolation follows. Independent words still pending."
     },
     {
       "id": "parity-native-e2-acoustic-retention-phase-full",
@@ -8921,9 +8922,44 @@
         "phosphor-voice-native-e2-acoustic-retention-phase-full-quality",
         "phosphor-voice-native-e2-acoustic-retention-phase-full-speaker",
         "phosphor-voice-native-e2-acoustic-retention-phase-full-mel",
-        "phosphor-voice-native-e2-acoustic-retention-phase-full-decision"
+        "phosphor-voice-native-e2-acoustic-retention-phase-full-decision",
+        "phosphor-voice-native-e2-acoustic-retention-phase-full-physical"
       ],
-      "note": "Fitting-only common packet phase template (772 recordings / 20 voices) at prospective amplitude 1. Apply zero-mean per-band correction to every native block including partial tail; verify each actual original baseline PCM exactly before regeneration through original causal HiFT. All 280 registered controls, internal word/identity/peak guards, external CAM++ and ECAPA, actual modulation and quality. Diagnostic only. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-phase-full.aOXwOUQH"
+      "note": "Fitting-only common packet phase template (772 recordings / 20 voices) at prospective amplitude 1. Apply zero-mean per-band correction to every native block including partial tail; verify each actual original baseline PCM exactly before regeneration through original causal HiFT. All 280 registered controls, internal word/identity/peak guards, external CAM++ and ECAPA, actual modulation and quality. Diagnostic only. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-phase-full.aOXwOUQH All 280 actual original controls independently reproduced, 280 full-template PCM complete. Actual paired median packet reduction human 2.855 dB, provider same-voice 4.604, provider default 3.851, native default internal 4.486; no peak breaches. Human and provider measured join error .580 and .628 vs .818/.947 original. Actual dual-ASR and identity underway."
+    },
+    {
+      "id": "parity-native-voice-enrollment-calibration",
+      "title": "Calibrate real expression speaker variation and original default enrollment resemblance",
+      "status": "running",
+      "estimate_minutes": 9,
+      "workflows": [
+        "phosphor-voice-native-voice-source-calibration",
+        "phosphor-voice-native-voice-enrollment-comparison"
+      ],
+      "note": "309 prospective real fitting-source matched same-voice expression pairs and different-reader controls. Both external encoders, authentic pinned three-reference prepared prompt and baked CAM++ voice file for actual default speaker comparisons. No new acceptance threshold or relaxation of existing paired guards. Cache unique original PCM vectors. Low CPU priority alongside current recognition, wait for expanded word clocks before running. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-enrollment-calibration.G4Ty52mn"
+    },
+    {
+      "id": "parity-native-e2-packet-source-isolation",
+      "title": "Isolate native phase correction from original speaker pitch and excitation",
+      "status": "running",
+      "estimate_minutes": 5,
+      "workflows": [
+        "phosphor-voice-native-e2-packet-source-render",
+        "phosphor-voice-native-e2-packet-source-physical",
+        "phosphor-voice-native-e2-packet-source-speaker",
+        "phosphor-voice-native-e2-packet-source-decision"
+      ],
+      "note": "Half-strength fitted all-band phase correction lowers actual packet modulation by 2.1–2.4 dB paired median and improves same-source human/provider identity medians, but most default paired voices miss .98. Prospectively isolate original pitch/excitation exactly with all-band half and first-four-low-mel full residual on all 78 default-native controls (47 internal +31 fitting diagnostic). Check original PCM and every native source waveform hash, actual physical and external speaker evidence. Narrow diagnostic only; no bypass of broad word/voice gates. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-packet-source-probe.qLgEIxeK"
+    },
+    {
+      "id": "parity-native-e2-waveform-phase-gradient-isolation",
+      "title": "Isolate native waveform phase gradient instability",
+      "status": "running",
+      "estimate_minutes": 5,
+      "workflows": [
+        "phosphor-voice-native-e2-waveform-gradient-isolation"
+      ],
+      "note": "Original actual waveform-retention fit clipped all first 551 updates (median gradient norm 57.4, max 5981.9). Frozen update 400 changed held measured source mel very little. Diagnose 13 prospectively sampled fitting cases at identical forward PCM with full source phase derivative versus carrying the same forward pitch by value. Measure supervised mel gradient, weighted actual speaker/phone waveform gradient, magnitude and direction, no optimizer update. No held source or gate adjustment. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-waveform-gradient-isolation.jdTkVDbA"
     },
     {
       "id": "deploy",

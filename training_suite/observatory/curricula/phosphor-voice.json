@@ -9486,7 +9486,7 @@
     {
       "id": "parity-native-e2-acoustic-retention-provider-rich-update200-monitor",
       "title": "Provider-rich update200 actual mixed replay trajectory",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 8,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-provider-rich-update200-monitor-render",
@@ -9498,7 +9498,7 @@
         "phosphor-voice-native-e2-acoustic-retention-provider-rich-update200-monitor-levels",
         "phosphor-voice-native-e2-acoustic-retention-provider-rich-update200-monitor-physical"
       ],
-      "note": "Register identical earlier actual 34 monitor before optimizer reaches 200. Initial provider-rich100 keeps same-source provider words 8/8 and improves packet on 29/34 but strict default word/voice guards still miss. Track the trajectory before full400; no new gates or source condition changes. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-update200-monitor.7E5boiMW"
+      "note": "Register identical earlier actual 34 monitor before optimizer reaches 200. Initial provider-rich100 keeps same-source provider words 8/8 and improves packet on 29/34 but strict default word/voice guards still miss. Track the trajectory before full400; no new gates or source condition changes. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-update200-monitor.7E5boiMW Complete actual 34: words retained 9/12 human,6/8 provider same,5/8 provider default,5/6 native (25/34 total, one provider-default lost final). Default paired CAM/ECAPA .9868/.9742 and .9839/.9746; both >=.98 3/8 and 0/6. Source human .7583/.6464, provider .6531/.4610. Speech P75 stock-relative -2.046/-1.742/-.703/-.718 dB, physical packet medians 3.545/8.231/6.848/7.412, 31/34 improve, zero peaks. Word and default identity drift remains. Continue to prospectively fixed full400 to evaluate broader newly recovered provider exposure, preserve current checkpoint."
     },
     {
       "id": "parity-native-e2-acoustic-retention-provider-rich-midpoint",

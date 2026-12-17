@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1720,
+  "revision": 1722,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -8592,6 +8592,21 @@
         "phosphor-voice-native-periodic-source-speaker"
       ],
       "note": "572 fixed acoustic probes on 44 corrected original voice scripts. Three-period source decomposition shifts only supported periodic energy and preserves its exact complementary original aperiodic speech; independent signed HNR perturbation. Fixed grid, all acoustic fails preserved and both word clocks and identity on admissions. Qualification before learned joint affect policy. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-periodic-source-screen.h7qndkFO All 572 fixed probes and 44 exact zero complete. Physical pitch median closely matches desired, but ±8 common voicing .52–.60, ±4 .67–.68. +12 dB command median actual HNR +2.54 dB. 264 distinct acoustic admissions under independent word and voice scoring; no strength qualification."
+    },
+    {
+      "id": "parity-native-provider-codec-teachers",
+      "title": "Verify provider-style acoustic teachers reconstructed in the original native voice",
+      "status": "running",
+      "estimate_minutes": 14,
+      "workflows": [
+        "phosphor-voice-native-provider-codec-teachers",
+        "phosphor-voice-native-provider-codec-words",
+        "phosphor-voice-native-provider-codec-ctc",
+        "phosphor-voice-native-provider-codec-whisper",
+        "phosphor-voice-native-provider-codec-speaker",
+        "phosphor-voice-native-provider-codec-grade"
+      ],
+      "note": "217 complete already-admitted training provider PCM clips across 202 paired style requests and 8 script families, original 64 fit / 41 internal / 112 diagnostic partitions preserved. Extract released native speech tokens from full provider recordings and decode all using unchanged baked original prompt through chronological E2/HiFT. Independent words, identity and actual relative pitch/harmonicity/timing required before further target fitting. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-provider-codec-teachers.sv9oNmPX All 217 code-only original native-prompt waveforms emitted on full source codec clock. Original empty final-partial chunk initialization issue corrected and failed attempt retained. Teacher qualification independently measures complete words, supported endings, peak, native fitting-only cross-script p10 speaker variability and actual relative F0, HNR, CTC/Whisper timing."
     },
     {
       "id": "deploy",

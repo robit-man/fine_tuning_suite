@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1678,
+  "revision": 1693,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6124,6 +6124,111 @@
       "note": "Frozen qualification across all seven grade routes with all misses visible. Chromium verified all 126 original-level audio tracks across seven separate development scripts and their exact provider references. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-combined-speaker-harmonicity-grade-replay.npkq__on/render/presentation/index.html"
     },
     {
+      "id": "parity-eleven-provider-native-waveform-harmonicity-dataset",
+      "title": "Measure actual PCM harmonicity and signed changes with fixed family splits",
+      "estimate_minutes": 5,
+      "status": "done",
+      "note": "All 2109 actual PCM recordings independently measured; 60122 valid HNR windows across 134976 registered clock positions. 528 fitting, 48 calibration and 252 development paired recordings all retained common support. Family split unchanged. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-waveform-harmonicity-readout.kyqn5fai/dataset.json"
+    },
+    {
+      "id": "parity-eleven-provider-native-waveform-harmonicity-fit",
+      "title": "Fit differential harmonicity readout on actual emitted PCM",
+      "estimate_minutes": 5,
+      "status": "done",
+      "note": "24 epochs, selection epoch17. Native 0.700 median / 2.032 p90 dB, provider 0.838/2.265 dB on six earlier independent readout families. Signed median error 0.226 dB, direction 98.28%; separate seven families 0.308 dB and 98.26%. All ten absolute/change gates and actual PCM gradients passed. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-waveform-harmonicity-readout.kyqn5fai/fit/report.json"
+    },
+    {
+      "id": "parity-eleven-provider-native-direct-waveform-harmonicity-fit",
+      "title": "Train actual native harmonicity with fixed source pitch and identity protection",
+      "estimate_minutes": 12,
+      "status": "failed",
+      "note": "All 384 actual PCM updates, 112-command calibration at four checkpoints and 336 final renders complete. Physical initialization selected score9.244; one-sign sweeps learned the most recent sign for both requests. Median signed response after negative sweep at update288 was +0.683 for −4 and −0.681 for +4. No promotion. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-direct-waveform-harmonicity-fit-retry.kI3mRgPu/fit/frozen-selection.json"
+    },
+    {
+      "id": "parity-eleven-provider-native-direct-waveform-harmonicity-replay",
+      "title": "Replay frozen harmonicity control on independent global and local requests",
+      "estimate_minutes": 4,
+      "status": "done",
+      "note": "336 distinct signed-request renders on 21 independent grade cases for fixed physical initialization, 69 stock identities, 138 grade zeros and exact prefix. Physical response nearly zero (no control authority). /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-direct-waveform-harmonicity-fit-retry.kI3mRgPu/fit/summary.json"
+    },
+    {
+      "id": "parity-eleven-provider-native-direct-waveform-harmonicity-audit",
+      "title": "Qualify corrected native harmonicity, word and speaker retention",
+      "estimate_minutes": 9,
+      "status": "failed",
+      "note": "Complete 336 new corrected PCM words, actual HNR and clone audit. Physical initialization retained near-zero response, missed signed HNR and joins. Word regressions against exact pitch baseline 8/168 global and 1/56 local calibration, 3/84 global and 0/28 local separate. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-direct-waveform-harmonicity-fit-retry.kI3mRgPu/qualification.json"
+    },
+    {
+      "id": "parity-eleven-provider-native-signed-waveform-harmonicity-fit",
+      "title": "Interleave signed HNR commands with reflected physical mel and source control",
+      "estimate_minutes": 12,
+      "status": "failed",
+      "note": "384 interleaved waveform updates complete. Final update384 selected internal calibration score3.881 vs 9.244 physical. Corrected median HNR error calibration/separate global 1.688/1.741 dB, local 1.136/1.196 dB; signed response magnitude 0.561/0.583 global, 0.617/0.688 local. Voiced support and joins remain open. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-signed-waveform-harmonicity-fit.8iumewdz/response.json"
+    },
+    {
+      "id": "parity-eleven-provider-native-signed-waveform-harmonicity-replay",
+      "title": "Replay independent signed native harmonicity controls with exact prefix",
+      "estimate_minutes": 4,
+      "status": "done",
+      "note": "336 distinct new original-level signed PCM renders. All 69 stock identities, 138 exact grade zeros, and causal prefix zero. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-signed-waveform-harmonicity-fit.8iumewdz/capture/summary.json"
+    },
+    {
+      "id": "parity-eleven-provider-native-signed-waveform-harmonicity-audit",
+      "title": "Independently qualify corrected signed HNR, source voice and words",
+      "estimate_minutes": 9,
+      "status": "running",
+      "note": "All 378 corrected grade outputs and independent Praat/CAM++ measured. Signed response and minimum voiced support, some packet/joins missed. Both new independent word clocks active on 336 distinct new recordings. Chromium verified 133 original-level preview tracks on seven separate development scripts. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-signed-waveform-harmonicity-fit.8iumewdz/preview/index.html; /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-signed-waveform-harmonicity-fit.8iumewdz/response.json"
+    },
+    {
+      "id": "parity-eleven-provider-native-hnr-differential-policy",
+      "title": "Learn desired provider-grade HNR differences on causal acoustic features",
+      "estimate_minutes": 4,
+      "status": "failed",
+      "note": "All 15 fit-only folds and final selected checkpoint sealed; resumed exact completed outputs after immutable receipt writer and nested gate-key errors. Desired HNR residual error calibration 2.561 vs 2.506 zero, separate 3.868 vs 3.654 zero. No physical actuator admission. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-provider-hnr-differential-policy.oog61osb/fit/report.json"
+    },
+    {
+      "id": "parity-eleven-provider-native-causal-mel-hnr-encoder",
+      "title": "Learn current native harmonicity from causal mel before predicting provider control",
+      "estimate_minutes": 5,
+      "status": "done",
+      "note": "32 actual mel-to-emitted HNR/support epochs, selected epoch30. On six prior internal eval families median/p90 stock 2.022/4.697 dB, paired-pitch 2.002/4.928. Seven further development families all HNR/support gates passed, exact prefix zero. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-causal-mel-hnr-encoder.wn1gq5lv/fit/report.json"
+    },
+    {
+      "id": "parity-eleven-provider-native-provider-conditioned-hnr-policy",
+      "title": "Learn provider relative HNR cues with native-current acoustic offset",
+      "estimate_minutes": 4,
+      "status": "failed",
+      "note": "All 15 fit-only folds, selected static model epoch80; exact prepared features and completed four folds reused after stage-link correction. Calibration error 2.453 vs 2.506, under 10% required improvement; separate 3.788 vs 3.654. Exact zero and prefix passed; no physical grade replay. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-provider-conditioned-hnr-policy.3vt3a2tx/fit/report.json"
+    },
+    {
+      "id": "parity-eleven-provider-native-period-aligned-hnr-targets",
+      "title": "Screen sample-domain phase-aligned harmonicity control with perfect measured pitch",
+      "estimate_minutes": 2,
+      "status": "done",
+      "note": "One-period 21/48 signed acoustic, three-period 37/48 signed acoustic, both zero 8/8 byte exact versus stock. Every originally unvoiced sample remains exact. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-causal-period-aligned-hnr-screen.hkmey4qs/targets.json"
+    },
+    {
+      "id": "parity-eleven-provider-native-period-aligned-hnr-audit",
+      "title": "Independently audit word and source voice retention of sample-domain HNR targets",
+      "estimate_minutes": 4,
+      "status": "done",
+      "note": "All 58 nonzero acoustic admissions preserved both word clocks and anchors (21/21 one-period, 37/37 three-period). All 16 zero logical controls same stock. Median CAM++ on 37 acoustically admitted three-period 0.99298, ECAPA 0.99217. Strong signed range still limited. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-causal-period-aligned-hnr-screen.hkmey4qs/lexical/decision.json; /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-causal-period-aligned-hnr-screen.hkmey4qs/speaker.json"
+    },
+    {
+      "id": "parity-eleven-provider-native-buffered-period-aligned-hnr-targets",
+      "title": "Replace oracle pitch with frozen buffered waveform readout for sample-domain HNR",
+      "estimate_minutes": 3,
+      "status": "done",
+      "note": "Learned readout pitch and support: nominal 3-period 41/48 acoustic, expanded 3-period 36/48, expanded 6-period 39/48. All three retain 8/8 exact zero PCM. Offline analytical control support horizon up to 75 ms including interpolation and fade; actual device latency remains unmeasured. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-buffered-period-aligned-hnr-screen.74e7jn78/targets.json; /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-buffered-period-aligned-hnr-screen.74e7jn78/support-clock-note.json"
+    },
+    {
+      "id": "parity-eleven-provider-native-buffered-period-aligned-hnr-audit",
+      "title": "Qualify independent words and voice retention with learned buffered pitch projection",
+      "estimate_minutes": 6,
+      "status": "running",
+      "note": "All 168 logical target speaker diagnostics complete, 116 signed acoustic admissions undergoing independent word audit. Nominal reader-three median admitted CAM++ 0.99323, ECAPA 0.99312. Expanded 3/6-period admitted median CAM++ 0.97881/0.98126, ECAPA 0.98198/0.97658. Extreme negative expanded gain clipped before quantization and was excluded. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-buffered-period-aligned-hnr-screen.74e7jn78/speaker.json; /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-buffered-period-aligned-hnr-screen.74e7jn78/lexical/whisper.log"
+    },
+    {
       "id": "parity-eleven-provider-native-grade-speaker-teacher",
       "title": "Verify differentiable speaker teacher on emitted graded speech and paired pitch targets",
       "estimate_minutes": 4,
@@ -6197,15 +6302,15 @@
       "id": "parity-eleven-provider-native-quality-paired-pitch-fit",
       "title": "Train native paired pitch on improved speaker-preserving target corpus",
       "estimate_minutes": 12,
-      "status": "running",
-      "note": "Original Talker startup completed and exact 62 stock IDs plus 245 fit/66 calibration targets confirmed. All 40 mel epochs complete and actual waveform updates active (50/490 at 19:49). GPU2 scoped 15,000 MiB broker lease. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-quality-paired-pitch-fit.fld0smsl/fit.log"
+      "status": "failed",
+      "note": "490 waveform updates and 280 logical native replays completed; selected waveform-100, calibration score 1.2854 vs 1.3298 original. Pitch, exact zero, causal and local protection passed, voiced support failed. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-quality-paired-pitch-fit.fld0smsl/fit/summary.json"
     },
     {
       "id": "parity-eleven-provider-native-quality-paired-pitch-audit",
       "title": "Independently score quality-target native pitch checkpoint",
       "estimate_minutes": 7,
-      "status": "running",
-      "note": "Queued behind fit selection, full 280 logical global/local native replays. Independently verify CTC and Whisper word anchors, speaker similarity, packet and joins, signed pitch, voiced support and causal zero. Preserve exact PCM reuse. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-quality-paired-pitch-fit.fld0smsl/lexical"
+      "status": "failed",
+      "note": "Independent distinct global word retention 18/36 vs 17/36 seed. Downward 14/18 vs 11/18; upward 4/18 vs 6/18. Local 22/24 for both. Global median CAM++ and ECAPA slightly decreased. No promotion. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-quality-paired-pitch-fit.fld0smsl/lexical/distinct-summary.json"
     },
     {
       "id": "parity-eleven-provider-native-source-filter-harmonicity-targets",

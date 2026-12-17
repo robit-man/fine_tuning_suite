@@ -62,7 +62,8 @@ def protected_pitch_error(actual, original, weights, voiced_threshold):
     return (penalty * weights).sum()
 
 
-def render_native_source(hift, mel, batches, *, recompute=False, observe_excitation=None, observe_pitch=None):
+def render_native_source(hift, mel, batches, *, recompute=False, observe_excitation=None, observe_pitch=None,
+                         pitch_reference=None, noise_gain_db=None):
     """Replay recorded window geometry with regenerated source and carried phase.
 
     The native inference wrapper disables autograd. Use its original predictor,
@@ -70,6 +71,16 @@ def render_native_source(hift, mel, batches, *, recompute=False, observe_excitat
     phase forward by value to bound the backward graph across committed PCM.
     """
     import hift_abs
+
+    if pitch_reference is not None and pitch_reference.shape != mel.shape:
+        raise ValueError("Reference pitch must share the native mel clock")
+    noise_control = None
+    if noise_gain_db is not None:
+        if noise_gain_db.shape != (mel.shape[-1],):
+            raise ValueError("Noise gain must share the native frame clock")
+        from native_hift_excitation import SourceControl
+        noise_gain_db = noise_gain_db.to(mel)
+        noise_control = SourceControl(hift, torch.stack((torch.zeros_like(noise_gain_db), noise_gain_db), dim=-1))
 
     source = hift.m_source
     sine = hift_abs.patch(hift)
@@ -82,7 +93,8 @@ def render_native_source(hift, mel, batches, *, recompute=False, observe_excitat
         for window in batch:
             stop = window.stop + (0 if window.final else lookahead)
             x = mel[..., window.start:stop].expand(len(window.slices), -1, -1)
-            pitch = predictor(x.to(torch.float64), finalize=window.final).to(x)
+            pitch_input = x if pitch_reference is None else pitch_reference[..., window.start:stop].expand_as(x)
+            pitch = predictor(pitch_input.to(torch.float64), finalize=window.final).to(x)
             if pitch.shape[-1] != window.stop - window.start:
                 raise ValueError("Own-source pitch must use the original HiFT frame geometry")
             if observe_pitch is not None:
@@ -91,7 +103,10 @@ def render_native_source(hift, mel, batches, *, recompute=False, observe_excitat
             plans = [hift_abs.plan(render, window.start) for _ in window.slices]
             sine._abs = plans
             try:
-                harmonic, _, _ = sine(pitch_samples)
+                excitation_parts = sine(pitch_samples)
+                if noise_control is not None:
+                    excitation_parts = noise_control.noise(sine, (pitch_samples,), excitation_parts)
+                harmonic = excitation_parts[0]
                 phase = sine._cum_out.detach()
             finally:
                 sine._abs = None

@@ -9464,7 +9464,7 @@
         "phosphor-voice-native-e2-provider-rich-replay-validation",
         "phosphor-voice-native-e2-provider-rich-replay-eval-plan"
       ],
-      "note": "Pinned 767 distinct fitting sources: 336 original provider (all 273 newly recovered plus 63 original), 336 balanced historical human replay (112 each LibriTTS, ESD, Expresso, spread across 22 speakers and all present styles), 95 original native stock; identical 249 internal. 672 measured updates plus 336 stock repeats, one native rehearsal after two measured sources, total1008. Exact already measured gain-aware features reused. Prior full corpus/active current fit retained. Warmstart to be selected using independent actual full earlier checkpoint and late dense evidence; reduced .00005 LR proposed to protect native identity. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-replay.NAdPBzia Fit and frozen evaluation supervisors prepared: update100 identical 34, update400 and full1008 original 280, all original gates with full actual PCM and redundant recognition cache. Earlier full dense100 verified 139/161 human,39/41 provider same,34/41 provider default,6/6 native word retention and improved original human source identity; stronger original-level default voice retention than full400. Warmstart dense100 fixed by completed full actual evidence, all 273 newly recovered provider sources and 336 human replay, LR .00005, 1008 updates and 1:2 native rehearsal. Fit and prospective evaluation registration supervisors launched alongside existing dense final. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-replay.NAdPBzia/warmstart-selection.json"
+      "note": "Pinned 767 distinct fitting sources: 336 original provider (all 273 newly recovered plus 63 original), 336 balanced historical human replay (112 each LibriTTS, ESD, Expresso, spread across 22 speakers and all present styles), 95 original native stock; identical 249 internal. 672 measured updates plus 336 stock repeats, one native rehearsal after two measured sources, total1008. Exact already measured gain-aware features reused. Prior full corpus/active current fit retained. Warmstart to be selected using independent actual full earlier checkpoint and late dense evidence; reduced .00005 LR proposed to protect native identity. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-replay.NAdPBzia Fit and frozen evaluation supervisors prepared: update100 identical 34, update400 and full1008 original 280, all original gates with full actual PCM and redundant recognition cache. Earlier full dense100 verified 139/161 human,39/41 provider same,34/41 provider default,6/6 native word retention and improved original human source identity; stronger original-level default voice retention than full400. Warmstart dense100 fixed by completed full actual evidence, all 273 newly recovered provider sources and 336 human replay, LR .00005, 1008 updates and 1:2 native rehearsal. Fit and prospective evaluation registration supervisors launched alongside existing dense final. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-replay.NAdPBzia/warmstart-selection.json Broker-admitted and actual worker ready on GPU0. Initial 34-case internal validation reproduces selected dense100 checkpoint rows exactly, confirming warmstart. Actual optimizer advances. All three independent prospective actual evaluation input registrations pinned before first update. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-replay.NAdPBzia/fit/contract.json"
     },
     {
       "id": "parity-native-e2-acoustic-retention-provider-rich-update100-monitor",
@@ -9481,7 +9481,7 @@
         "phosphor-voice-native-e2-acoustic-retention-provider-rich-update100-monitor-levels",
         "phosphor-voice-native-e2-acoustic-retention-provider-rich-update100-monitor-physical"
       ],
-      "note": "Exact original stock/source registration and checkpoint contract will be bound as the provider-rich fitter becomes ready; all actual independent gates unchanged."
+      "note": "Exact original stock/source registration and checkpoint contract will be bound as the provider-rich fitter becomes ready; all actual independent gates unchanged. Actual fit contract and original frozen evaluation inputs now sealed. Render and CPU observers waiting. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-update100-monitor.CDfDz2l2/inputs.sha256"
     },
     {
       "id": "parity-native-e2-acoustic-retention-provider-rich-midpoint",
@@ -9499,7 +9499,7 @@
         "phosphor-voice-native-e2-acoustic-retention-provider-rich-midpoint-decision",
         "phosphor-voice-native-e2-acoustic-retention-provider-rich-midpoint-physical-level"
       ],
-      "note": "Exact original stock/source registration and checkpoint contract will be bound as the provider-rich fitter becomes ready; all actual independent gates unchanged."
+      "note": "Exact original stock/source registration and checkpoint contract will be bound as the provider-rich fitter becomes ready; all actual independent gates unchanged. Actual fit contract and original frozen evaluation inputs now sealed. Render and CPU observers waiting. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-midpoint.hqLfFgac/inputs.sha256"
     },
     {
       "id": "parity-native-e2-acoustic-retention-provider-rich-final",
@@ -9517,7 +9517,7 @@
         "phosphor-voice-native-e2-acoustic-retention-provider-rich-final-decision",
         "phosphor-voice-native-e2-acoustic-retention-provider-rich-final-physical-level"
       ],
-      "note": "Exact original stock/source registration and checkpoint contract will be bound as the provider-rich fitter becomes ready; all actual independent gates unchanged."
+      "note": "Exact original stock/source registration and checkpoint contract will be bound as the provider-rich fitter becomes ready; all actual independent gates unchanged. Actual fit contract and original frozen evaluation inputs now sealed. Render and CPU observers waiting. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-final.xJFrTFMn/inputs.sha256"
     },
     {
       "id": "deploy",

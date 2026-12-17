@@ -8934,13 +8934,13 @@
     {
       "id": "parity-native-voice-enrollment-calibration",
       "title": "Calibrate real expression speaker variation and original default enrollment resemblance",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 9,
       "workflows": [
         "phosphor-voice-native-voice-source-calibration",
         "phosphor-voice-native-voice-enrollment-comparison"
       ],
-      "note": "309 prospective real fitting-source matched same-voice expression pairs and different-reader controls. Both external encoders, authentic pinned three-reference prepared prompt and baked CAM++ voice file for actual default speaker comparisons. No new acceptance threshold or relaxation of existing paired guards. Cache unique original PCM vectors. Low CPU priority alongside current recognition, wait for expanded word clocks before running. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-enrollment-calibration.G4Ty52mn"
+      "note": "309 prospective real fitting-source matched same-voice expression pairs and different-reader controls. Both external encoders, authentic pinned three-reference prepared prompt and baked CAM++ voice file for actual default speaker comparisons. No new acceptance threshold or relaxation of existing paired guards. Cache unique original PCM vectors. Low CPU priority alongside current recognition, wait for expanded word clocks before running. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-enrollment-calibration.G4Ty52mn Both encoders separate real same-speaker directed from paired different-speaker controls on 308/309. Real within-speaker median CAM/ECAPA range varies widely by affect (.51/.40 whisper, .86/.72 laughter, .73/.61 human anger). Genuine default enrollment comparisons complete 624 logical cases. Expanded direct flow provider-default CAM combined falls .5839 to .4155/.4232 and ECAPA .3724 to .2587/.2542; half/full phase largely preserves or improves genuine enrollment. Distinct expressive identity calibration retained alongside strict stock-relative decoder gates."
     },
     {
       "id": "parity-native-e2-packet-source-isolation",
@@ -8996,7 +8996,7 @@
         "phosphor-voice-native-e2-balanced-acoustic-retention-eval-plan",
         "phosphor-voice-native-e2-balanced-acoustic-retention-eval-plan-first-attempt"
       ],
-      "note": "13 fitting cases verify same forward PCM and median gradient reduction 20.53x with source phase held by value. Expanded independently admitted Expresso expressive archive plus all earlier 867 sources. Cap measured actual waveform parameter gradient at mel/transition gradient scale per fitting example, preserve same original causal PCM forward, train native final-block rank 8 with .00015 LR and twofold default rehearsal. Wait for prior fit release and source features. Independent monitor base, 400, final. Planned estimate pending live progress. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-balanced-acoustic-retention.YhU1kDnJ Combined actual registration complete: 1,590 rows including 1,341 fitting = previous 867 plus all 474 newly admitted expressive sources; 249 internal rows unchanged, 34 fixed monitoring cases. Queued until prior fit scope release. Prior fit and source receipts sealed. Broker admitted 28,000 MiB on GPU0; actual fitter loading native audited path and verifying original/source-held waveform before fitting. Actual native waveform parity checked and fixed 34-source baseline reproduces previous monitor. First 20 updates complete; 9/20 clipped, median combined raw gradient .777 and max 2.729 versus previous initial 551 all clipped and median 57.4. First frozen evaluation registration rejected earlier dataset header; retry matched the expanded same 280 rows and original PCM, both prospective panels are now pinned. Training continued throughout."
+      "note": "13 fitting cases verify same forward PCM and median gradient reduction 20.53x with source phase held by value. Expanded independently admitted Expresso expressive archive plus all earlier 867 sources. Cap measured actual waveform parameter gradient at mel/transition gradient scale per fitting example, preserve same original causal PCM forward, train native final-block rank 8 with .00015 LR and twofold default rehearsal. Wait for prior fit release and source features. Independent monitor base, 400, final. Planned estimate pending live progress. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-balanced-acoustic-retention.YhU1kDnJ Combined actual registration complete: 1,590 rows including 1,341 fitting = previous 867 plus all 474 newly admitted expressive sources; 249 internal rows unchanged, 34 fixed monitoring cases. Queued until prior fit scope release. Prior fit and source receipts sealed. Broker admitted 28,000 MiB on GPU0; actual fitter loading native audited path and verifying original/source-held waveform before fitting. Actual native waveform parity checked and fixed 34-source baseline reproduces previous monitor. First 20 updates complete; 9/20 clipped, median combined raw gradient .777 and max 2.729 versus previous initial 551 all clipped and median 57.4. First frozen evaluation registration rejected earlier dataset header; retry matched the expanded same 280 rows and original PCM, both prospective panels are now pinned. Training continued throughout. Original-level word interval analysis found direct-flow speech energy down about 10–11 dB across retained and lost words; native raw-source mel oracle is systematically -6.14 dB against source under original .5 gain. Gain-aware source-target study and fixed update 100 actual level monitor underway while this worker continues. No gain change to deployed PCM."
     },
     {
       "id": "parity-native-e2-acoustic-retention-balanced-midpoint",
@@ -9059,6 +9059,55 @@
         "phosphor-voice-native-e2-acoustic-retention-phase-adaptive-fixed-source-decision"
       ],
       "note": "Fit-only cross-speaker gains all three source groups. Actual 280 candidates, preserve original exact excitation and source F0 in every causal window, original 280 baseline word and speaker controls reused. Independent word/final-word, source and paired speaker voice, packet modulation, peaks and quality. 216 actual native packet transformations from 12 controls preserve all higher bands and per-band packet mean to 9.54e-7. No gate relaxation or deployment. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-phase-adaptive-fixed-source.iFdUKBhT All 280 actual adaptive candidates complete, with original PCM and source pitch/excitation verified, GPU released. 239/280 reduce packet modulation vs 222 fixed strength; zero peak breaches. Internal median modulation human 5.840→3.184 dB, provider same-voice 9.967→7.091, provider-default 8.883→5.326, native-default 8.557→3.825. Mean actual packet strength .780. Independent word and external identity underway."
+    },
+    {
+      "id": "parity-native-e2-word-transition-audibility",
+      "title": "Attribute ASR anchor losses to actual original-clock speech energy and ending activity",
+      "status": "running",
+      "estimate_minutes": 30,
+      "workflows": [
+        "phosphor-voice-native-e2-word-transition-audibility"
+      ],
+      "note": "Use exact bound baseline/candidate PCM and completed independent word clocks. Compare 300–4000 Hz speech energy in original supported word intervals at matching sample clock; separate lost vs retained anchors, final words and post-final activity after 250 ms. Initial direct-flow fits show 8–13 dB speech-level drops across both lost and retained anchors. Await remaining fixed actual waveforms. Tail activity may be intended, no naturalness inference. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-word-transition-audibility.2LZmdmsW"
+    },
+    {
+      "id": "parity-native-e2-level-calibration",
+      "title": "Measure actual native output level offset against source and measured-mel oracle",
+      "status": "done",
+      "estimate_minutes": 0,
+      "workflows": [
+        "phosphor-voice-native-e2-level-calibration"
+      ],
+      "note": "4,326 distinct original PCM waveforms. Provider causal and full actual source-mel HiFT emitted speech level median around -6.14 dB (41 internal), -6.18 dB (64 fitting) relative to original source, matching native output gain .5. Direct fitted E2 candidates lost about 10–12 dB from baseline, whereas adaptive low-band and current original joint fit approximately preserve stock speech level. No waveform normalization. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-level-calibration.1gk0wFJp"
+    },
+    {
+      "id": "parity-native-e2-gain-target",
+      "title": "Gain-aware measured mel target causal HiFT source oracle",
+      "status": "running",
+      "estimate_minutes": 20,
+      "workflows": [
+        "phosphor-voice-native-e2-gain-target-render",
+        "phosphor-voice-native-e2-gain-target-physical",
+        "phosphor-voice-native-e2-gain-target-words",
+        "phosphor-voice-native-e2-gain-target-ctc",
+        "phosphor-voice-native-e2-gain-target-whisper"
+      ],
+      "note": "Fitting-only 118 sources: 64 provider, 26 narration, 12 ESD expressive, 16 Expresso across eight styles. Compare exact raw measured mel vs mel extracted from source PCM divided by .5 native emitted gain. Native causal HiFT same weights/output gain and same deterministic source excitation tables. Actual level/ceiling and independent two-clock outputs measured, no normalization or held tuning. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-target.2ALC8ANp"
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-balanced-update100-monitor",
+      "title": "Early balanced frozen update 100 actual 34-condition monitor",
+      "status": "running",
+      "estimate_minutes": 10,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-balanced-update100-monitor-render",
+        "phosphor-voice-native-e2-acoustic-retention-balanced-update100-monitor-levels",
+        "phosphor-voice-native-e2-acoustic-retention-balanced-update100-monitor-words",
+        "phosphor-voice-native-e2-acoustic-retention-balanced-update100-monitor-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-balanced-update100-monitor-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-balanced-update100-monitor-speaker"
+      ],
+      "note": "Use exact previously registered 34 monitoring conditions, not a new acceptance subset. Actual frozen checkpoint 100, same original causal E2/HiFT and original PCM controls. Independent level, words and speaker diagnostics to establish whether the current objective is preserving audible output while gain-aware source target oracle runs. Full update 400 and final qualification remain separately registered. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-balanced-update100-monitor.SLV02PoV"
     },
     {
       "id": "deploy",

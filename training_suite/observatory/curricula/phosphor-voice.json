@@ -9633,6 +9633,72 @@
       "note": "Exact original stock/source registration and checkpoint contract will be bound as the provider-rich fitter becomes ready; all actual independent gates unchanged. Actual fit contract and original frozen evaluation inputs now sealed. Render and CPU observers waiting. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-final.xJFrTFMn/inputs.sha256"
     },
     {
+      "id": "parity-native-e2-repaired-stock-replay",
+      "title": "Matched native replay with independently repaired stock targets",
+      "status": "waiting",
+      "estimate_minutes": 85,
+      "workflows": [
+        "phosphor-voice-native-e2-repaired-stock-replay-prepare",
+        "phosphor-voice-native-e2-repaired-stock-replay",
+        "phosphor-voice-native-e2-repaired-stock-replay-validation",
+        "phosphor-voice-native-e2-repaired-stock-replay-eval-plan"
+      ],
+      "note": "/eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-repaired-stock-replay.R63KgHuI. Pending actual fitting-only admission. Repeat the original provider-rich schedule with identical optimizer seed, start weights, source order, all 336 provider and 336 human sources and all 95 stock sources. Only independently qualified native stock PCM/mel/energy targets change. Reuse original matched control fit. Compare frozen actual update100,400,1008 separately."
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-repaired-stock-update100-monitor",
+      "title": "Matched repaired-stock update 100 actual audio",
+      "status": "waiting",
+      "estimate_minutes": 8,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-update100-monitor-render",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-update100-monitor-words",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-update100-monitor-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-update100-monitor-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-update100-monitor-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-update100-monitor-quality",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-update100-monitor-levels",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-update100-monitor-physical"
+      ],
+      "note": "Fixed unchanged original-level sources, baseline and dual-word/identity/level/packet gates. Include all diagnostic cases; fitting history remains labeled fit. Original and changed target arms separately preserved."
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-repaired-stock-midpoint",
+      "title": "Matched repaired-stock update 400 full comparison",
+      "status": "waiting",
+      "estimate_minutes": 25,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-midpoint-render",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-midpoint-words",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-midpoint-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-midpoint-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-midpoint-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-midpoint-quality",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-midpoint-mel",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-midpoint-decision",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-midpoint-physical-level"
+      ],
+      "note": "Fixed unchanged original-level sources, baseline and dual-word/identity/level/packet gates. Include all diagnostic cases; fitting history remains labeled fit. Original and changed target arms separately preserved."
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-repaired-stock-final",
+      "title": "Matched repaired-stock endpoint full comparison",
+      "status": "waiting",
+      "estimate_minutes": 25,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-final-render",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-final-words",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-final-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-final-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-final-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-final-quality",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-final-mel",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-final-decision",
+        "phosphor-voice-native-e2-acoustic-retention-repaired-stock-final-physical-level"
+      ],
+      "note": "Fixed unchanged original-level sources, baseline and dual-word/identity/level/packet gates. Include all diagnostic cases; fitting history remains labeled fit. Original and changed target arms separately preserved."
+    },
+    {
       "id": "deploy",
       "title": "Run blind listening and live voice tests, then deploy",
       "status": "planned"

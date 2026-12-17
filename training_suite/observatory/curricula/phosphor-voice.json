@@ -9894,6 +9894,20 @@
       "note": "Held provider grade comparison exposes strong median duration delta +480 ms versus native 0, and low word-clock ordering. Register 108 fitting-only takes, 36 new scripts (two per style across all 18) with two original provider voices alternating families, same voice per neutral/light/strong triplet. Exclude exact prior/held texts. Use remaining 1080 included provider credits via rechecked bounded batches, preserve misses and real word clocks. No held provider capture enters training."
     },
     {
+      "id": "parity-native-duration-code-targets",
+      "title": "Trainable native duration code target feasibility with protected lexical and voice identity",
+      "status": "running",
+      "estimate_minutes": 30,
+      "workflows": [
+        "phosphor-voice-native-duration-code-targets-register",
+        "phosphor-voice-native-duration-code-targets-render",
+        "phosphor-voice-native-duration-code-targets-words",
+        "phosphor-voice-native-duration-code-targets-speaker",
+        "phosphor-voice-native-duration-code-targets-decision"
+      ],
+      "note": "Prior direct native grade duration unchanged; prior global condition and continuous/probability timing fits missed word guards. Register 48 original fitting-only provider/stock word-aligned scripts, exclude all earlier held partitions and fresh held text. Prospectively select one per 15 available styles, nine distinct scripts; missing cadence/intimate/restraint recorded. Construct exact representable monotone code retiming by protecting lexical word edges and choosing acoustically stable interiors, then inverse fit native latents to retimed exact code and original residual. Render with approved E2 estimator and pinned native adapter/HiFT/voice. Independently check original and target words, timing, code trace, paired CAM/ECAPA, peaks. No shared training until targets qualify."
+    },
+    {
       "id": "deploy",
       "title": "Run blind listening and live voice tests, then deploy",
       "status": "planned"

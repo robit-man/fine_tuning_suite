@@ -89,7 +89,7 @@ def speaker(args):
                 continue
             b=vectors[aliases[logical]]
             results.append({'id':identifier,'grade':grade,'cam':float(a[0]@b[0]),'ecapa':float(a[1]@b[1])})
-    write_json(root/'speaker.json',{'scope':'Independent CAM++ and ECAPA cosine on paired original emitted PCM of the same baked default voice.',
+    write_json(root/'speaker.json',{'scope':load(root).get('speaker_scope','Independent CAM++ and ECAPA cosine on paired original emitted PCM of the same baked default voice.'),
               'teacher_manifest_sha256':args.teacher_manifest_sha256,'cam_sha256':args.cam_sha256,
               'catalog_sha256':digest(root/'whisper-input.json'),'rows':results})
 

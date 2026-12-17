@@ -9698,6 +9698,25 @@
       "note": "Fixed unchanged original-level sources, baseline and dual-word/identity/level/packet gates. Include all diagnostic cases; fitting history remains labeled fit. Original and changed target arms separately preserved."
     },
     {
+      "id": "parity-native-e2-expressive-development",
+      "title": "Independent human expressive development reconstruction and default transfer",
+      "status": "running",
+      "estimate_minutes": 65,
+      "workflows": [
+        "phosphor-voice-native-e2-expressive-development-selection",
+        "phosphor-voice-native-e2-expressive-development-extraction",
+        "phosphor-voice-native-e2-expressive-development-render",
+        "phosphor-voice-native-e2-expressive-development-words",
+        "phosphor-voice-native-e2-expressive-development-ctc",
+        "phosphor-voice-native-e2-expressive-development-whisper",
+        "phosphor-voice-native-e2-expressive-development-speaker",
+        "phosphor-voice-native-e2-expressive-development-prosody",
+        "phosphor-voice-native-e2-expressive-development-quality",
+        "phosphor-voice-native-e2-expressive-development-events"
+      ],
+      "note": "/eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-expressive-development.aFGCNmgY. 78 publisher development recordings (16 actor/script groups, 39 each ex03 and ex04, eight styles); all source text, audio and speakers disjoint from the combined acoustic fit. Source actor original and default native voice transfer for every recording, 156 cases per checkpoint. Stock, dense100 warmstart, provider-rich endpoint and actual original human references. Preserve all word/identity/peak/packet/cue contrast misses. Development diagnostic only. Frozen independent YAMNet AudioSet event probabilities on original human and each generated route, with matched neutral laughter and whisper comparisons."
+    },
+    {
       "id": "deploy",
       "title": "Run blind listening and live voice tests, then deploy",
       "status": "planned"

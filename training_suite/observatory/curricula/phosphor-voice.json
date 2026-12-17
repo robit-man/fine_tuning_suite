@@ -9366,7 +9366,7 @@
     {
       "id": "parity-native-e2-acoustic-retention-gain-dense-update1400-monitor",
       "title": "Frozen update1400 late dense mixed-replay trajectory",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 8,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-gain-dense-update1400-monitor-render",
@@ -9378,19 +9378,37 @@
         "phosphor-voice-native-e2-acoustic-retention-gain-dense-update1400-monitor-quality",
         "phosphor-voice-native-e2-acoustic-retention-gain-dense-update1400-monitor-physical"
       ],
-      "note": "Register late 1400 optimizer checkpoint while still below 1200. Same exact 34 actual original PCM/source and stock conditions as updates100/200/800. Verify trajectory relative to full 400 and projected pilot before the already registered endpoint1838. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-dense-update1400-monitor.88ShReYC"
+      "note": "Register late 1400 optimizer checkpoint while still below 1200. Same exact 34 actual original PCM/source and stock conditions as updates100/200/800. Verify trajectory relative to full 400 and projected pilot before the already registered endpoint1838. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-dense-update1400-monitor.88ShReYC Complete actual 34: speech P75 stock-relative -1.973/-1.719/-.012/-.164 dB human/provider same/provider default/native default, packet medians 2.520/5.039/7.187/7.879 vs stock5.535/9.876/7.783/8.557, 30/34 improve, zero peaks. Word retention 11/12,5/8,7/8,6/6, no lost finals. Original-source human CAM/ECAPA .6921/.6401 and provider .5914/.4618 (external CAM further declines), paired default .9873/.9700 and .9849/.9765, both >=.98 2/8 and 3/6. Strict guard still fails. Full earlier native-recovery checkpoint comparison starts alongside already registered endpoint."
     },
     {
       "id": "parity-native-e2-provider-archive-targets",
       "title": "Recover archived original synthetic laughter and emotion targets",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 20,
       "workflows": [
         "phosphor-voice-native-e2-provider-archive-admission",
         "phosphor-voice-native-e2-provider-archive-extraction",
         "phosphor-voice-native-e2-provider-archive-gain"
       ],
-      "note": "Admitted 273 unused sealed two-clock word-exact fitting-only provider source clips (144 George, 129 Jessica) including 88 laugh, 25 speech_laugh, 11 breath, 12 intimate, 8 anger, 8 fear, 7 sigh and further authentic labels. 141 duplicate, 140 reserved, 109 ineligible, 35 unsealed exclusions retained. Protected 766 text and 425 audio identities. Independent different-text/family same-speaker neutral source. Prepare exact original native codes, measured mel, speaker enrollment and gain-aware targets. Reuse all existing 1651 sealed targets. No provider API calls or mutation to active dense fit. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-archive-targets.n1dUl6Us"
+      "note": "Admitted 273 unused sealed two-clock word-exact fitting-only provider source clips (144 George, 129 Jessica) including 88 laugh, 25 speech_laugh, 11 breath, 12 intimate, 8 anger, 8 fear, 7 sigh and further authentic labels. 141 duplicate, 140 reserved, 109 ineligible, 35 unsealed exclusions retained. Protected 766 text and 425 audio identities. Independent different-text/family same-speaker neutral source. Prepare exact original native codes, measured mel, speaker enrollment and gain-aware targets. Reuse all existing 1651 sealed targets. No provider API calls or mutation to active dense fit. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-archive-targets.n1dUl6Us All 273 new released native codes, original source mels and gain-aware energy/feature targets extracted. Combined 1924 unique rows, 1675 fitting and same 249 internal. Previous 1651 exact target files reused. Provider fit now 336 vs63, all 1244 old human source rows and 95 original stock preserved. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-archive-targets.n1dUl6Us/combined/targets-evidence.sha256"
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-gain-dense-update100-full",
+      "title": "Full actual 280-case earlier native-recovery checkpoint comparison",
+      "status": "running",
+      "estimate_minutes": 20,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update100-full-render",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update100-full-words",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update100-full-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update100-full-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update100-full-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update100-full-quality",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update100-full-mel",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update100-full-decision",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update100-full-physical-level"
+      ],
+      "note": "Retrospective full 280 actual original PCM panel on the frozen dense update100, selected by previous actual 34 near original level/default identity/words. Latest dense 800/1400 source CAM and word regressions mean it may be a better warmstart for newly recovered provider-rich acoustic training. Same original full registration, unchanged gate rules, exact archived controls; full word/identity score before next-phase selection. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-dense-update100-full.7pM6DgRN"
     },
     {
       "id": "parity-native-e2-acoustic-retention-gain-dense-final",

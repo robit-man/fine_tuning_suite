@@ -9831,6 +9831,18 @@
       "note": "Actual control interface works across 18 styles/2 grades, but native language backplane has not reliably selected the learned style. Registered 256 source/scene examples (174 fit, 28 internal calibration, 54 independent validation), all 18 styles by grade plus neutral, no cross-partition exact words or family. Generate original native Talker speech with two fitting caller voices and a held-out voice; independently verify all input words before fitting. Retain general conversation and action evidence. Planned fit estimate provisional pending actual memory lease and trial."
     },
     {
+      "id": "parity-native-e2-broad-active-affect",
+      "title": "Qualify broad actual published-checkpoint style and strength range",
+      "status": "running",
+      "estimate_minutes": 15,
+      "workflows": [
+        "phosphor-voice-native-e2-broad-active-affect-render",
+        "phosphor-voice-native-e2-broad-active-affect-words",
+        "phosphor-voice-native-e2-broad-active-affect-decision"
+      ],
+      "note": "133 unique direct native controls on 47 separate contextual reply groups; each expressive group has matching neutral/light/strong wording. Covers every learned style, original published E2 and exact learned profile snapshot. Independent CTC/Whisper and acoustic physical metrics; spontaneous selection and independent affect perception remain separate. Dedicated short GPU0 Talker lease before the contextual fit."
+    },
+    {
       "id": "deploy",
       "title": "Run blind listening and live voice tests, then deploy",
       "status": "planned"

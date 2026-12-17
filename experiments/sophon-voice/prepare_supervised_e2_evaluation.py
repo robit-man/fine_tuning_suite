@@ -11,9 +11,12 @@ from fit_emitted_cadence import stage
 def load(path):return read_pinned(path,digest(path))
 
 
-def prepare(root, teacher, native, previous_words=None):
+def prepare(root, teacher, native, previous_words=None, candidates=('epoch-1','epoch-2')):
     registration=load(root/'registration.json')
-    captures={arm:load(root/arm/'summary.json') for arm in ('base','epoch-1','epoch-2')}
+    arms=('base',*candidates)
+    if not candidates or len(set(arms))!=len(arms):
+        raise ValueError('Expected distinct actual candidate arms and the original baseline')
+    captures={arm:load(root/arm/'summary.json') for arm in arms}
     for arm,value in captures.items():
         if value['registration_sha256']!=digest(root/'registration.json') or value['arm']!=arm:
             raise ValueError('Actual native checkpoint registration changed')
@@ -47,7 +50,7 @@ def prepare(root, teacher, native, previous_words=None):
         known[key]={'archive':'new','name':name,'sha256':pin};return known[key]
     for case in registration['rows']:
         identifier=case['id'];baseline=cases['base'][identifier];source=enroll(baseline)
-        for arm in ('base','epoch-1','epoch-2'):
+        for arm in arms:
             row=cases[arm][identifier];target=enroll(row)
             pair={key:case[key] for key in ('id','text','partition','group','speaker','mode')}
             pair.update({'arm':arm,'source':source,'target':target,'source_path':baseline['file'],'target_path':row['file'],'reference_type':'paired-base'})
@@ -59,7 +62,7 @@ def prepare(root, teacher, native, previous_words=None):
             references.append({**pair,'source':{'archive':'raw-reference','name':identifier,'sha256':case['source_sha256']},
                                'source_path':case['source'],'reference_type':'original-source'})
     stage(lex,catalog)
-    write_json(lex/'plan.json',{'scope':'Exact native baseline and two fixed E2 checkpoint PCM pairs, all registered actual source cohorts. Independent CTC/Whisper only on generated speech; original source references separate for voice/quality. Reuse exact archived waveform/text pairs.',
+    write_json(lex/'plan.json',{'scope':'Exact native baseline and fixed E2 checkpoint PCM pairs, all registered actual source cohorts. Independent CTC/Whisper only on generated speech; original source references separate for voice/quality. Reuse exact archived waveform/text pairs.',
                'registration_sha256':digest(root/'registration.json'),'archives':archives,'new_unique_wavs':len(catalog),'members':members,'reference_members':references})
     quality=root/'quality';(quality/'lexical').mkdir(parents=True)
     write_json(quality/'lexical'/'plan.json',{'scope':'Native baseline-relative and original same-voice/default source quality comparisons on actual original-level PCM.',
@@ -70,4 +73,5 @@ if __name__=='__main__':
     cli=ArgumentParser(description=__doc__)
     for name in ('root','teacher','native'):cli.add_argument('--'+name,type=Path,required=True)
     cli.add_argument('--previous-words',type=Path)
-    args=cli.parse_args();prepare(args.root,args.teacher,args.native,args.previous_words)
+    cli.add_argument('--candidate',action='append',dest='candidates')
+    args=cli.parse_args();prepare(args.root,args.teacher,args.native,args.previous_words,args.candidates or ('epoch-1','epoch-2'))

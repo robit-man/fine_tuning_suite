@@ -23,7 +23,12 @@ def score(root):
     pairs={(row['id'],row['arm']):row for row in decision['rows']}
     voices={(row['id'],row['arm'],row['reference_type']):row for row in speaker['rows']}
     estimates={(row['id'],row['arm'],row['reference_type']):row for row in quality['rows']}
-    if len(pairs)!=len(registration['rows'])*3 or len(voices)!=len(pairs)*2 or len(estimates)!=len(pairs)*2:
+    arms=tuple(dict.fromkeys(row['arm'] for row in plan['members']))
+    expected={(row['id'],arm) for row in registration['rows'] for arm in arms}
+    references={(*key,ref) for key in expected for ref in ('paired-base','original-source')}
+    if ('base' not in arms or len(arms)<2 or set(pairs)!=expected or set(voices)!=references
+            or set(estimates)!=references or len(decision['rows'])!=len(expected)
+            or len(speaker['rows'])!=len(references) or len(quality['rows'])!=len(references)):
         raise ValueError('Actual fixed E2 comparison is incomplete')
     wave_metrics={};rows=[]
     def physical(take,path,text):
@@ -58,7 +63,9 @@ def score(root):
                'quality_scored':len(reference),'quality':{metric:{role:median(row[role+'_quality'][metric] for row in reference) for role in ('baseline','actual','reference')} for metric in METRICS} if reference else {}}
         summary.setdefault(partition,{}).setdefault(group,{})[arm]=guard
     decisions={}
-    for arm in ('epoch-1','epoch-2'):
+    for arm in arms:
+        if arm=='base':
+            continue
         decisions[arm]={}
         for group,controls in summary['internal-calibration'].items():
             baseline,actual=controls['base'],controls[arm]
@@ -70,7 +77,7 @@ def score(root):
             else:
                 gates['source_identity_nonregression']=all(actual['source_voice'][axis]>=baseline['source_voice'][axis] for axis in ('cam','ecapa'))
             decisions[arm][group]={'gates':gates,'passed':all(gates.values())}
-    write_json(root/'decision.json',{'scope':'Actual internal E2 acoustic component qualification, original and both frozen checkpoints on the same committed input, matched original baseline and source voice. Strict word/anchor/identity/peak guards; quality prediction ancillary. Actual generated expressiveness, live latency, held separate and perceptual gates require their own evidence.',
+    write_json(root/'decision.json',{'scope':'Actual internal E2 acoustic component qualification, original and frozen checkpoints on the same committed input, matched original baseline and source voice. Strict word/anchor/identity/peak guards; quality prediction ancillary. Actual generated expressiveness, live latency, held separate and perceptual gates require their own evidence.',
                'registration_sha256':digest(root/'registration.json'),'summary':summary,'decisions':decisions,'rows':rows})
 
 

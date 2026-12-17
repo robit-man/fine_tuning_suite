@@ -8752,8 +8752,8 @@
     {
       "id": "parity-native-e2-supervised-flow",
       "title": "Train native E2 acoustic flow directly on measured clean waveform features",
-      "status": "running",
-      "estimate_minutes": 27,
+      "status": "failed",
+      "estimate_minutes": 0,
       "workflows": [
         "phosphor-voice-native-e2-supervised-flow-targets",
         "phosphor-voice-native-e2-supervised-flow-fit",
@@ -8767,7 +8767,7 @@
         "phosphor-voice-native-e2-supervised-flow-decision",
         "phosphor-voice-native-e2-supervised-flow-mel-score"
       ],
-      "note": "True measured provider mel through original HiFT matched high quality estimates (fit estimated STOI .988 and PESQ 3.63) while actual native E2 code mel yielded .908 and 1.61. Causal and whole HiFT results essentially agree. Direct measured mel, released codes and independent same-speaker distinct-session/text prompt pairs: 402 human and 44 provider fitting targets, 161 human and 41 provider held internal calibration, 95 explicit exclusions. All 648 extracted. Two full epochs of 1,152 native-clock windows, shared actual E2 conditional flow velocity, last four DiT-block and output low-rank weights with original attention and native voice conditions. No diagnostic-only source used in optimization. Fixed outputs must pass actual speech evaluation. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-supervised-flow-targets.GIAGtdB0 /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-supervised-flow-fit.9OTtwmV8 Two full epochs, 2,304 velocity updates completed. Internal human MSE 1.882 to .618; internal provider MSE 1.563 to .677 on the frozen native solver-time windows. Actual independent full waveform evaluation of 280 cases at original and both checkpoints underway; no deployment selection. Actual generated panel 280 cases at each of 3 native weight identities, all same-voice 202 held internal, default voice 41 internal code teacher and 37 prior actual native stock histories. Full independent word, voice and quality evidence is queued. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-supervised-flow-generated.9qj8S6ya All 840 actual PCM rendered; GPU2 released at 04:30 PST. Independent two-clock ASR, reference speech quality estimation and speaker comparisons in progress. Actual reconstructed mel median MSE 2.632 to .909 human and 3.231 to 1.279 provider. Mean packet-join transition-error medians .818 to .492 and .947 to .543; 161 and 41 internal. These are measured rendered features, independent PCM qualification in progress. Actual speaker comparisons on 1680 pairs completed. Both epochs missed identity; epoch2 default provider internal paired CAM .8102/ECAPA .7992, native default .8627/.8348. Human same-source .6868/.6347 vs .7813/.6426 base; provider same-source .6301/.4513 vs .6622/.4638. No checkpoint selection. Complete independent ASR and quality still underway. Independent SQUIM actual waveform quality complete 960 new PCM/1680 logical pairs. Internal same-voice human median estimated STOI/PESQ .993/3.693 baseline to .996/3.818 epoch2, provider .993/3.185 to .994/3.513. Native-default internal .938/1.861 to .937/1.935 and provider-default .918/1.536 to .915/1.647. Thus better estimated speech quality on same-voice targets but serious actual identity regression remains. Whisper still completing."
+      "note": "True measured provider mel through original HiFT matched high quality estimates (fit estimated STOI .988 and PESQ 3.63) while actual native E2 code mel yielded .908 and 1.61. Causal and whole HiFT results essentially agree. Direct measured mel, released codes and independent same-speaker distinct-session/text prompt pairs: 402 human and 44 provider fitting targets, 161 human and 41 provider held internal calibration, 95 explicit exclusions. All 648 extracted. Two full epochs of 1,152 native-clock windows, shared actual E2 conditional flow velocity, last four DiT-block and output low-rank weights with original attention and native voice conditions. No diagnostic-only source used in optimization. Fixed outputs must pass actual speech evaluation. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-supervised-flow-targets.GIAGtdB0 /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-supervised-flow-fit.9OTtwmV8 Two full epochs, 2,304 velocity updates completed. Internal human MSE 1.882 to .618; internal provider MSE 1.563 to .677 on the frozen native solver-time windows. Actual independent full waveform evaluation of 280 cases at original and both checkpoints underway; no deployment selection. Actual generated panel 280 cases at each of 3 native weight identities, all same-voice 202 held internal, default voice 41 internal code teacher and 37 prior actual native stock histories. Full independent word, voice and quality evidence is queued. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-supervised-flow-generated.9qj8S6ya All 840 actual PCM rendered; GPU2 released at 04:30 PST. Independent two-clock ASR, reference speech quality estimation and speaker comparisons in progress. Actual reconstructed mel median MSE 2.632 to .909 human and 3.231 to 1.279 provider. Mean packet-join transition-error medians .818 to .492 and .947 to .543; 161 and 41 internal. These are measured rendered features, independent PCM qualification in progress. Actual speaker comparisons on 1680 pairs completed. Both epochs missed identity; epoch2 default provider internal paired CAM .8102/ECAPA .7992, native default .8627/.8348. Human same-source .6868/.6347 vs .7813/.6426 base; provider same-source .6301/.4513 vs .6622/.4638. No checkpoint selection. Complete independent ASR and quality still underway. Independent SQUIM actual waveform quality complete 960 new PCM/1680 logical pairs. Internal same-voice human median estimated STOI/PESQ .993/3.693 baseline to .996/3.818 epoch2, provider .993/3.185 to .994/3.513. Native-default internal .938/1.861 to .937/1.935 and provider-default .918/1.536 to .915/1.647. Thus better estimated speech quality on same-voice targets but serious actual identity regression remains. Whisper still completing. Completed all word/quality/speaker evidence. Epoch2 human same-voice 103/161 retained, dual exact 51/161 vs baseline 54/161, CTC/Whisper 197/119 vs 180/114; 7 final words lost. Provider same-voice 30/41 retained, dual exact 22/41 vs 23/41, 2 final losses. Native-default internal all 6 words retained but no paired identity pass; provider-default 31/41 retained, dual exact 14/41 vs 10/41, 4 final losses. Median physical packet modulation improved human 5.84 to 2.74 dB, native-default 8.56 to 2.30 dB, provider-default 8.88 to 4.02 dB. Both fixed arms missed all four cohort gates. No deployment. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-supervised-flow-generated.9qj8S6ya/decision.json"
     },
     {
       "id": "parity-native-provider-e2-solver",
@@ -8833,6 +8833,40 @@
         "phosphor-voice-native-e2-acoustic-retention-validation"
       ],
       "note": "Both direct-velocity training epochs failed actual identity gate despite substantial measured mel improvement. New fit backpropagates through actual native two-step solver and causal HiFT excitation/PCM, with frozen ECAPA voice and separate phonetic posterior teacher on actual source and native default voice. Original measured fitting data 772 + 64 default code + 31 default native history = 867; all internal 249 held, fixed 34 monitoring only. Source mel and packet-transition loss, identity and phone retention; source teacher ECAPA and phone model are training supervisors, independent CAM++ and Whisper remain external gates. Verify original causal HiFT exact PCM and gradient path first. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-acoustic-retention.4NGsHwb7 GPU0 broker admission 22,169 MiB at 04:49. Native causal HiFT reconstructed the exact original control PCM bytes (266,880 bytes); differentiable eager E2 mel MAE .00224 against actual original graph. All 34 fixed monitor cases completed base; actual first optimization updates confirmed independent nonzero speaker and phonetic gradients (norm 5.3109/20.5795), then ordinary optimizer steps. GPU worker continues. Early measured fit ETA 2h19m at 13/867; planned upper range updated to 145 minutes pending stabilized rate. Measured 57/867 at 04:53; current full fit ETA approximately 63 minutes, with final monitoring afterward. Original stage revision remains unchanged; automatic curriculum definition sync now picks up the revised estimate."
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-midpoint",
+      "title": "Actual frozen acoustic retention midpoint qualification",
+      "status": "running",
+      "estimate_minutes": 13,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-midpoint-render",
+        "phosphor-voice-native-e2-acoustic-retention-midpoint-words",
+        "phosphor-voice-native-e2-acoustic-retention-midpoint-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-midpoint-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-midpoint-quality",
+        "phosphor-voice-native-e2-acoustic-retention-midpoint-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-midpoint-mel",
+        "phosphor-voice-native-e2-acoustic-retention-midpoint-decision"
+      ],
+      "note": "Prospectively freeze update 400; 280 original baseline captures and exact prior evidence reused, 280 actual new waveforms on identical registered source and default-native conditions. All 249 internal cases excluded from fitting, plus 31 original fitting native histories explicitly diagnostic. Both independent ASR clocks, external CAM++ and trained ECAPA teacher, original-level quality, actual mel/packet-join errors and unchanged strict guards. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-acoustic-retention-midpoint.AzJqQbf5"
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-final",
+      "title": "Actual frozen acoustic retention final qualification",
+      "status": "running",
+      "estimate_minutes": 13,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-final-render",
+        "phosphor-voice-native-e2-acoustic-retention-final-words",
+        "phosphor-voice-native-e2-acoustic-retention-final-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-final-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-final-quality",
+        "phosphor-voice-native-e2-acoustic-retention-final-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-final-mel",
+        "phosphor-voice-native-e2-acoustic-retention-final-decision"
+      ],
+      "note": "Prospectively freeze completed update 867; 280 original baseline captures and exact prior evidence reused, 280 actual new waveforms on identical registered source and default-native conditions. All 249 internal cases excluded from fitting, plus 31 original fitting native histories explicitly diagnostic. Both independent ASR clocks, external CAM++ and trained ECAPA teacher, original-level quality, actual mel/packet-join errors and unchanged strict guards. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-acoustic-retention-final.h3zonHdq"
     },
     {
       "id": "deploy",

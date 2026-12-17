@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1607,
+  "revision": 1609,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -7753,9 +7753,9 @@
     {
       "id": "phosphor-harness-voice-source-tray-refresh",
       "title": "Refresh the running desktop indicator after voice source package updates",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 2,
-      "note": "0.4.48 automatically replaces a previously running tray using its X11 or Wayland session, even when the user service updater has a different session bus. All 227 harness tests pass, previous 0.4.47 GTK owner replaced and Omni Male selection persisted. GitHub source pushed, npm accepted publication. Public registry propagation pending."
+      "note": "0.4.48 pushed and publicly verified. Fresh npm install, 227 tests and six subtests, isolated GTK replacement, and normal workstation upgrade passed. Previous tray process replaced by the new registered GTK D-Bus owner; both installed presets match public package bytes. Relay Egg reported active 0.4.47 with enabled auto-update timer at the time of the read-only check."
     },
     {
       "id": "deploy",

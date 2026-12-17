@@ -24,7 +24,7 @@ def attach_duration_readout(upstream, fit, checkpoint: Path, *, joint=False):
             from training_suite.training.sophon_voice.joint_duration_readout import JointDurationReadout
 
             weights = JointDurationReadout(core.m.bos.numel(), core.m.mu.numel(), len(styles),
-                                           fit['rank'], upstream.S.NADV)
+                                           fit['rank'], upstream.S.NADV, frame_context=fit.get('frame_context',False))
         else:
             weights = DurationReadout(core.m.bos.numel(), len(styles), fit['rank'], upstream.S.NADV)
         weights.load_state_dict(load_file(checkpoint), strict=True)
@@ -65,7 +65,7 @@ def attach_duration_readout(upstream, fit, checkpoint: Path, *, joint=False):
             def sample_frames(hidden, temperature, retained):
                 original = native_sample(hidden, temperature, retained)
                 with torch.autocast(device_type=device.type, enabled=False):
-                    return weights.frames(hidden, state(), active, original, core.m.sd)
+                    return weights.frames(hidden, state(), active, original, core.m.sd, core.m.mu)
 
             core.m.fm.sample = sample_frames
 

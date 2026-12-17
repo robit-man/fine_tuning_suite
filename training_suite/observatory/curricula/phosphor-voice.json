@@ -9798,7 +9798,7 @@
     {
       "id": "parity-native-e2-live-affect-deployment",
       "title": "Contextual affect selection and live workstation Prism deployment",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 40,
       "workflows": [
         "phosphor-voice-native-e2-live-affect-runtime",
@@ -9813,7 +9813,7 @@
         "phosphor-voice-native-e2-live-harness-recovery-release",
         "phosphor-voice-native-e2-live-portable-profile-publication"
       ],
-      "note": "Both public active bundles and npm 0.4.51 verified; normal local updater completed both installs, package/voice hashes checked. Managed backend and local standard client active; three sample PCM outputs exactly matched prior audited. Four recorded conversational turns completed playback, but learned affect selection failed (quiet misheard; whisper returned gasp twice despite refined general policy). All three original committed recordings independently transcribed correctly. The separate contextual alignment stage addresses language-model cue planning. User-approved active acoustic checkpoint stays published."
+      "note": "Both public active bundles and npm 0.4.51 verified; normal local updater completed both installs, package/voice hashes checked. Managed backend and local standard client active; three sample PCM outputs exactly matched prior audited. Four recorded conversational turns completed playback, but learned affect selection failed (quiet misheard; whisper returned gasp twice despite refined general policy). All three original committed recordings independently transcribed correctly. The separate contextual alignment stage addresses language-model cue planning. User-approved active acoustic checkpoint stays published. Historical deployment runtime complete, four actual contextual attempts of six planned preserved; separate current model alignment addresses cue-selection miss."
     },
     {
       "id": "parity-contextual-control-selection",
@@ -9987,7 +9987,7 @@
     {
       "id": "parity-native-duration-repaired-targets",
       "title": "Construct duration frame targets from repaired or newly admitted neutral speech",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 30,
       "workflows": [
         "phosphor-voice-duration-repaired-targets-render",
@@ -9995,7 +9995,7 @@
         "phosphor-voice-duration-repaired-targets-speaker",
         "phosphor-voice-duration-repaired-targets-decision"
       ],
-      "note": "Wait independently verified repaired baseline sources. Use every eligible grade, including authentic partial grades, measured original word duration deltas, bounded exact code plus verified stronger source-residual inverse refinement. Preserve original strict identity gate and matched authentic source proportions. No held script or failed candidate enters shared model fitting. Repaired registration has 21 eligible actual grades, all scoped reconstruction attempted before independent recognition and identity gate."
+      "note": "Wait independently verified repaired baseline sources. Use every eligible grade, including authentic partial grades, measured original word duration deltas, bounded exact code plus verified stronger source-residual inverse refinement. Preserve original strict identity gate and matched authentic source proportions. No held script or failed candidate enters shared model fitting. Repaired registration has 21 eligible actual grades, all scoped reconstruction attempted before independent recognition and identity gate. Actual21 grades,16 captured/5 unrepresentable,32 logical and27 unique original PCM, one per clock reused, 26 fresh. Zero original strict admitted; three provider-relative acoustic admissions (laugh, speech_laugh, strong breath), all16 actual bounded cursor feasible."
     },
     {
       "id": "parity-native-duration-cursor-feasibility",
@@ -10083,6 +10083,40 @@
         "phosphor-voice-native-joint-duration-protected-held-decision"
       ],
       "note": "Matched complete 133 original registered held replies, no joint fitting script overlap, 34 active clips across seven trained styles and both grades. Actual isolated frozen original native server with learned recurrent frame and timing readouts, cached inherited exact recognition, every changed original PCM paired CAM++/ECAPA, both independent lexical/terminal/peak and provider timing checks. Historical regression diagnostic after fitting misses; independent fresh held and listening required."
+    },
+    {
+      "id": "parity-native-duration-hidden-alignment",
+      "title": "Measure explicit native source-hidden alignment through the original acoustic readout",
+      "status": "running",
+      "estimate_minutes": 5,
+      "workflows": [
+        "phosphor-voice-native-duration-hidden-alignment"
+      ],
+      "note": "Actual all11 earlier admitted fitting trajectories, frozen native Talker CPU FP32 readout and E2 adapter. Compare retimed teacher history, source-hidden interpolation/readout, source predicted and actual emitted frame interpolation against exact native inverse target. Determine whether source-aligned hidden supervision can reduce the acoustic prediction gap while protecting native source."
+    },
+    {
+      "id": "parity-native-joint-duration-protected-provider-held",
+      "title": "Evaluate frozen joint readout on independent provider graded affect panel",
+      "status": "waiting",
+      "estimate_minutes": 9,
+      "workflows": [
+        "phosphor-voice-native-joint-duration-protected-provider-held-render",
+        "phosphor-voice-native-joint-duration-protected-provider-held-words",
+        "phosphor-voice-native-joint-duration-protected-provider-held-speaker",
+        "phosphor-voice-native-joint-duration-protected-provider-held-provider",
+        "phosphor-voice-native-joint-duration-protected-provider-held-decision"
+      ],
+      "note": "All60 original registered provider held native clips,24 groups all18 styles plus neutral,23 matched provider groups;18 active clips on seven trained styles with no fitting script overlap, nine active independent provider groups. Original provider held/archived dev source pins, all corresponding word/utterance axes and missing support; paired original-level lexical/identity and exact inactive guards. Queue on GPU1, reuse original PCM clocks across pinned archives."
+    },
+    {
+      "id": "parity-native-joint-duration-frame-context",
+      "title": "Fit combined native acoustic-frame-context and protected timing readout",
+      "status": "waiting",
+      "estimate_minutes": 5,
+      "workflows": [
+        "phosphor-voice-native-joint-duration-frame-context"
+      ],
+      "note": "Use all11 refreshed and all3 repaired independently acoustically admitted, reachable original fitting grades after actual native feedback. Learns a shared conditional residual from hidden/current clock and original native predicted acoustic frame normalized by the pinned Talker; protects original predicted source latent, native posterior and margins. Same source rehearsal and actual frozen codec objective, 20 exposures per grade, no held source trained. Isolated scoped GPU1."
     },
     {
       "id": "deploy",

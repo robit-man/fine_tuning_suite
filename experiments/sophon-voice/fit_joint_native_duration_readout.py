@@ -9,6 +9,7 @@ from random import Random
 
 import torch
 from torch.nn import functional as F
+from safetensors import safe_open
 from safetensors.torch import load_file, save_file
 
 from audit_opening_breath import digest, read_pinned, write_json
@@ -20,20 +21,20 @@ from training_suite.training.sophon_voice.duration_readout import clock_features
 from training_suite.training.sophon_voice.joint_duration_readout import JointDurationReadout
 
 
-def load_samples(args, feedback, adapter):
-    capture = read_pinned(args.capture/'summary.json', feedback['capture_sha256'])
+def load_samples(feedback_path, capture_root, feedback, adapter, center):
+    capture = read_pinned(capture_root/'summary.json', feedback['capture_sha256'])
     originals = {row['id']: row for row in capture['rows']}
     samples = []
     for row in feedback['rows']:
         source = originals[row['id']]
         if source['partition'] != 'fit':
             raise ValueError('Joint native readout requires original fitting membership')
-        feature = args.feedback.parent/row['feature']
+        feature = feedback_path.parent/row['feature']
         if digest(feature) != row['feature_sha256']:
             raise ValueError('Actual acoustic teacher feedback changed')
         sample = load_file(feature, device='cuda')
         sample.update(id=row['id'], style=row['style'], grade=row['grade'],
-                      tokens=int(sample['cursors'][-1])+1)
+                      tokens=int(sample['cursors'][-1])+1, center=center)
         latent = Path(source['native_latent'])
         meta = read_pinned(latent.with_suffix('.json'), source['native_meta_sha256'])
         if digest(latent) != row['source_latent_sha256']:
@@ -86,11 +87,11 @@ def acoustic_loss(adapter, predicted, target, codes, residual, scale, *, protect
 def objective(module, adapter, sample, protect_rehearsal=False, rehearsal_weight=.5):
     duration, timing = duration_objective(module.duration, sample)
     predicted = module.frames(sample['hidden'][:-1], sample['state'][:-1], sample['control'][:-1],
-                              sample['native_frames'], sample['scale'])
+                              sample['native_frames'], sample['scale'], sample['center'])
     changed, directed = acoustic_loss(adapter, predicted, sample['target_frames'], sample['target_codes'],
                                       sample['target_residual'], sample['scale'])
     original = module.frames(sample['source_history_hidden'][:-1], sample['source_state'], sample['source_control'],
-                             sample['source_predicted_frames'], sample['scale'])
+                             sample['source_predicted_frames'], sample['scale'], sample['center'])
     rehearsal, retention = acoustic_loss(adapter, original, sample['source_emitted_frames'], sample['source_codes_gpu'],
                                          sample['source_detail'], sample['scale'], protected=sample if protect_rehearsal else None)
     loss = duration + changed + rehearsal_weight*rehearsal
@@ -107,7 +108,7 @@ def evaluate(module, adapter, samples, args):
         _, terms = objective(module, adapter, sample, args.protect_rehearsal, args.rehearsal_weight)
         neutral = torch.zeros_like(sample['control'])
         predicted = module.frames(sample['hidden'][:-1], sample['state'][:-1], neutral[:-1],
-                                  sample['native_frames'], sample['scale'])
+                                  sample['native_frames'], sample['scale'], sample['center'])
         a, s = module.duration(sample['hidden'], sample['state'], neutral, sample['advance'], sample['stop'])
         exact = torch.equal(predicted, sample['native_frames']) and torch.equal(a, sample['advance']) and torch.equal(s, sample['stop'])
         output.append({'id': sample['id'], 'style': sample['style'], 'grade': sample['grade'],
@@ -123,17 +124,28 @@ def fit(args):
     torch.cuda.set_per_process_memory_fraction(args.memory_mib*1024**2/torch.cuda.get_device_properties(0).total_memory)
     torch.set_num_threads(2)
     torch.manual_seed(args.seed)
-    feedback = read_pinned(args.feedback, args.feedback_sha256)
+    panels = [(path, capture, read_pinned(path, pin)) for path, capture, pin in
+              zip(args.feedback, args.capture, args.feedback_sha256, strict=True)]
+    feedback = panels[0][2]
     profile = read_pinned(args.profile, feedback['profile_sha256'])
     audit = read_pinned(args.audit, feedback['audit_sha256'])
-    if not feedback['rows'] or feedback['registered'] != len(feedback['rows']):
-        raise ValueError('All admitted teacher feedback must be present')
+    if any(not panel['rows'] or panel['registered'] != len(panel['rows'])
+           or panel['profile_sha256'] != feedback['profile_sha256']
+           or panel['audit_sha256'] != feedback['audit_sha256'] for _, _, panel in panels):
+        raise ValueError('All admitted teacher feedback must share the same original audited model and profile')
     styles = sorted(profile['commands'])
     adapter = _load_adapter(args.upstream, args.model/'e2/config.json', args.model/'e2/model.safetensors', audit, torch.device('cuda'))
-    samples = load_samples(args, feedback, adapter)
+    talker = args.model/'talker220/model.safetensors'
+    if digest(talker) != audit['assets']['talker220/model.safetensors']['sha256']:
+        raise ValueError('Native Talker normalization weights changed')
+    with safe_open(talker, framework='pt', device='cpu') as weights:
+        center = weights.get_tensor('mu').float().cuda()
+    samples = [sample for path,capture,panel in panels for sample in load_samples(path,capture,panel,adapter,center)]
+    if len({(sample['id'],sample['grade']) for sample in samples}) != len(samples):
+        raise ValueError('Joint training would duplicate an original admitted grade')
     representation = audit['representation']
     module = JointDurationReadout(representation['talker_hidden_width'], representation['native_latent_width'],
-                                  len(styles), args.rank).cuda()
+                                  len(styles), args.rank, frame_context=args.frame_context).cuda()
     args.out.mkdir(mode=0o700, parents=True, exist_ok=True)
     write_json(args.out/'ready.json', {'gpu': args.gpu, 'memory_mib': args.memory_mib, 'cases': len(samples)})
     before = evaluate(module, adapter, samples, args)
@@ -153,15 +165,16 @@ def fit(args):
         optimizer.step()
         exposures[(sample['id'], sample['grade'])] += 1
         if step == 0 or (step+1) % 5 == 0:
-            print(f'update {step+1}/{args.updates} {sample["id"]} {sample["grade"]} loss={float(loss):.6f}', flush=True)
+            print(f'update {step+1}/{args.updates} {sample["id"]} {sample["grade"]} loss={float(loss.detach()):.6f}', flush=True)
     after = evaluate(module, adapter, samples, args)
     checkpoint = args.out/'joint-readout.safetensors'
     save_file({name: tensor.detach().cpu().contiguous() for name,tensor in module.state_dict().items()}, str(checkpoint))
     coverage = Counter((sample['style'], sample['grade']) for sample in samples)
     report = {'scope': 'Fitting-only joint shared duration and native latent frame residual using actual pinned CPU FP32 teacher feedback and original frozen E2 adapter on scoped CUDA. Original native history replay with active styles, neutral exact, actual target codec and mel residual supervision. Free generation and held validation separate.',
-              'feedback_sha256': args.feedback_sha256, 'audit_sha256': feedback['audit_sha256'], 'profile_sha256': feedback['profile_sha256'],
+              'feedback_sha256': args.feedback_sha256[0] if len(args.feedback_sha256)==1 else args.feedback_sha256,
+              'feedback_sources': [{'feedback':str(path),'capture':str(capture),'sha256':pin} for path,capture,pin in zip(args.feedback,args.capture,args.feedback_sha256,strict=True)], 'audit_sha256': feedback['audit_sha256'], 'profile_sha256': feedback['profile_sha256'],
               'gpu': args.gpu, 'memory_mib': args.memory_mib, 'styles': styles, 'rank': args.rank, 'updates': args.updates,
-              'protect_rehearsal': args.protect_rehearsal, 'rehearsal_weight': args.rehearsal_weight,
+              'frame_context':args.frame_context, 'protect_rehearsal': args.protect_rehearsal, 'rehearsal_weight': args.rehearsal_weight,
               'coverage': [{'style': style, 'grade': grade, 'cases': count} for (style,grade), count in sorted(coverage.items())],
               'exposures': [{'id': key, 'grade': grade, 'updates': count} for (key,grade), count in sorted(exposures.items())],
               'before': before, 'after': after, 'checkpoint_sha256': digest(checkpoint)}
@@ -177,9 +190,11 @@ def fit(args):
 
 if __name__ == '__main__':
     parser = ArgumentParser(description=__doc__)
-    for name in ('feedback','capture','profile','audit','model','upstream','out'):
+    for name in ('profile','audit','model','upstream','out'):
         parser.add_argument('--'+name, type=Path, required=True)
-    parser.add_argument('--feedback-sha256', required=True)
+    for name in ('feedback','capture'):
+        parser.add_argument('--'+name,type=Path,action='append',required=True)
+    parser.add_argument('--feedback-sha256',action='append',required=True)
     parser.add_argument('--gpu', required=True)
     parser.add_argument('--memory-mib', type=int, required=True)
     parser.add_argument('--rank', type=int, default=32)
@@ -187,5 +202,6 @@ if __name__ == '__main__':
     parser.add_argument('--updates', type=int, required=True)
     parser.add_argument('--seed', type=int, default=20261217)
     parser.add_argument('--protect-rehearsal', action='store_true')
+    parser.add_argument('--frame-context',action='store_true')
     parser.add_argument('--rehearsal-weight', type=float, default=.5)
     fit(parser.parse_args())

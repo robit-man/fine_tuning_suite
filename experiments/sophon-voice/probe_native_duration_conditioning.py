@@ -61,7 +61,9 @@ def capture(args):
         seed = int(row['native_latent_sha256'][:8], 16)
         baseline = copy_take(args.previous, args.out, row['baseline'])
         torch.manual_seed(seed)
-        with torch.inference_mode():
+        # Keep decoder graph buffers writable when native replay later uses
+        # no_grad. Inference-mode allocation would prohibit those updates.
+        with torch.no_grad():
             codes, conditioning, detail = components(engine, core, frames, meta['native_adapter_plans'])
             original = decode(engine, core, 'en', conditioning)
         # Verify that entering at the decoder conditioning boundary itself
@@ -90,7 +92,7 @@ def capture(args):
             # This direct conditioning intervention is an explanatory control.
             # It is never admitted as a trainable native frame target.
             torch.manual_seed(seed)
-            with torch.inference_mode():
+            with torch.no_grad():
                 ideal = decode(engine, core, 'en', conditioning[:, :, slots].contiguous())
             ideal_file = args.out / 'audio' / f'{row["id"]}-{grade}-direct.wav'
             _wav(ideal_file, ideal)

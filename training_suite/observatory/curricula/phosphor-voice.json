@@ -9827,6 +9827,9 @@
         "phosphor-voice-contextual-control-selection-repair-capture",
         "phosphor-voice-contextual-control-selection-repair-words",
         "phosphor-voice-contextual-control-selection-repair-coverage",
+        "phosphor-voice-contextual-control-selection-supplement-capture",
+        "phosphor-voice-contextual-control-selection-supplement-words",
+        "phosphor-voice-contextual-control-selection-supplement-coverage",
         "phosphor-voice-contextual-control-selection-prism-fit",
         "phosphor-voice-contextual-control-selection-ornith-fit",
         "phosphor-voice-contextual-control-selection-frozen-eval"
@@ -9858,6 +9861,22 @@
         "phosphor-voice-native-e2-broad-stock-comparison-pair"
       ],
       "note": "Broad approved direct control gate: 95/133 dual exact, 115/133 supported final words, all distinct controls, zero peaks. Common neutral/accent failures and unchanged grade duration. Replay all identical 133 direct inputs with original E2 while preserving the current Talker, HiFT, conditioning and affect profile. Scope isolated from live service."
+    },
+    {
+      "id": "parity-broad-held-provider-affect",
+      "title": "Independent held provider affect reference and direct native comparison",
+      "status": "running",
+      "estimate_minutes": 20,
+      "workflows": [
+        "phosphor-voice-broad-held-provider-capture",
+        "phosphor-voice-broad-held-provider-words",
+        "phosphor-voice-broad-held-provider-native",
+        "phosphor-voice-broad-held-provider-native-render",
+        "phosphor-voice-broad-held-provider-native-words",
+        "phosphor-voice-broad-held-provider-native-decision",
+        "phosphor-voice-broad-held-provider-compare"
+      ],
+      "note": "Use the remaining authorized 1344 provider account characters for 39 prospectively registered Sarah voice takes (estimated 1311). Thirteen new scripts across eight missing independent styles and five overlapping emotions at neutral/light/strong. Exact text screened against prior acoustic, grade and contextual registrations. Keep independent provider lexical clocks, requested vs heard delivery, paired native exact words and physical measurements. Ten archived letter-style provider held triplets remain available separately. No reuse as training data."
     },
     {
       "id": "deploy",

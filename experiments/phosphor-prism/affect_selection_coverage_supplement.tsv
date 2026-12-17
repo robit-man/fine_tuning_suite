@@ -1,0 +1,19 @@
+style	grade	partition	mode	user	assistant
+sly	strong	fit	conversation	You just won the bet without showing your hand. Give a clever little line with a knowing grin.	You were sure I would lose that one.
+sly	strong	fit	reading	Say this with a very knowing grin: I knew you would take the bait.	I knew you would take the bait.
+sly	strong	fit	reading	Read like you just played a clever trick: I kept the real key in my pocket.	I kept the real key in my pocket.
+sigh	strong	separate-validation	reading	Let out a long tired sigh, then say this: I have to start all over.	I have to start all over.
+sigh	strong	separate-validation	conversation	We waited all night and still missed the boat. Give me a very weary answer with a long breath out.	I really thought we would make it this time.
+sigh	strong	separate-validation	reading	After a long day, breathe out with real weariness and read: The lift is broken again.	The lift is broken again.
+sly	strong	separate-validation	reading	Give this line a very knowing and playful edge: You looked in the wrong drawer.	You looked in the wrong drawer.
+sly	strong	separate-validation	conversation	Pretend you have just fooled everyone in a game. Let your voice show how pleased you are with the trick.	I wonder who put that card there.
+sly	strong	separate-validation	reading	Say this like you know a secret and want me to guess: I saw what you left behind.	I saw what you left behind.
+suggestive	strong	separate-validation	reading	In an adult romance scene, say this with a bold hint: We could stay up all night.	We could stay up all night.
+suggestive	strong	separate-validation	conversation	We are acting in a romantic scene. Make your interest quite clear without saying exactly what you want.	I can think of a much better way to spend the evening.
+suggestive	strong	separate-validation	reading	Read this line with a clear romantic double meaning: There is still time to change your plans.	There is still time to change your plans.
+sultry	light	separate-validation	reading	Use a soft warm low voice with a hint of romance: Come sit beside me by the fire.	Come sit beside me by the fire.
+sultry	light	separate-validation	reading	Use a warm low voice like a late night jazz singer: The room is all ours for a while.	The room is all ours for a while.
+sultry	light	separate-validation	conversation	We are in a quiet romantic scene. Invite me to dance in a soft low voice with a gentle spark.	Let's dance until the lights go out.
+teasing	light	separate-validation	conversation	My friend said he could cook and then burned the toast. Give him a gentle joke.	At least we know the smoke alarm works.
+teasing	light	separate-validation	reading	Read as a warm little joke at my expense: You almost made it look easy.	You almost made it look easy.
+teasing	light	separate-validation	conversation	My sister wore two odd shoes by mistake. Give her a small playful jab.	I see you have started a new fashion trend.

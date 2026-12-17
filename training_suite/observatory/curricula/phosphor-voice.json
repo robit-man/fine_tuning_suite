@@ -9278,7 +9278,7 @@
     {
       "id": "parity-native-e2-acoustic-retention-gain-dense-update800-monitor",
       "title": "Frozen update800 dense mixed-replay trajectory",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 8,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-gain-dense-update800-monitor-render",
@@ -9290,7 +9290,51 @@
         "phosphor-voice-native-e2-acoustic-retention-gain-dense-update800-monitor-quality",
         "phosphor-voice-native-e2-acoustic-retention-gain-dense-update800-monitor-physical"
       ],
-      "note": "Prospectively register the identical earlier 34-case monitor at step 800 before the checkpoint exists. The full update400 panel improves 262/280 packet modulation cases and objective estimated quality, but speaker/word gates still miss. Track whether longer mixed adaptation retains native word/voice identity and source level before final 1838. Use transitive exact speech recognition cache; original PCM, source groups and gates unchanged. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-dense-update800-monitor.I7BK9XBk Fixed physical packet/peak diagnostic also registered, using exact 34 baseline recordings selected from the original sealed full-panel decision. No held or original test changes."
+      "note": "Prospectively register the identical earlier 34-case monitor at step 800 before the checkpoint exists. The full update400 panel improves 262/280 packet modulation cases and objective estimated quality, but speaker/word gates still miss. Track whether longer mixed adaptation retains native word/voice identity and source level before final 1838. Use transitive exact speech recognition cache; original PCM, source groups and gates unchanged. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-dense-update800-monitor.I7BK9XBk Fixed physical packet/peak diagnostic also registered, using exact 34 baseline recordings selected from the original sealed full-panel decision. No held or original test changes. Complete actual 34-case monitor. Default speech P75 stock-relative +.187/-.032 dB provider/native, human -2.536, provider same -2.070. Physical packet medians 5.53→3.03 human, 9.88→5.88 provider same, 7.78→7.36 provider default, 8.56→8.08 native, 28/34 improve, zero peak violations. Paired default CAM/ECAPA .9875/.9770 and .9818/.9736, both >=.98 on 3/8 and 3/6. Human source CAM .7603→.7097 and ECAPA .6227→.6328; provider .6593→.6223 and .4294→.4585. Words retained 11/12,4/8,7/8,5/6, no lost final anchors. Same-provider word and external source CAM regressions remain. Strict guard fails, actual source-vs-native objective conflict pilot launched while dense fit proceeds."
+    },
+    {
+      "id": "parity-native-e2-projected-rehearsal-pilot",
+      "title": "Matched short pilot for source and native rehearsal gradient balance",
+      "status": "running",
+      "estimate_minutes": 15,
+      "workflows": [
+        "phosphor-voice-native-e2-projected-rehearsal-pilot"
+      ],
+      "note": "Prospective 16 matched 3-source/1-stock groups per arm, 64 fitting exposures each, exact common actual update400 warmstart and same 0.000075 fresh AdamW. Matched control current combined waveform gradient versus separately capped phone/speaker plus stock-preserving source projection. Actual GPU gradient diagnostic motivates the change. Full dense fit continues; independent fixed 34 evaluations of both arms registered before any pilot update. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-projected-rehearsal-pilot.UqW5fWRF Actual update800 external original-source CAM and same-provider lexical retention missed despite stronger physical packet reduction. Matched pilot broker request admitted on GPU2 (16,000 MiB), current dense fit remains on GPU0. All 12 dependent fixed evaluation supervisors registered and waiting."
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-pilot-matched-control",
+      "title": "Matched pilot matched-control actual frozen PCM",
+      "status": "waiting",
+      "estimate_minutes": 6,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-pilot-matched-control-render",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-matched-control-words",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-matched-control-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-matched-control-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-matched-control-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-matched-control-levels",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-matched-control-quality",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-matched-control-physical"
+      ],
+      "note": "Same fixed 34 actual voice, peak, packet, original-level word and speaker monitor with exact original stock and source conditions, shared with dense update100/200/800. Candidate full qualification remains separate. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-matched-control.U7arPfKF"
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-pilot-projected-rehearsal",
+      "title": "Matched pilot projected-rehearsal actual frozen PCM",
+      "status": "waiting",
+      "estimate_minutes": 6,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-pilot-projected-rehearsal-render",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-projected-rehearsal-words",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-projected-rehearsal-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-projected-rehearsal-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-projected-rehearsal-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-projected-rehearsal-levels",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-projected-rehearsal-quality",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-projected-rehearsal-physical"
+      ],
+      "note": "Same fixed 34 actual voice, peak, packet, original-level word and speaker monitor with exact original stock and source conditions, shared with dense update100/200/800. Candidate full qualification remains separate. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-projected-rehearsal.lyOLROBb"
     },
     {
       "id": "parity-native-e2-acoustic-retention-gain-dense-final",

@@ -85,7 +85,7 @@ def balanced_backward(primary, waveform, parameters, multiplier):
     return float(main_norm), float(wave_norm), scale
 
 
-def actual_losses(core, engine, item, speaker, phones):
+def actual_losses(core, engine, item, speaker, phones, *, include_observations=False):
     core.prompts['en'], core.spk['en'] = item['prompt'], item['spk']
     mel = native_mels(engine, core, 'en', item['mu'], gradient=True)
     pcm = render_native_source(core.hift, mel, item['windows'], recompute=True, pitch_reference=mel.detach())
@@ -93,8 +93,9 @@ def actual_losses(core, engine, item, speaker, phones):
     phone = checkpoint(posterior, phones, pcm, use_reentrant=False)
     if pcm.numel() != item['mu'].shape[-1] * 480 or phone.shape != item['phones'].shape:
         raise ValueError('Actual waveform or phone clock changed')
-    return (F.mse_loss(mel, item['gold']), F.l1_loss(torch.diff(mel, dim=-1), torch.diff(item['gold'], dim=-1)),
-            embedding @ item['identity'], retention_kl(phone, item['phones']), mel, pcm)
+    losses = (F.mse_loss(mel, item['gold']), F.l1_loss(torch.diff(mel, dim=-1), torch.diff(item['gold'], dim=-1)),
+              embedding @ item['identity'], retention_kl(phone, item['phones']), mel, pcm)
+    return (*losses, embedding, phone) if include_observations else losses
 
 
 def fit(args):

@@ -8,20 +8,21 @@ from random import Random
 from types import SimpleNamespace
 import json
 import os
+import wave
 
 import torch
-from safetensors.torch import load_file
+from safetensors.torch import load_file, save_file
 from torch.nn import functional as F
 from torch.nn.utils import parametrize
 
 from audit_opening_breath import digest, write_json
-from fit_native_e2_acoustic_retention import checkpoint_weights, checked, prepare_case, solve
+from fit_native_e2_acoustic_retention import checkpoint_weights, checked, identity, prepare_case, solve
 from fit_native_e2_balanced_retention import actual_losses, load
 from fit_native_e2_gain_retention import joint_backward, speech_delta
-from fit_native_e2_supervised_flow import SEED, install, load_original
+from fit_native_e2_supervised_flow import SEED, install, load_original, replace_linear
 from native_hift_replay import pcm16_bytes
 from native_hift_source import prepare_native_source, render_native_source
-from native_phone_supervision import phone_teacher
+from native_phone_supervision import phone_teacher, posterior, retention_kl
 from prepare_native_e2_gain_targets import NATIVE_GAIN, level_loss
 from render_native_e2_supervised_flow import render_condition
 
@@ -52,6 +53,71 @@ def rehearsal_order(training,interval,recovery_replay=False):
 
 def schedule_digest(order):
     return sha256(json.dumps([row['id'] for row in order],separators=(',',':')).encode()).hexdigest()
+
+
+
+def paired_stock_terms(embedding, predicted, stock_identity, stock_phones, measured_phones):
+    """Protect stock speaker identity and the phone frames supported by both original and measured speech."""
+    if predicted.shape != stock_phones.shape or predicted.shape != measured_phones.shape:
+        raise ValueError('Paired original and measured phone clocks differ')
+    agreed = stock_phones.argmax(dim=-1) == measured_phones.argmax(dim=-1)
+    phonetic = retention_kl(predicted[agreed], stock_phones[agreed]) if bool(agreed.any()) else predicted.sum() * 0.
+    return embedding @ stock_identity, phonetic, agreed.float().mean()
+
+
+@torch.no_grad()
+def stock_teacher(item, core, engine, speaker, phones, patches, cache, contract_pin, baseline=None):
+    """Cache the actual unmodified native PCM teacher, including its same-voice conditioning."""
+    row = item['row']
+    key = sha256(row['id'].encode()).hexdigest()
+    data = cache / (key + '.safetensors')
+    receipt = cache / (key + '.json')
+    identity_fields = {'id': row['id'], 'source_sha256': row['source_sha256'],
+                       'target_sha256': row['target_sha256'], 'contract_sha256': contract_pin,
+                       'archived_baseline_sha256': baseline['sha256'] if baseline else None}
+    if receipt.exists():
+        record = load(receipt)
+        if any(record[name] != value for name, value in identity_fields.items()):
+            raise ValueError('Frozen paired stock teacher registration changed')
+        tensors = load_file(checked(data, record['feature_sha256']), device='cuda')
+        return tensors['identity'], tensors['phones']
+    if baseline is not None:
+        path = checked(baseline['file'], baseline['sha256'])
+        with wave.open(str(path), 'rb') as handle:
+            if (handle.getframerate(), handle.getnchannels(), handle.getsampwidth()) != (24_000, 1, 2):
+                raise ValueError('Archived paired stock teacher must be original 24 kHz mono PCM16')
+            raw = handle.readframes(handle.getnframes())
+    else:
+        import e2v2_stream as original
+        import e2v2_kvc as kvc
+
+        core.prompts['en'], core.spk['en'] = item['prompt'], item['spk']
+        original._PS.clear()
+        kvc._PKV.clear()
+        for name, layer in patches.items():
+            replace_linear(core.dec.estimator, name, layer.original)
+        try:
+            raw, _, _ = render_condition(engine, core, item['mu'])
+        finally:
+            for name, layer in patches.items():
+                replace_linear(core.dec.estimator, name, layer)
+            original._PS.clear()
+            kvc._PKV.clear()
+    audio = torch.frombuffer(bytearray(raw), dtype=torch.int16).float().cuda() / 32767.
+    expected = item['mu'].shape[-1] * 480
+    if audio.numel() != expected:
+        raise ValueError('Paired stock teacher violated the native speech sample clock')
+    voice, phonetic = identity(speaker, audio), posterior(phones, audio)
+    if phonetic.shape != item['phones'].shape:
+        raise ValueError('Paired stock teacher and measured phonetic clocks differ')
+    temporary = data.with_suffix('.pending')
+    save_file({'identity': voice.cpu().contiguous(), 'phones': phonetic.cpu().contiguous()}, temporary)
+    temporary.replace(data)
+    record = dict(identity_fields, stock_pcm_sha256=sha256(raw).hexdigest(), feature_sha256=digest(data), samples=expected)
+    temporary = receipt.with_suffix('.pending')
+    temporary.write_text(json.dumps(record, indent=2) + '\n')
+    temporary.replace(receipt)
+    return voice, phonetic
 
 
 def fit(args):
@@ -101,6 +167,17 @@ def fit(args):
     monitor = [row for row in registration['rows'] if row['id'] in registration['monitoring_ids']]
     if not training or not monitor or any(row['partition'] != 'internal-calibration' for row in monitor):
         raise ValueError('Independent acoustic monitor must remain outside optimization')
+    paired_monitor = {}
+    if args.paired_stock_retention:
+        if not args.paired_monitor_baseline or not args.paired_monitor_baseline_sha256:
+            raise ValueError('Paired retention requires the prospectively pinned original monitor PCM receipt')
+        paired_monitor = {row['id']: row for row in load(checked(args.paired_monitor_baseline, args.paired_monitor_baseline_sha256))['rows']}
+        if set(paired_monitor) != {row['id'] for row in monitor}:
+            raise ValueError('Paired original monitor coverage differs')
+        for row in monitor:
+            original = paired_monitor[row['id']]
+            if any(original[key] != row[key] for key in ('partition', 'mode', 'text', 'source_sha256')):
+                raise ValueError('Paired original monitor lineage changed')
     def prepared(row):
         item = prepare_case(row, core, engine, anchors, speaker, phones)
         specification = target_by_id[row['id']]
@@ -150,6 +227,14 @@ def fit(args):
         'start_checkpoint_sha256':args.start_checkpoint_sha256,'rehearsal_interval':args.rehearsal_interval,
         'unique_fitting_sources':len(training),'total_updates':len(order),'recovery_replay':args.recovery_replay,
         'schedule_sha256':schedule_digest(order)}
+    if args.paired_stock_retention:
+        contract['paired_stock_retention'] = {
+            'teacher': 'actual unmodified native PCM, same acoustic input and conditioning',
+            'speaker_weight': 6., 'consensus_phone_weight': .25,
+            'phone_mask': 'original and measured teacher frame argmax agreement',
+            'gradient': 'project conflicting source correction off retention gradient; independent cap at primary norm',
+            'monitor_baseline_sha256': args.paired_monitor_baseline_sha256,
+        }
     state_path = args.out / 'resume.pt'
     history = []
     if args.resume:
@@ -166,6 +251,15 @@ def fit(args):
         write_json(args.out / 'contract.json', contract)
         write_json(args.out / 'renderer-check.json', sanity)
     write_json(args.out / 'ready.json', {'pid': os.getpid(), 'gpu': args.gpu, 'updates': len(order)})
+    paired_cache = args.out / 'paired-stock'
+    if args.paired_stock_retention:
+        paired_cache.mkdir(mode=0o700, exist_ok=True)
+    contract_pin = digest(args.out / 'contract.json')
+
+    def paired_terms(item, candidate_identity, candidate_phones):
+        stock_identity, stock_phones = stock_teacher(item, core, engine, speaker, phones, patches, paired_cache, contract_pin,
+                                                       paired_monitor[item['row']['id']])
+        return paired_stock_terms(candidate_identity, candidate_phones, stock_identity, stock_phones, item['phones'])
 
     def save():
         temporary = args.out / 'resume.tmp'
@@ -186,12 +280,20 @@ def fit(args):
         results = []
         for row in monitor:
             example = prepared(row)
-            results.append(summarize(example, solve(core, engine, example, speaker, phones, gradient=False)))
+            solved = solve(core, engine, example, speaker, phones, gradient=False)
+            result = summarize(example, solved)
+            if args.paired_stock_retention:
+                paired = paired_terms(example, identity(speaker, solved[4]), posterior(phones, solved[4]))
+                result.update(paired_stock_cosine=float(paired[0]), paired_stock_phone_kl=float(paired[1]),
+                              paired_stock_agreed_fraction=float(paired[2]))
+            results.append(result)
         groups = defaultdict(list)
         for result in results:
             groups[result['kind']].append(result)
-        summary = {kind: {metric: sum(row[metric] for row in values)/len(values)
-                   for metric in ('mel', 'transition', 'speaker_cosine', 'phone_kl', 'original_raw_mel_mse', 'actual_speech_level_loss', 'actual_speech_level_delta_db')} | {'cases': len(values)}
+        metrics = ('mel', 'transition', 'speaker_cosine', 'phone_kl', 'original_raw_mel_mse', 'actual_speech_level_loss', 'actual_speech_level_delta_db')
+        if args.paired_stock_retention:
+            metrics += ('paired_stock_cosine', 'paired_stock_phone_kl', 'paired_stock_agreed_fraction')
+        summary = {kind: {metric: sum(row[metric] for row in values)/len(values) for metric in metrics} | {'cases': len(values)}
                    for kind, values in groups.items()}
         write_json(args.out / f'validation-{label}.json', {'label': label, 'summary': summary, 'rows': results})
         print('validation ' + label + ' ' + json.dumps(summary), flush=True)
@@ -206,14 +308,20 @@ def fit(args):
             continue
         with torch.no_grad():
             example = prepared(row)
+            stock = stock_teacher(example, core, engine, speaker, phones, patches, paired_cache, contract_pin) if args.paired_stock_retention else None
         optimizer.zero_grad(set_to_none=True)
-        losses = actual_losses(core, engine, example, speaker, phones)
-        mel, transition, cosine, phone, features, emitted = losses
+        losses = actual_losses(core, engine, example, speaker, phones, include_observations=args.paired_stock_retention)
+        mel, transition, cosine, phone, features, emitted = losses[:6]
         primary = mel + .5 * transition
         waveform = 6. * (1. - cosine) + .25 * phone
         own = 2. if row['mode'] != 'same-voice' else 1.
         actual_level = level_loss(emitted,example['target_power'])
-        direct_norm, level_norm, waveform_norm, level_scale, scale = joint_backward(primary, 2.*actual_level, waveform, parameters, own)
+        paired_loss = None
+        paired = None
+        if stock is not None:
+            paired = paired_stock_terms(losses[6], losses[7], stock[0], stock[1], example['phones'])
+            paired_loss = 6. * (1. - paired[0]) + .25 * paired[1]
+        direct_norm, level_norm, waveform_norm, level_scale, scale = joint_backward(primary, 2.*actual_level, waveform, parameters, own, paired=paired_loss)
         norm = torch.nn.utils.clip_grad_norm_(parameters, 1., error_if_nonfinite=True)
         if not history:
             if not 0. < direct_norm or not 0. < waveform_norm or not 0. < level_norm:
@@ -224,9 +332,12 @@ def fit(args):
         result = {**summarize(example, (mel,transition,cosine,phone,emitted,features)), 'update': slot+1, 'epoch': 1, 'mel_gradient_norm': direct_norm,
             'waveform_gradient_norm': waveform_norm, 'waveform_scale': scale, 'level_gradient_norm':level_norm,
             'level_gradient_scale':level_scale, 'gradient_norm': float(norm)}
+        if paired is not None:
+            result.update(paired_stock_cosine=float(paired[0].detach()), paired_stock_phone_kl=float(paired[1].detach()),
+                          paired_stock_agreed_fraction=float(paired[2].detach()))
         history.append(result)
         print(f'update {slot+1}/{len(order)} ' + json.dumps(result), flush=True)
-        del losses, example, primary, waveform, actual_level, mel, transition, cosine, phone, features, emitted
+        del losses, example, primary, waveform, actual_level, mel, transition, cosine, phone, features, emitted, stock, paired, paired_loss
         if len(history) % 100 == 0:
             checkpoint_weights(patches, args.out / f'update-{len(history)}.safetensors')
             save()
@@ -247,6 +358,9 @@ if __name__=='__main__':
     cli.add_argument('--root',type=Path,required=True)
     cli.add_argument('--rehearsal-interval',type=int,default=3)
     cli.add_argument('--recovery-replay',action='store_true')
+    cli.add_argument('--paired-stock-retention',action='store_true')
+    cli.add_argument('--paired-monitor-baseline',type=Path)
+    cli.add_argument('--paired-monitor-baseline-sha256')
     for name in ('out','targets','audit','model','upstream','speaker-teacher','speaker-manifest','phones','start-checkpoint'):
         cli.add_argument('--'+name,type=Path)
     cli.add_argument('--start-checkpoint-sha256')

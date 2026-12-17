@@ -9634,7 +9634,7 @@
     {
       "id": "parity-native-e2-repaired-stock-replay",
       "title": "Matched native replay with independently repaired stock targets",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 85,
       "workflows": [
         "phosphor-voice-native-e2-repaired-stock-replay-prepare",
@@ -9642,7 +9642,7 @@
         "phosphor-voice-native-e2-repaired-stock-replay-validation",
         "phosphor-voice-native-e2-repaired-stock-replay-eval-plan"
       ],
-      "note": "/eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-repaired-stock-replay.R63KgHuI. Pending actual fitting-only admission. Repeat the original provider-rich schedule with identical optimizer seed, start weights, source order, all 336 provider and 336 human sources and all 95 stock sources. Only independently qualified native stock PCM/mel/energy targets change. Reuse original matched control fit. Compare frozen actual update100,400,1008 separately. Preparation verified 58 replacements and all original 1,008 update IDs/order. Broker GPU2 requested 22,000 MiB. Worker admitted GPU2, all 34 initial actual validation rows byte-identical to control, fit contract differs only registration and gain-target hashes. All three prospective evaluation registrations sealed before checkpoint100."
+      "note": "1,008/1,008 matched optimizer updates and four actual internal validations complete. GPU2 released. All independent prospective render panels scored."
     },
     {
       "id": "parity-native-e2-acoustic-retention-repaired-stock-update100-monitor",
@@ -9664,7 +9664,7 @@
     {
       "id": "parity-native-e2-acoustic-retention-repaired-stock-midpoint",
       "title": "Matched repaired-stock update 400 full comparison",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 25,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-repaired-stock-midpoint-render",
@@ -9677,12 +9677,12 @@
         "phosphor-voice-native-e2-acoustic-retention-repaired-stock-midpoint-decision",
         "phosphor-voice-native-e2-acoustic-retention-repaired-stock-midpoint-physical-level"
       ],
-      "note": "Fixed unchanged original-level sources, baseline and dual-word/identity/level/packet gates. Include all diagnostic cases; fitting history remains labeled fit. Original and changed target arms separately preserved."
+      "note": "Actual 280-case checkpoint at update400 failed all four strict cohorts. Full decision and missed words retained."
     },
     {
       "id": "parity-native-e2-acoustic-retention-repaired-stock-final",
       "title": "Matched repaired-stock endpoint full comparison",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 25,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-repaired-stock-final-render",
@@ -9695,7 +9695,73 @@
         "phosphor-voice-native-e2-acoustic-retention-repaired-stock-final-decision",
         "phosphor-voice-native-e2-acoustic-retention-repaired-stock-final-physical-level"
       ],
-      "note": "Fixed unchanged original-level sources, baseline and dual-word/identity/level/packet gates. Include all diagnostic cases; fitting history remains labeled fit. Original and changed target arms separately preserved."
+      "note": "Final 280 independent PCM: retained 118/161 human,30/41 same provider,28/41 default provider,5/6 native, lost final anchors 3/0/4/0. Human pair speaker retention missed and provider same-source identity improved. No full-scale or oversampled peaks; all four cohorts fail. Approved previous active checkpoint unchanged."
+    },
+    {
+      "id": "parity-native-e2-paired-retention",
+      "title": "Fit native acoustic corrections with paired original speaker and supported phones",
+      "status": "running",
+      "estimate_minutes": 150,
+      "workflows": [
+        "phosphor-voice-native-e2-paired-retention-preparation",
+        "phosphor-voice-native-e2-paired-retention",
+        "phosphor-voice-native-e2-paired-retention-validation",
+        "phosphor-voice-native-e2-paired-retention-eval-plan"
+      ],
+      "note": "Matched 767-source, 1008-update trajectory with same independently admitted repaired native sources, same real-source mels, warmstart, optimizer and evaluation registrations. Added actual unmodified stock PCM identity and agreed original/real-source phone frames; conflict projection and separately capped paired derivative. Prospective duration estimate from previous 98-minute fit plus per-source original native capture and extra derivative. Actual monitor uses exact original archived PCM. Live published model unaffected."
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-paired-retention-update100-monitor",
+      "title": "Matched paired retention update 100 actual audio",
+      "status": "waiting",
+      "estimate_minutes": 8,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-update100-monitor-render",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-update100-monitor-words",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-update100-monitor-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-update100-monitor-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-update100-monitor-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-update100-monitor-quality",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-update100-monitor-levels",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-update100-monitor-physical"
+      ],
+      "note": "Prospective fixed identical original controls and qualification gates; wait for actual new checkpoint."
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-paired-retention-midpoint",
+      "title": "Matched paired retention update 400 full comparison",
+      "status": "waiting",
+      "estimate_minutes": 25,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-midpoint-render",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-midpoint-words",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-midpoint-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-midpoint-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-midpoint-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-midpoint-quality",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-midpoint-mel",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-midpoint-decision",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-midpoint-physical-level"
+      ],
+      "note": "Prospective fixed identical original controls and qualification gates; wait for actual new checkpoint."
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-paired-retention-final",
+      "title": "Matched paired retention endpoint full comparison",
+      "status": "waiting",
+      "estimate_minutes": 25,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-final-render",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-final-words",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-final-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-final-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-final-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-final-quality",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-final-mel",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-final-decision",
+        "phosphor-voice-native-e2-acoustic-retention-paired-retention-final-physical-level"
+      ],
+      "note": "Prospective fixed identical original controls and qualification gates; wait for actual new checkpoint."
     },
     {
       "id": "parity-native-e2-expressive-development",

@@ -31,27 +31,63 @@ def speech_delta(signal,target):
         return float(10.*torch.log10((actual[active].mean()+1e-8)/(target[active].mean()+1e-8)))
 
 
-def joint_backward(primary,level,waveform,parameters,multiplier):
+def combine_gradients(parameters, primary, level, waveform, level_scale, wave_scale):
+    combined = []
+    for parameter, direct, energy, actual in zip(parameters, primary, level, waveform, strict=True):
+        if direct is None and energy is None and actual is None:
+            combined.append(None)
+            continue
+        gradient = torch.zeros_like(parameter)
+        if direct is not None:
+            gradient.add_(direct)
+        if energy is not None:
+            gradient.add_(energy, alpha=level_scale)
+        if actual is not None:
+            gradient.add_(actual, alpha=wave_scale)
+        combined.append(gradient)
+    return combined
+
+
+def protect_paired_gradient(gradients, retention, primary_norm):
+    """Remove the first-order component that increases the frozen stock retention loss."""
+    retention_norm = gradient_norm(retention)
+    if not bool(torch.isfinite(retention_norm)):
+        raise ValueError('Non-finite paired native retention gradient')
+    if float(retention_norm) <= 1e-12:
+        return gradients
+    dot = sum((value.detach().float() * anchor.detach().float()).sum()
+              for value, anchor in zip(gradients, retention, strict=True)
+              if value is not None and anchor is not None)
+    conflicting = min(0., float(dot / retention_norm.square().clamp_min(1e-12)))
+    scale = min(1., float(primary_norm / retention_norm.clamp_min(1e-12)))
+    result = []
+    for value, anchor in zip(gradients, retention, strict=True):
+        if anchor is None:
+            result.append(value)
+        elif value is None:
+            result.append(anchor * (scale - conflicting))
+        else:
+            result.append(value + anchor * (scale - conflicting))
+    return result
+
+
+def joint_backward(primary,level,waveform,parameters,multiplier,*,paired=None):
     """Balance each true forward parameter derivative independently against mel."""
     main=torch.autograd.grad(primary,parameters,retain_graph=True,allow_unused=True)
     loud=torch.autograd.grad(level,parameters,retain_graph=True,allow_unused=True)
-    wave=torch.autograd.grad(waveform,parameters,allow_unused=True)
+    wave=torch.autograd.grad(waveform,parameters,retain_graph=paired is not None,allow_unused=True)
     main_norm=gradient_norm(main);level_norm=gradient_norm(loud);wave_norm=gradient_norm(wave)
     if not all(bool(torch.isfinite(value)) for value in (main_norm,level_norm,wave_norm)):
         raise ValueError('Non-finite actual acoustic target gradient')
     level_scale=min(1.,float(main_norm/level_norm.clamp_min(1e-12)))
     wave_scale=min(1.,float(main_norm/wave_norm.clamp_min(1e-12)))
-    for parameter,direct,energy,actual in zip(parameters,main,loud,wave):
-        if direct is None and energy is None and actual is None:
-            continue
-        gradient=torch.zeros_like(parameter)
-        if direct is not None:
-            gradient.add_(direct)
-        if energy is not None:
-            gradient.add_(energy,alpha=level_scale)
-        if actual is not None:
-            gradient.add_(actual,alpha=wave_scale)
-        parameter.grad=gradient.mul_(multiplier)
+    gradients = combine_gradients(parameters, main, loud, wave, level_scale, wave_scale)
+    if paired is not None:
+        retention = torch.autograd.grad(paired, parameters, allow_unused=True)
+        gradients = protect_paired_gradient(gradients, retention, main_norm)
+    for parameter, gradient in zip(parameters, gradients, strict=True):
+        if gradient is not None:
+            parameter.grad = gradient.mul_(multiplier)
     return float(main_norm),float(level_norm),float(wave_norm),level_scale,wave_scale
 
 

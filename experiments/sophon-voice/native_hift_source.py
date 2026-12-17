@@ -63,7 +63,7 @@ def protected_pitch_error(actual, original, weights, voiced_threshold):
 
 
 def render_native_source(hift, mel, batches, *, recompute=False, observe_excitation=None, observe_pitch=None,
-                         pitch_reference=None, noise_gain_db=None):
+                         pitch_reference=None, noise_gain_db=None, pitch_shift_st=None, decode_control=None):
     """Replay recorded window geometry with regenerated source and carried phase.
 
     The native inference wrapper disables autograd. Use its original predictor,
@@ -74,6 +74,12 @@ def render_native_source(hift, mel, batches, *, recompute=False, observe_excitat
 
     if pitch_reference is not None and pitch_reference.shape != mel.shape:
         raise ValueError("Reference pitch must share the native mel clock")
+    if pitch_shift_st is not None:
+        if pitch_shift_st.shape != (mel.shape[-1],) or not torch.isfinite(pitch_shift_st).all():
+            raise ValueError("Signed pitch must share the finite native frame clock")
+        pitch_shift_st = pitch_shift_st.to(mel)
+    if decode_control is not None and pitch_shift_st is None:
+        raise ValueError("Decoder source conditioning requires an explicit pitch command")
     noise_control = None
     if noise_gain_db is not None:
         if noise_gain_db.shape != (mel.shape[-1],):
@@ -97,6 +103,12 @@ def render_native_source(hift, mel, batches, *, recompute=False, observe_excitat
             pitch = predictor(pitch_input.to(torch.float64), finalize=window.final).to(x)
             if pitch.shape[-1] != window.stop - window.start:
                 raise ValueError("Own-source pitch must use the original HiFT frame geometry")
+            effective = None
+            if pitch_shift_st is not None:
+                from native_hift_excitation import SourceControl
+                command = pitch_shift_st[window.start:window.stop]
+                effective = SourceControl.activity(pitch) * command
+                pitch = pitch * torch.exp2(effective / 12.)
             if observe_pitch is not None:
                 observe_pitch(window, pitch)
             pitch_samples = hift.f0_upsamp(pitch[:, None]).transpose(1, 2)
@@ -119,7 +131,9 @@ def render_native_source(hift, mel, batches, *, recompute=False, observe_excitat
             for index, plan in enumerate(plans):
                 hift_abs.commit(render, plan, phase[index])
 
-            def decode(source_mel, waveform_source, final=window.final):
+            def decode(source_mel, waveform_source, final=window.final, control=effective):
+                if decode_control is not None:
+                    return decode_control(hift, source_mel, waveform_source, control, final)
                 return hift.decode(source_mel, waveform_source, finalize=final)
 
             committed = x[..., :pitch.shape[-1]]

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1693,
+  "revision": 1702,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6176,8 +6176,8 @@
       "id": "parity-eleven-provider-native-signed-waveform-harmonicity-audit",
       "title": "Independently qualify corrected signed HNR, source voice and words",
       "estimate_minutes": 9,
-      "status": "running",
-      "note": "All 378 corrected grade outputs and independent Praat/CAM++ measured. Signed response and minimum voiced support, some packet/joins missed. Both new independent word clocks active on 336 distinct new recordings. Chromium verified 133 original-level preview tracks on seven separate development scripts. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-signed-waveform-harmonicity-fit.8iumewdz/preview/index.html; /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-signed-waveform-harmonicity-fit.8iumewdz/response.json"
+      "status": "failed",
+      "note": "336 independent word replays complete. Global controls regressed 41/168 internal and 26/84 separate pairs against matched pitch grade; local 9/56 internal and 2/28 separate. Operator rejected preceding signed-HNR checkpoint on actual speaker listening. All 378 corrected grade outputs and independent Praat/CAM++ measured. Signed response and minimum voiced support, some packet/joins missed. Both new independent word clocks active on 336 distinct new recordings. Chromium verified 133 original-level preview tracks on seven separate development scripts. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-signed-waveform-harmonicity-fit.8iumewdz/preview/index.html; /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-signed-waveform-harmonicity-fit.8iumewdz/response.json"
     },
     {
       "id": "parity-eleven-provider-native-hnr-differential-policy",
@@ -6225,8 +6225,29 @@
       "id": "parity-eleven-provider-native-buffered-period-aligned-hnr-audit",
       "title": "Qualify independent words and voice retention with learned buffered pitch projection",
       "estimate_minutes": 6,
-      "status": "running",
-      "note": "All 168 logical target speaker diagnostics complete, 116 signed acoustic admissions undergoing independent word audit. Nominal reader-three median admitted CAM++ 0.99323, ECAPA 0.99312. Expanded 3/6-period admitted median CAM++ 0.97881/0.98126, ECAPA 0.98198/0.97658. Extreme negative expanded gain clipped before quantization and was excluded. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-buffered-period-aligned-hnr-screen.74e7jn78/speaker.json; /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-buffered-period-aligned-hnr-screen.74e7jn78/lexical/whisper.log"
+      "status": "done",
+      "note": "Independent word clocks complete: 41/41 nominal three-period, 36/36 expanded three-period and 38/39 expanded six-period acoustic admissions retained words. All 24 exact zero controls retained. These are component checks. All 168 logical target speaker diagnostics complete, 116 signed acoustic admissions undergoing independent word audit. Nominal reader-three median admitted CAM++ 0.99323, ECAPA 0.99312. Expanded 3/6-period admitted median CAM++ 0.97881/0.98126, ECAPA 0.98198/0.97658. Extreme negative expanded gain clipped before quantization and was excluded. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-buffered-period-aligned-hnr-screen.74e7jn78/speaker.json; /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-buffered-period-aligned-hnr-screen.74e7jn78/lexical/whisper.log"
+    },
+    {
+      "id": "parity-eleven-provider-native-trainable-waveform-hnr-projection",
+      "title": "Train continuous phase-aligned native PCM HNR with bounded headroom",
+      "estimate_minutes": 16,
+      "status": "done",
+      "note": "1164 actual continuous PCM projection updates complete on 291 fitting contexts; waveform-873 selected on internal calibration at score 4.77906 versus 6.06772 physical. Operator later rejected expressive output; no promotion. Training scope 291 exact native stock/paired-grade waveforms across 181 fitting families, 1164 interleaved signed global and local PCM updates, actual HNR/pitch/voice and source phone/speaker gradients. Fixed buffered pitch and sample-domain residuals, headroom-constrained learned gain. Selection on 33 calibration waveforms across 24 families. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-trainable-waveform-hnr-projection.w_1e4e2j/registration.json"
+    },
+    {
+      "id": "parity-eleven-provider-native-trainable-waveform-hnr-projection-replay",
+      "title": "Replay learned waveform HNR on independent stock and native grades",
+      "estimate_minutes": 4,
+      "status": "done",
+      "note": "440 distinct reserved actual waveforms rendered, maximum buffered prefix difference 0.0; original-level speaker audition of nine selected output variants failed. 440 reserved native signed controls from 55 original stock/paired-grade waveforms, exact PCM zero and buffered prefix before independent pitch/HNR, source voice and word checks. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-trainable-waveform-hnr-projection.w_1e4e2j/capture"
+    },
+    {
+      "id": "parity-eleven-provider-native-trainable-waveform-hnr-projection-audit",
+      "title": "Qualify learned continuous PCM projection words, signed HNR and joins",
+      "estimate_minutes": 10,
+      "status": "failed",
+      "note": "All 440 independent actual PCM samples scored by both word clocks. Acoustic support, signed response, packet/joins and word gates failed across stock and paired-grade contexts. Operator rejected original-level expressive audition. No checkpoint promotion. Independent acoustic and source retention report complete; full word clock continues. Operator original-level listening already failed, so this controller is experimental only. Independent actual corrected reference and final projection word clock, HNR, pitch, voicing, join/packet and CAM++/ECAPA source retention. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-trainable-waveform-hnr-projection.w_1e4e2j Active supervisor waiting for fixed capture; independent Whisper saves per-recording receipts."
     },
     {
       "id": "parity-eleven-provider-native-grade-speaker-teacher",
@@ -8344,6 +8365,55 @@
       "status": "done",
       "estimate_minutes": 2,
       "note": "0.4.48 pushed and publicly verified. Fresh npm install, 227 tests and six subtests, isolated GTK replacement, and normal workstation upgrade passed. Previous tray process replaced by the new registered GTK D-Bus owner; both installed presets match public package bytes. Relay Egg reported active 0.4.47 with enabled auto-update timer at the time of the read-only check."
+    },
+    {
+      "id": "parity-native-streaming-articulation",
+      "title": "Isolate native source voicing and streaming-window articulation",
+      "status": "done",
+      "estimate_minutes": 5,
+      "workflows": [
+        "phosphor-voice-native-articulation-diagnostic",
+        "phosphor-voice-native-articulation-acoustic",
+        "phosphor-voice-native-articulation-words",
+        "phosphor-voice-native-articulation-ctc",
+        "phosphor-voice-native-articulation-whisper"
+      ],
+      "note": "220/220 actual original-level native PCM rendered on 22 contexts. Both stock and earlier expressive baseline reproduced exactly. Separate validation median voiced retention 0.92 for old grade in streamed and full-window paths, 0.97 isolated source pitch, 0.94 isolated filter pitch and 1.00 contrast-only. Single-window stock and expressive variants matched the original level/packet metrics closely. Word clocks continue. The failed prior progress writer was recovered with atomic journaling. Both absolute word clocks now complete. Separate stock and source-only exact both clocks 5/7 and 3/7. The original restraint stock itself missed the final word on both; operator heard fade after wire in stock and -2 st target after reboot. No physical audition of new experimental control can qualify solely via ASR. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-streaming-voice-articulation.nBCI53po/qualification-evidence.sha256"
+    },
+    {
+      "id": "parity-native-formant-preserving-pitch-targets",
+      "title": "Measure formant-preserving native pitch targets with exact time support",
+      "status": "done",
+      "estimate_minutes": 8,
+      "workflows": [
+        "phosphor-voice-native-formant-pitch-targets",
+        "phosphor-voice-native-formant-pitch-decision",
+        "phosphor-voice-native-formant-pitch-ctc",
+        "phosphor-voice-native-formant-pitch-whisper",
+        "phosphor-voice-native-formant-pitch-speaker",
+        "phosphor-voice-native-formant-pitch-listening"
+      ],
+      "note": "44 native source recordings, 528 signed targets, 420 acoustic admissions. Both word clocks and independent CAM++/ECAPA completed after reboot. Full/hybrid fit word retention 106/175 and 93/122, calibration 21/33 and 21/27, separate 24/38 and 19/25. 206/420 exact on both ASR clocks; one target had reconstructed intersample peak above full scale. 92 fit and 15 calibration absolutely word-exact target slots selected, all with final word anchors. Operator reported fade in both restraint samples (including stock) and clear enough anger pair with some peaking. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-formant-preserved-pitch-targets.SmJw04Fn"
+    },
+    {
+      "id": "parity-native-source-authority-adapter",
+      "title": "Train the native decoder to follow signed source pitch without changing original mel articulation",
+      "status": "failed",
+      "estimate_minutes": 15,
+      "workflows": [
+        "phosphor-voice-native-source-authority-adapter",
+        "phosphor-voice-native-source-authority-replay"
+      ],
+      "note": "Source-only frozen native decoder retained more voiced support but barely changed emitted pitch. Train bounded command-conditioned low-rank residuals on native source fusion and final decoder features using independently admitted original-voice pitch targets, actual waveform phone, pitch and speaker losses. Exact neutral stock and reserved calibration before separate validation. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-source-authority-adapter.LOopupgx Independently admitted 92 fit targets across 21 families, 15 clean calibration targets across three families; full signed calibration grid includes all six reserved families. Render checks and actual waveform updates underway. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-source-authority-adapter.LOopupgx Completed 184 waveform updates. Full six-family physical calibration favored unchanged seed 1.7634 versus final 1.8787. Mean pitch error stayed near 4.665 st and voiced retention fell 0.934 to 0.888. No trained adapter promotion. 49 separate native logical control replays completed."
+    },
+    {
+      "id": "phosphor-harness-prism-client-compat",
+      "title": "Recover the enabled Phosphor voice service after reboot",
+      "status": "done",
+      "workflows": [
+        "phosphor-harness-prism-client-compat"
+      ],
+      "note": "0.4.49 published and exact public package verified. 229 tests and eight subtests pass. Fix legacy Prism client reasoning argument, recover enabled failed units on update and select physical microphone when default is a monitor. Local installed ready flag and real microphone stream confirmed, no restarts. Original USB microphone disappeared after the host failure; fallback analog route active, physical spoken turn not measured. /eval/fine-tuning-suite/phosphor-prism/receipts/phosphor-prism-client-compat.XpmEsn0F"
     },
     {
       "id": "deploy",

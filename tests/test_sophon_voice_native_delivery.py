@@ -597,6 +597,56 @@ def test_sharded_word_receipt_preserves_original_order_and_input_hashes():
         combine(cases, receipts, "full-catalog", "model")
 
 
+def test_sharded_audit_resumes_completed_shards(tmp_path, monkeypatch):
+    import shard_playback_word_audit as audit
+
+    monkeypatch.setenv("CUDA_VISIBLE_DEVICES", "")
+    cases = [{"id": key, "waveform_sha256": f"pcm-{key}"} for key in ("a", "b", "c")]
+    catalog = tmp_path / "catalog.json"
+    out = tmp_path / "whisper.json"
+    work = tmp_path / "whisper-shards"
+    work.mkdir()
+    audit.write_json(catalog, {"cases": cases})
+
+    def receipt(path, entries, pin):
+        audit.write_json(path, {"scope": "Original PCM", "device": "cpu", "gpu": None,
+                               "compute_type": "int8", "temperature_fallback": False,
+                               "asr_model_sha256": "model", "catalog_sha256": pin,
+                               "rows": [{"id": row["id"], "input_sha256": row["waveform_sha256"]}
+                                        for row in entries]})
+
+    first_catalog = tmp_path / ".whisper-catalog-0.json"
+    audit.write_json(first_catalog, {"cases": cases[::2]})
+    receipt(work / "shard-0.json", cases[::2], audit.digest(first_catalog))
+    torn = work / "shard-1.checkpoint.json"
+    torn.write_bytes(b'{"contract":')
+    launched = []
+
+    class Completed:
+        def poll(self):
+            return 0
+
+        def wait(self):
+            return 0
+
+    def start(command, **kwargs):
+        from pathlib import Path
+        path = lambda option: Path(command[command.index(option) + 1])
+        shard = path("--catalog")
+        pin = command[command.index("--catalog-sha256") + 1]
+        assert path("--checkpoint") == work / "shard-1.checkpoint.json"
+        launched.append(shard.name)
+        receipt(path("--out"), audit.read_pinned(shard, pin)["cases"], pin)
+        return Completed()
+
+    monkeypatch.setattr(audit.subprocess, "Popen", start)
+    for _ in range(2):
+        audit.run(catalog, audit.digest(catalog), tmp_path, "model", out, 2)
+    assert launched == [".whisper-catalog-1.json"]
+    assert (work / "shard-1.checkpoint.json.attempt-1").read_bytes() == b'{"contract":'
+    assert [row["id"] for row in audit.read_pinned(out, audit.digest(out))["rows"]] == ["a", "b", "c"]
+
+
 def test_graded_warm_start_can_retain_the_registered_strength_curve(tmp_path):
     from safetensors.torch import save_file
     import torch

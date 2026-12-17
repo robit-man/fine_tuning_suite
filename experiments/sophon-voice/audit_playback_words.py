@@ -25,8 +25,16 @@ def saved_prefix(path, contract, cases):
 
 def save_prefix(path, contract, rows):
     pending = path.with_suffix(path.suffix + ".tmp")
-    pending.write_text(json.dumps({"contract": contract, "rows": rows}, allow_nan=False))
+    with pending.open("w") as stream:
+        json.dump({"contract": contract, "rows": rows}, stream, allow_nan=False)
+        stream.flush()
+        os.fsync(stream.fileno())
     os.replace(pending, path)
+    directory = os.open(path.parent, os.O_DIRECTORY)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
 
 
 def audit(args):

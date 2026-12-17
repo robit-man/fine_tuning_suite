@@ -9305,7 +9305,7 @@
     {
       "id": "parity-native-e2-acoustic-retention-pilot-matched-control",
       "title": "Matched pilot matched-control actual frozen PCM",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 6,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-pilot-matched-control-render",
@@ -9317,12 +9317,12 @@
         "phosphor-voice-native-e2-acoustic-retention-pilot-matched-control-quality",
         "phosphor-voice-native-e2-acoustic-retention-pilot-matched-control-physical"
       ],
-      "note": "Same fixed 34 actual voice, peak, packet, original-level word and speaker monitor with exact original stock and source conditions, shared with dense update100/200/800. Candidate full qualification remains separate. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-matched-control.U7arPfKF Actual matched frozen pilot checkpoint sealed and render admitted through shared broker. Distinct 34-candidate recognition with exact archived stock controls, full physical/peak/quality/speaker evidence pending."
+      "note": "Same fixed 34 actual voice, peak, packet, original-level word and speaker monitor with exact original stock and source conditions, shared with dense update100/200/800. Candidate full qualification remains separate. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-matched-control.U7arPfKF Actual matched frozen pilot checkpoint sealed and render admitted through shared broker. Distinct 34-candidate recognition with exact archived stock controls, full physical/peak/quality/speaker evidence pending. Actual 34 completed: words retained 10/12 human, 6/8 provider same, 7/8 provider default, 6/6 native default (29/34), no lost final. Source CAM/ECAPA .7437/.6376 human, .6492/.4629 provider. Paired default .9856/.9745 and .9860/.9714, both >=.98 on 0/8 and 1/6. 31/34 physical packet improvement, zero peaks. Strict gate still misses, use as matched control."
     },
     {
       "id": "parity-native-e2-acoustic-retention-pilot-projected-rehearsal",
       "title": "Matched pilot projected-rehearsal actual frozen PCM",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 6,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-pilot-projected-rehearsal-render",
@@ -9334,7 +9334,7 @@
         "phosphor-voice-native-e2-acoustic-retention-pilot-projected-rehearsal-quality",
         "phosphor-voice-native-e2-acoustic-retention-pilot-projected-rehearsal-physical"
       ],
-      "note": "Same fixed 34 actual voice, peak, packet, original-level word and speaker monitor with exact original stock and source conditions, shared with dense update100/200/800. Candidate full qualification remains separate. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-projected-rehearsal.lyOLROBb Actual matched frozen pilot checkpoint sealed and render admitted through shared broker. Distinct 34-candidate recognition with exact archived stock controls, full physical/peak/quality/speaker evidence pending."
+      "note": "Same fixed 34 actual voice, peak, packet, original-level word and speaker monitor with exact original stock and source conditions, shared with dense update100/200/800. Candidate full qualification remains separate. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-projected-rehearsal.lyOLROBb Actual matched frozen pilot checkpoint sealed and render admitted through shared broker. Distinct 34-candidate recognition with exact archived stock controls, full physical/peak/quality/speaker evidence pending. Actual 34 completed: words retained 10/12 human, 5/8 provider same, 8/8 provider default, 6/6 native default (29/34), no lost final. Source CAM/ECAPA .7531/.6463 and .6464/.4649. Paired default .9842/.9694 and .9824/.9722, both >=.98 on 1/8 and 1/6. 29/34 physical packet improvement, zero peaks. Both arms improve total retention from warmstart 26/34 but no clear general winner. Native default and provider-default words improve with projection while some same-source edits remain. Strict gate still misses. Continue dense trajectory and pursue fitting-only localized phonetic and conflict-aware objectives."
     },
     {
       "id": "parity-native-e2-acoustic-retention-gain-dense-final",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1605,
+  "revision": 1607,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5748,9 +5748,9 @@
     {
       "id": "parity-eleven-provider-native-cepstral-calibration",
       "title": "Calibrate independent pitch and harmonic contrast for strong native affect",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 8,
-      "note": "Nine prespecified pitch/harmonic gain combinations. Fixed original light route, stock word spans, exact native output clock, unchanged decoder protection. Select using 23 fitting prompts; measure seven separate validation prompts. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-cepstral-calibration.Uu0qEx"
+      "note": "270 exact strong gain waveforms and 330 baseline/light aliases corrected, zero and unity matched. 65% pitch and doubled bounded harmonic contrast passed all fitting acoustic gates: 35/46 vs 33/46, strong endpoint 0.812 vs 0.842. Seven separate validation scripts missed order 11/14 vs 12/14, endpoint 1.105 vs 1.053 and peak +0.038 dB. GPU released. Preserve nine-grid response for broader calibration."
     },
     {
       "id": "parity-eleven-provider-original-source-operator-thump-response",
@@ -7749,6 +7749,13 @@
         "phosphor-harness-voice-source-package-qualification"
       ],
       "note": "Public Phosphor Harness 0.4.47 includes the default Phosphor voice, both Qwen Omni Adapters tray presets and custom clip import for local English speech. The installed portal verified authentication, both preset selections, clip enrollment and restoring the default. The standalone original Talker synthesized all five selections and returned byte-identical default PCM."
+    },
+    {
+      "id": "phosphor-harness-voice-source-tray-refresh",
+      "title": "Refresh the running desktop indicator after voice source package updates",
+      "status": "running",
+      "estimate_minutes": 2,
+      "note": "0.4.48 automatically replaces a previously running tray using its X11 or Wayland session, even when the user service updater has a different session bus. All 227 harness tests pass, previous 0.4.47 GTK owner replaced and Omni Male selection persisted. GitHub source pushed, npm accepted publication. Public registry propagation pending."
     },
     {
       "id": "deploy",

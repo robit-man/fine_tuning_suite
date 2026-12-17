@@ -9349,7 +9349,7 @@
     {
       "id": "parity-native-e2-acoustic-retention-pilot-local-phone",
       "title": "Matched local-phone pilot actual frozen PCM",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 6,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-pilot-local-phone-render",
@@ -9361,7 +9361,7 @@
         "phosphor-voice-native-e2-acoustic-retention-pilot-local-phone-levels",
         "phosphor-voice-native-e2-acoustic-retention-pilot-local-phone-physical"
       ],
-      "note": "Prospectively pinned same 34 actual original waveform conditions and unchanged independent ASR/speaker/level/physical/quality evidence. Compare against both matched prior arms from same checkpoint. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-local-phone.KBfeNxMX Third matched checkpoint now frozen and actual renderer ready under broker. Independent dual clocks and original-level physical/voice/quality evidence follow."
+      "note": "Prospectively pinned same 34 actual original waveform conditions and unchanged independent ASR/speaker/level/physical/quality evidence. Compare against both matched prior arms from same checkpoint. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-local-phone.KBfeNxMX Third matched checkpoint now frozen and actual renderer ready under broker. Independent dual clocks and original-level physical/voice/quality evidence follow. Complete actual 34: word retention human 9/12, provider same 5/8, provider default 6/8, native default 6/6, 26/34 (matched control/projected each 29/34), zero lost finals. Human original source CAM/ECAPA .7420/.6475, provider .6465/.4507, default paired .9850/.9709 and .9829/.9741, both >=.98 on 0/8 and 1/6. 32/34 improve packet, zero peak failures; strong physical gain but word guard regresses against both earlier matched arms. No candidate selected for expanded fit. Continue existing dense fit and registered 1400 plus full endpoint1838 evaluation before new strategy."
     },
     {
       "id": "parity-native-e2-acoustic-retention-gain-dense-update1400-monitor",

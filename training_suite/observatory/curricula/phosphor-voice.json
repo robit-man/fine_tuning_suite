@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1623,
+  "revision": 1636,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5825,9 +5825,79 @@
     {
       "id": "parity-eleven-provider-native-paired-pitch-words",
       "title": "Independently screen paired pitch training targets for word retention",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 6,
-      "note": "158/158 target CTC complete, 158 paired exact registered stock-clock reuses. Whisper retry uses identical hardlinked PCM within receipt after startup path rejection; independent recognition active. Require no additional edits or lost word anchors. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-paired-pitch-targets.BzOASL/lexical"
+      "note": "All 158 CTC and Whisper scores completed with original stock-clock reuse. 51/126 fitting targets admitted (21 families) and 12/32 internal-calibration targets (five families); 95 acoustically valid targets had added edits or lost anchors. Extreme +8 failed all. Preserve misses and use independent second target generation for gaps. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-paired-pitch-targets.BzOASL/lexical"
+    },
+    {
+      "id": "parity-eleven-provider-native-paired-mel-authority",
+      "title": "Measure actual native pitch authority with paired acoustic mel targets",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "All 80 fitting-only physical replays, four exact stock identities. Source-only median signed pitch −0.01%; paired relative mel 99.27%, absolute mel 99.06%. Paired mel minimum common voiced support 72.8%, maximum phone KL 1.211; phonetic gate remains open. Direct measured mel targets demonstrate original decoder pitch authority. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-paired-mel-authority.r5SAcY"
+    },
+    {
+      "id": "parity-eleven-provider-native-causal-mel-data",
+      "title": "Prepare causal native mel F0 encoder and paired conditioning data",
+      "estimate_minutes": 3,
+      "status": "done",
+      "note": "All 62 original native mel/PCM identities and labels prepared. 48 scripts / 31 fitting families, 5567 valid frames and 3546 voiced frames; 14 scripts / six disjoint internal calibration families, 1706 valid and 1037 voiced frames. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-causal-paired-mel-fit.zoUS7s"
+    },
+    {
+      "id": "parity-eleven-provider-native-causal-pitch-encoder",
+      "title": "Learn causal native mel F0 and voicing from actual PCM",
+      "status": "done",
+      "estimate_minutes": 3,
+      "note": "90 epochs, selected epoch 52, internal calibration median/p90 0.193/0.813 st, ≥6 st errors 0.38%, voiced/unvoiced recall 90.2%/86.8%. Initial default TF32 prefix logit drift 0.00503 failed; same frozen checkpoint strictly FP32 CUDA recheck on all 62 stock scripts was byte-exact 0.0. No repeated optimization. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-causal-paired-mel-fit.zoUS7s"
+    },
+    {
+      "id": "parity-eleven-provider-native-causal-mel-pairs",
+      "title": "Join word-qualified paired waveform mel training targets",
+      "estimate_minutes": 2,
+      "status": "done",
+      "note": "113/113 exact qualified paired mel/PCM examples: 90 fit (22 families), 23 internal calibration (six families). All six ±2/4/8 commands represented. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-causal-paired-mel-fit.zoUS7s"
+    },
+    {
+      "id": "parity-eleven-provider-native-causal-paired-mel-fit",
+      "title": "Train causal measured paired mel and emitted PCM pitch authority",
+      "estimate_minutes": 8,
+      "status": "failed",
+      "note": "70 mel epochs and 180 actual PCM updates, selected mel epoch 21; waveform refinement missed selection. 36 frozen native PCM, six exact zeros, maximum prefix residual 3.92e-5. Median actual signed command authority 95.3–100.2% at all ±2/4/8; minimum common voiced support 63–82.2% and voiced gate missed. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-causal-paired-mel-fit.zoUS7s"
+    },
+    {
+      "id": "parity-eleven-provider-native-causal-paired-mel-audit",
+      "title": "Independently qualify frozen native paired mel internal grid",
+      "estimate_minutes": 3,
+      "status": "done",
+      "note": "36/36 independent CTC/Whisper and speaker/packet/join measures. Only 16/36 retained all words and original anchors, with most misses at +4/+8. No clips; 42 original-level tracks verified via Chromium. Candidate remains experimental. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-causal-paired-mel-fit.zoUS7s"
+    },
+    {
+      "id": "parity-eleven-provider-native-local-pitch-targets",
+      "title": "Build local signed pitch trajectories for smooth word-level control",
+      "estimate_minutes": 4,
+      "status": "done",
+      "note": "244/244 targets generated on 61 original fitting-development scripts, one unsupported. All original PCM outside transition margins exact; acoustic admission 180/188 fit and 56/56 internal calibration (236 total). Word retention audit active. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-local-pitch-trajectories.XKgr0R"
+    },
+    {
+      "id": "parity-eleven-provider-native-local-pitch-words",
+      "title": "Verify whole-utterance words on localized pitch targets",
+      "estimate_minutes": 6,
+      "status": "running",
+      "note": "236 physically admitted local trajectory targets, 180 fitting and 56 internal calibration. Full independent CTC/Whisper with exact stock waveform reuse and unchanged outside PCM. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-local-pitch-trajectories.XKgr0R/lexical"
+    },
+    {
+      "id": "parity-eleven-provider-native-psola-pitch-targets",
+      "title": "Recover missing signed pitch target coverage with paired OLA resynthesis",
+      "estimate_minutes": 3,
+      "status": "done",
+      "note": "All 111 missing targets generated and passed acoustic criteria, 87 fitting and 24 internal-calibration pairs. Independent word gate still required. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-psola-pitch-targets.UglQ2Q"
+    },
+    {
+      "id": "parity-eleven-provider-native-psola-pitch-words",
+      "title": "Verify independent lexical retention of recovered pitch targets",
+      "estimate_minutes": 4,
+      "status": "done",
+      "note": "All 111 independent CTC/Whisper targets completed with exact stock reuse; 39/87 fitting and 11/24 internal calibration passed word and timing admission. Restored all six command directions, including eight fitting +8 pairs. Retain 61 misses. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-psola-pitch-targets.UglQ2Q/lexical"
     },
     {
       "id": "parity-eleven-provider-original-source-operator-thump-response",

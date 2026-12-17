@@ -9469,7 +9469,7 @@
     {
       "id": "parity-native-e2-acoustic-retention-provider-rich-update100-monitor",
       "title": "Provider-rich frozen actual update100-monitor qualification",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 8,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-provider-rich-update100-monitor-render",
@@ -9481,7 +9481,24 @@
         "phosphor-voice-native-e2-acoustic-retention-provider-rich-update100-monitor-levels",
         "phosphor-voice-native-e2-acoustic-retention-provider-rich-update100-monitor-physical"
       ],
-      "note": "Exact original stock/source registration and checkpoint contract will be bound as the provider-rich fitter becomes ready; all actual independent gates unchanged. Actual fit contract and original frozen evaluation inputs now sealed. Render and CPU observers waiting. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-update100-monitor.CDfDz2l2/inputs.sha256"
+      "note": "Exact original stock/source registration and checkpoint contract will be bound as the provider-rich fitter becomes ready; all actual independent gates unchanged. Actual fit contract and original frozen evaluation inputs now sealed. Render and CPU observers waiting. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-update100-monitor.CDfDz2l2/inputs.sha256 Complete actual 34 first provider-rich monitor: original-level P75 -1.336/-1.123/-.556/-.585 dB on human/provider same/provider default/native. Physical packet median 4.221/8.793/7.645/7.667 dB, 29/34 lower, zero peaks. Actual source CAM/ECAPA .7579/.6437 and .6630/.4568; default paired .9898/.9795 and .9878/.9770, both >=.98 on 4/8 and 2/6. Words 11/12,8/8,6/8,5/6, zero lost final; same-source provider all words while strict default/voice guards remain unmet. Register identical prospective 200 before reaching it, continue current mixed optimization."
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-provider-rich-update200-monitor",
+      "title": "Provider-rich update200 actual mixed replay trajectory",
+      "status": "waiting",
+      "estimate_minutes": 8,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-update200-monitor-render",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-update200-monitor-words",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-update200-monitor-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-update200-monitor-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-update200-monitor-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-update200-monitor-quality",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-update200-monitor-levels",
+        "phosphor-voice-native-e2-acoustic-retention-provider-rich-update200-monitor-physical"
+      ],
+      "note": "Register identical earlier actual 34 monitor before optimizer reaches 200. Initial provider-rich100 keeps same-source provider words 8/8 and improves packet on 29/34 but strict default word/voice guards still miss. Track the trajectory before full400; no new gates or source condition changes. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-update200-monitor.7E5boiMW"
     },
     {
       "id": "parity-native-e2-acoustic-retention-provider-rich-midpoint",

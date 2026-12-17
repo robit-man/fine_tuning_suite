@@ -8869,7 +8869,7 @@
         "phosphor-voice-native-e2-acoustic-retention-final-mel",
         "phosphor-voice-native-e2-acoustic-retention-final-decision"
       ],
-      "note": "Prospectively freeze completed update 867; 280 original baseline captures and exact prior evidence reused, 280 actual new waveforms on identical registered source and default-native conditions. All 249 internal cases excluded from fitting, plus 31 original fitting native histories explicitly diagnostic. Both independent ASR clocks, external CAM++ and trained ECAPA teacher, original-level quality, actual mel/packet-join errors and unchanged strict guards. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-acoustic-retention-final.h3zonHdq Complete preceding training and pinned final checkpoint; actual render broker admitted and running."
+      "note": "Prospectively freeze completed update 867; 280 original baseline captures and exact prior evidence reused, 280 actual new waveforms on identical registered source and default-native conditions. All 249 internal cases excluded from fitting, plus 31 original fitting native histories explicitly diagnostic. Both independent ASR clocks, external CAM++ and trained ECAPA teacher, original-level quality, actual mel/packet-join errors and unchanged strict guards. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-acoustic-retention-final.h3zonHdq Complete preceding training and pinned final checkpoint; actual render broker admitted and running. Completed CTC preliminary human 180→180, provider same 17→16, provider default 28→26, native default 1→2. Per-case word regression and partial Whisper remain, actual full qualification pending."
     },
     {
       "id": "parity-native-e2-packet-residual",
@@ -9058,7 +9058,7 @@
         "phosphor-voice-native-e2-acoustic-retention-phase-adaptive-fixed-source-physical",
         "phosphor-voice-native-e2-acoustic-retention-phase-adaptive-fixed-source-decision"
       ],
-      "note": "Fit-only cross-speaker gains all three source groups. Actual 280 candidates, preserve original exact excitation and source F0 in every causal window, original 280 baseline word and speaker controls reused. Independent word/final-word, source and paired speaker voice, packet modulation, peaks and quality. 216 actual native packet transformations from 12 controls preserve all higher bands and per-band packet mean to 9.54e-7. No gate relaxation or deployment. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-phase-adaptive-fixed-source.iFdUKBhT All 280 actual adaptive candidates complete, with original PCM and source pitch/excitation verified, GPU released. 239/280 reduce packet modulation vs 222 fixed strength; zero peak breaches. Internal median modulation human 5.840→3.184 dB, provider same-voice 9.967→7.091, provider-default 8.883→5.326, native-default 8.557→3.825. Mean actual packet strength .780. Independent word and external identity underway."
+      "note": "Fit-only cross-speaker gains all three source groups. Actual 280 candidates, preserve original exact excitation and source F0 in every causal window, original 280 baseline word and speaker controls reused. Independent word/final-word, source and paired speaker voice, packet modulation, peaks and quality. 216 actual native packet transformations from 12 controls preserve all higher bands and per-band packet mean to 9.54e-7. No gate relaxation or deployment. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-phase-adaptive-fixed-source.iFdUKBhT All 280 actual adaptive candidates complete, with original PCM and source pitch/excitation verified, GPU released. 239/280 reduce packet modulation vs 222 fixed strength; zero peak breaches. Internal median modulation human 5.840→3.184 dB, provider same-voice 9.967→7.091, provider-default 8.883→5.326, native-default 8.557→3.825. Mean actual packet strength .780. Independent word and external identity underway. Completed CTC preliminary internal human 180→195 edits, provider same 17→18, provider default 28→20 and native default 1→1. Known per-case word regression remains; final Whisper and full decision follow."
     },
     {
       "id": "parity-native-e2-word-transition-audibility",
@@ -9097,7 +9097,7 @@
     {
       "id": "parity-native-e2-acoustic-retention-balanced-update100-monitor",
       "title": "Early balanced frozen update 100 actual 34-condition monitor",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 10,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-balanced-update100-monitor-render",
@@ -9107,7 +9107,7 @@
         "phosphor-voice-native-e2-acoustic-retention-balanced-update100-monitor-whisper",
         "phosphor-voice-native-e2-acoustic-retention-balanced-update100-monitor-speaker"
       ],
-      "note": "Use exact previously registered 34 monitoring conditions, not a new acceptance subset. Actual frozen checkpoint 100, same original causal E2/HiFT and original PCM controls. Independent level, words and speaker diagnostics to establish whether the current objective is preserving audible output while gain-aware source target oracle runs. Full update 400 and final qualification remain separately registered. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-balanced-update100-monitor.SLV02PoV Actual all 34 rendered and level evidence complete; across four internal cohorts median speech level fell 9.65–10.69 dB, confirming previous objective failed audible output. External identity and two word clocks still finish."
+      "note": "Use exact previously registered 34 monitoring conditions, not a new acceptance subset. Actual frozen checkpoint 100, same original causal E2/HiFT and original PCM controls. Independent level, words and speaker diagnostics to establish whether the current objective is preserving audible output while gain-aware source target oracle runs. Full update 400 and final qualification remain separately registered. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-balanced-update100-monitor.SLV02PoV Actual all 34 rendered and level evidence complete; across four internal cohorts median speech level fell 9.65–10.69 dB, confirming previous objective failed audible output. External identity and two word clocks still finish. Completed both word clocks: retained 10/12 human, 5/8 provider same, 4/8 provider default (one final loss), 5/6 native default. Provider-default original CAM/ECAPA .9174/.8724, native-default .9274/.8909. Both default cohorts fail strict identity/word and actual gain falls about 10 dB. Superseded objective remains rejected."
     },
     {
       "id": "parity-native-e2-gain-aware-targets",
@@ -9180,6 +9180,17 @@
         "phosphor-voice-native-e2-acoustic-retention-gain-aware-final-decision"
       ],
       "note": "Prospective existing fixed 34 monitor at update 100, full unchanged 280 original qualification conditions at update 400 and final. Exact archived original PCM/word/speaker controls reused. No post-render level normalization. Prospective checkpoint registered before completed update 2. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-aware-final.Ixtu8zc9"
+    },
+    {
+      "id": "parity-native-e2-source-supplement",
+      "title": "Recover independent fitting-only alternate-session and synthetic texture sources",
+      "status": "running",
+      "estimate_minutes": 8,
+      "workflows": [
+        "phosphor-voice-native-e2-source-supplement-words",
+        "phosphor-voice-native-e2-source-supplement-targets"
+      ],
+      "note": "14 unselected original LibriTTS-R train-clean-100 alternate-chapter PCM (8 from omitted speaker 6367, 6 from two other speakers), and 20 independently exact archived George/Jessica texture sources (breathiness, sigh-to-speech, hesitation, laughter-to-speech, affect and whisper). Preserve original provider diagnostic/internal families and all held text. New alternate-session reference may recover 34 previously omitted 6367 targets; same-chapter speaker 1992 remains excluded unless distinct fitting reference. Existing provider account has four included characters remaining, no paid/new synthesis requested. Active gain-aware fit unchanged. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-source-supplement.1SXb1kVQ"
     },
     {
       "id": "deploy",

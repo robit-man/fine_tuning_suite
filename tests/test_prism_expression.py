@@ -637,12 +637,12 @@ def test_balanced_learned_affects_keep_action_replay_and_cover_all_styles_and_gr
     from training_suite.sophon_affect import STYLES, GRADES
 
     examples = [ExpressionExample(f"{style}-{grade}", "train", style, 2, "audio", b"", "Request", "Words.",
-                                  f"[affect={style}:{grade}] Words.", "conversational_reply", affect_enabled=True)
+                                  f"[affect={style}:{grade}] Words.", "fixed_reading" if grade == "strong" else "conversational_reply", affect_enabled=True)
                 for style in STYLES for grade in GRADES]
     examples.append(ExpressionExample("neutral", "train", "neutral", 2, "audio", b"", "Request", "Words.",
                                       "Words.", "conversational_reply", affect_enabled=True))
     base = ACOUSTIC_CYCLE + ("expression", "expression_tools") * 3 + ("expression_text",) * 2
-    cycle = balanced_affect_selection_cycle(base, examples, 7)
+    cycle = balanced_affect_selection_cycle(base, examples, 7, include_reading_tools=True)
     assert len(cycle) % len(base) == 0
     assert [category.split("/")[0] for category in cycle] == list(base) * (len(cycle) // len(base))
     for lane in ("expression", "expression_tools", "expression_text"):

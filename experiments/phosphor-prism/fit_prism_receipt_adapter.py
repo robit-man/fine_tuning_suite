@@ -98,7 +98,7 @@ def affect_selection_bucket(lane, sample):
     return f"{lane}/{cue.style}:{cue.grade}" if cue else f"{lane}/neutral"
 
 
-def balanced_affect_selection_cycle(cycle, examples, seed):
+def balanced_affect_selection_cycle(cycle, examples, seed, *, include_reading_tools=False):
     """Retain the original acoustic/action replay ratio while interleaving learned control grades."""
     counts = Counter(cycle)
     lanes = [lane for lane in ("expression", "expression_tools", "expression_text") if counts[lane]]
@@ -106,7 +106,7 @@ def balanced_affect_selection_cycle(cycle, examples, seed):
     rng = random.Random(seed)
     for lane in lanes:
         categories = {affect_selection_bucket(lane, sample) for sample in examples
-                      if lane != "expression_tools" or sample.task == "conversational_reply"}
+                      if lane != "expression_tools" or include_reading_tools or sample.task == "conversational_reply"}
         if not categories:
             raise ValueError(f"No admitted contextual delivery targets for {lane}")
         pools[lane] = sorted(categories)
@@ -784,8 +784,11 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             if args.expression_text_tool_context:
                 recipe["expression_text_tool_context"] = True
         if args.affect_selection_receipt:
-            cycle = balanced_affect_selection_cycle(cycle, expression["train"], args.seed)
+            cycle = balanced_affect_selection_cycle(cycle, expression["train"], args.seed,
+                                                      include_reading_tools=args.expression_tool_reading)
             recipe["affect_selection_sampling"] = "balanced_style_grade_with_original_rehearsal_ratio"
+            if expression_tools is not None and args.expression_tool_reading:
+                recipe["affect_selection_audio_contexts"] = "all_tasks_with_and_without_initial_tools"
         elif args.expression_balance_cues:
             cycle = balanced_expression_cycle(cycle)
         if args.expression_group_first:
@@ -932,22 +935,27 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             return cache_acoustic_target(backplane.pack(sample.messages(profile["system_prompt"]), audio[sample.input_sha256],
                                                         tools=tools, response=sample.response))
 
+        all_affect_contexts = bool(args.affect_selection_receipt and args.expression_tool_reading)
+
         def reading_tools(sample):
-            if args.expression_tool_reading and sample.task == "fixed_reading":
+            if not all_affect_contexts and args.expression_tool_reading and sample.task == "fixed_reading":
                 return expression_tools
             return None
+
+        def tool_samples(samples):
+            return [sample for sample in samples if all_affect_contexts or sample.task == "conversational_reply"]
 
         train.extend(pack_expression(sample, reading_tools(sample)) for sample in expression["train"])
         validation["expression"] = [pack_expression_validation(sample, reading_tools(sample))
                                     for sample in expression["validation"]]
         if expression_tools is not None:
             train.extend(pack_expression(sample, expression_tools, "expression_tools")
-                         for sample in expression["train"] if sample.task == "conversational_reply")
-            conversational_validation = [sample for sample in expression["validation"] if sample.task == "conversational_reply"]
-            if conversational_validation:
+                         for sample in tool_samples(expression["train"]))
+            tool_validation = tool_samples(expression["validation"])
+            if tool_validation:
                 validation["expression_tools"] = [pack_expression_validation(sample, expression_tools)
-                                                   for sample in conversational_validation]
-            tool_holdout = [sample for sample in expression["holdout"] if sample.task == "conversational_reply"]
+                                                   for sample in tool_validation]
+            tool_holdout = tool_samples(expression["holdout"])
             frozen_expression_tools = args.out / "expression-reference-tools-present.json"
         if args.expression_text_replay:
             @torch.no_grad()

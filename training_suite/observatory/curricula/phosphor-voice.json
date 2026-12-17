@@ -9971,7 +9971,7 @@
     {
       "id": "parity-native-duration-source-repair",
       "title": "Recover independent fitting baselines without changing their spoken words",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 20,
       "workflows": [
         "phosphor-voice-duration-source-repair-register",
@@ -9981,12 +9981,12 @@
         "phosphor-voice-duration-cursor-audit",
         "phosphor-voice-duration-clock-cache-qualification"
       ],
-      "note": "All 13 previously excluded fitting neutral baselines and three new genuine provider source scripts. 37 prospectively registered alternate punctuation-only source captures with same exact spoken words. Both independent word clocks, final support and original PCM physical checks determine first admissible variant by registered order; every attempt retained. Fresh provider source adds five exact grade pairs, including strong breath, with light breath lexical failure retained. Startup failure from unnecessary CPU Praat import before loading fixed and rearmed. Verified actual 10 renamed identical original PCM inputs reused both pinned clocks with zero new recognition. Pending repair and reconstruction inherit earlier recognition archives."
+      "note": "All 13 previously excluded fitting neutral baselines and three new genuine provider source scripts. 37 prospectively registered alternate punctuation-only source captures with same exact spoken words. Both independent word clocks, final support and original PCM physical checks determine first admissible variant by registered order; every attempt retained. Fresh provider source adds five exact grade pairs, including strong breath, with light breath lexical failure retained. Startup failure from unnecessary CPU Praat import before loading fixed and rearmed. Verified actual 10 renamed identical original PCM inputs reused both pinned clocks with zero new recognition. Pending repair and reconstruction inherit earlier recognition archives. 37 actual captures and complete independent clocks produced 11/16 eligible repaired/fresh fitting sources, 21 eligible original grades (breath2, fear1, teasing1, laugh4, speech_laugh1, anger2); five source misses retained. Reconstructed targets running."
     },
     {
       "id": "parity-native-duration-repaired-targets",
       "title": "Construct duration frame targets from repaired or newly admitted neutral speech",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 30,
       "workflows": [
         "phosphor-voice-duration-repaired-targets-render",
@@ -9994,7 +9994,7 @@
         "phosphor-voice-duration-repaired-targets-speaker",
         "phosphor-voice-duration-repaired-targets-decision"
       ],
-      "note": "Wait independently verified repaired baseline sources. Use every eligible grade, including authentic partial grades, measured original word duration deltas, bounded exact code plus verified stronger source-residual inverse refinement. Preserve original strict identity gate and matched authentic source proportions. No held script or failed candidate enters shared model fitting."
+      "note": "Wait independently verified repaired baseline sources. Use every eligible grade, including authentic partial grades, measured original word duration deltas, bounded exact code plus verified stronger source-residual inverse refinement. Preserve original strict identity gate and matched authentic source proportions. No held script or failed candidate enters shared model fitting. Repaired registration has 21 eligible actual grades, all scoped reconstruction attempted before independent recognition and identity gate."
     },
     {
       "id": "parity-native-duration-cursor-feasibility",
@@ -10033,12 +10033,32 @@
     {
       "id": "parity-native-duration-teacher-feedback",
       "title": "Measure retimed native teacher forcing against original native acoustic histories",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 5,
       "workflows": [
         "phosphor-voice-native-duration-teacher-feedback"
       ],
-      "note": "All 11 matched provider-relative admitted and reachable refreshed fitting trajectories. Exact audited frozen CPU Talker and original E2 adapter compare ordinary source-history and retimed-history latent, code and residual accuracy, then save actual native feedback for the next shared joint acoustic and duration fit. This component diagnostic has no held or free-speech claim."
+      "note": "All 11 matched provider-relative admitted and reachable refreshed fitting trajectories. Exact audited frozen CPU Talker and original E2 adapter compare ordinary source-history and retimed-history latent, code and residual accuracy, then save actual native feedback for the next shared joint acoustic and duration fit. This component diagnostic has no held or free-speech claim. Actual11/11 completed. Original-history predicted native codes629/660 vs retimed302/672, target CPU original code ceiling exact672/672, mean normalized latent MAE .00555→.37939. This demonstrates acoustic teacher inconsistency under retiming and motivates joint frame residual and timing training."
+    },
+    {
+      "id": "parity-native-joint-duration-readout",
+      "title": "Fit shared joint native timing and acoustic frame residual with codec and original-history retention",
+      "status": "waiting",
+      "estimate_minutes": 15,
+      "workflows": [
+        "phosphor-voice-native-joint-duration-readout"
+      ],
+      "note": "Use all 11 refreshed admitted actual target histories, frozen native adapter, 20 exposures per grade (220 updates), both target latent/codec residual and active-style original source replay. Exact zero controls verified separately; cached CPU native teacher feedback and GPU adapter component fit, with free native decoding and independent held qualification still required."
+    },
+    {
+      "id": "parity-native-duration-repaired-feedback",
+      "title": "Measure actual native acoustic feedback on every repaired target admitted by independent gates",
+      "status": "waiting",
+      "estimate_minutes": 8,
+      "workflows": [
+        "phosphor-voice-native-duration-repaired-feedback"
+      ],
+      "note": "Wait sealed independent repaired duration and cursor decisions. Apply same CPU float32 teacher history and frozen adapter diagnostic to all admitted examples, including genuine breath, fear, teasing and laughter fitting sources. Preserve zero admission if gates fail; no held qualification claim."
     },
     {
       "id": "deploy",

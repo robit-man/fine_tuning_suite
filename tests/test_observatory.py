@@ -551,6 +551,25 @@ def test_parallel_stage_estimates_use_the_longest_active_path(monkeypatch):
     assert curriculum["remaining_seconds"] == 190
 
 
+
+def test_longer_unmeasured_parallel_stage_retains_live_fit_eta(monkeypatch):
+    monkeypatch.setattr(time, "time", lambda: 1000)
+    store = Store()
+    store.curriculum({"id": "voice", "stages": [
+        {"id": "fit"}, {"id": "capture", "estimate_minutes": 3},
+        {"id": "review", "estimate_minutes": 2},
+    ]})
+    for step in range(4):
+        store.report({"workflow": "fit", "curriculum": "voice", "stage": "fit", "kind": "train",
+                      "done": step, "total": 10, "time": 970 + step * 10})
+    store.report({"workflow": "capture", "curriculum": "voice", "stage": "capture",
+                  "status": "running", "time": 1000})
+    curriculum = store.view()["curricula"][0]
+    assert curriculum["remaining_seconds"] == 300
+    assert curriculum["measured_seconds"] == 70
+    assert curriculum["planned_seconds"] == 230
+
+
 def test_running_eta_is_partial_while_linked_scoring_is_pending(monkeypatch):
     monkeypatch.setattr(time, "time", lambda: 1000)
     store = Store()

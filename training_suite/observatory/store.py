@@ -222,7 +222,7 @@ class Store:
         that supplied it.
         """
         stages, measured, planned, known = [], 0.0, 0.0, True
-        running_estimate = (0.0, 0.0)
+        running_total = running_measured = 0.0
         active = [w for w in workflows.values() if w.get("curriculum") == curriculum["id"]]
         for stage in curriculum.get("stages", []):
             stage = dict(stage)
@@ -314,13 +314,17 @@ class Store:
             else:
                 known = False
             if stage.get("status") == "running":
-                running_estimate = max(running_estimate, (stage_measured, stage_planned), key=sum)
+                running_total = max(running_total, stage_measured + stage_planned)
+                running_measured = max(running_measured, stage_measured)
             else:
                 measured += stage_measured
                 planned += stage_planned
             stages.append(stage)
-        measured += running_estimate[0]
-        planned += running_estimate[1]
+        # Parallel stages share elapsed time. The longest active path sets the
+        # total, while measured work remains visible even if an unmeasured
+        # concurrent stage has the longer planned estimate.
+        measured += running_measured
+        planned += max(0.0, running_total - running_measured)
         running = [w for w in active if w["status"] in ("running", "waiting") and w.get("kind") != "server"]
         last = max((w.get("updated", 0) for w in active if w.get("kind") != "server"), default=None)
         return {**curriculum, "stages": stages, "remaining_seconds": round(measured + planned),

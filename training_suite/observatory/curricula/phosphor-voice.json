@@ -9455,6 +9455,16 @@
       "note": "Reuse exact original raw reference and cached original PCM speaker vectors (both frozen external CAM++ and ECAPA). Compare source-lock/adaptive/final, prior/recovered gain-aware monitoring, and dense 100/200 actual default waveforms against same authentic stored three-reference enrollment and baked centroid. Existing paired stock-relative gate unchanged. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-enrollment-comparison-expanded.0U0slbwL 382 logical actual default comparisons complete. Matched eight provider-default controls combined CAM baseline .5867→.6043/.6047 dense100/200, ECAPA .4128→.4072/.3927. Six native default combined CAM .5871→.5880/.5855 and ECAPA .3826→.3831/.3784. Genuine enrollment resemblance remains near/improved baseline in CAM, small ECAPA drift; paired voice gate unchanged."
     },
     {
+      "id": "parity-native-e2-provider-rich-replay",
+      "title": "Provider-rich incremental acoustic fitting with balanced original replay",
+      "status": "waiting",
+      "estimate_minutes": 90,
+      "workflows": [
+        "phosphor-voice-native-e2-provider-rich-replay"
+      ],
+      "note": "Pinned 767 distinct fitting sources: 336 original provider (all 273 newly recovered plus 63 original), 336 balanced historical human replay (112 each LibriTTS, ESD, Expresso, spread across 22 speakers and all present styles), 95 original native stock; identical 249 internal. 672 measured updates plus 336 stock repeats, one native rehearsal after two measured sources, total1008. Exact already measured gain-aware features reused. Prior full corpus/active current fit retained. Warmstart to be selected using independent actual full earlier checkpoint and late dense evidence; reduced .00005 LR proposed to protect native identity. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-replay.NAdPBzia"
+    },
+    {
       "id": "deploy",
       "title": "Run blind listening and live voice tests, then deploy",
       "status": "planned"

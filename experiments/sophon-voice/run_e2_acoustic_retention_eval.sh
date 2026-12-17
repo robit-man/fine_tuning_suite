@@ -80,7 +80,14 @@ render)
         audit=/eval/fine-tuning-suite/sophon-voice/receipts/native-latent-scheduled-replay.mX6V5y/audit.json
         model=/eval/fine-tuning-suite/phosphor-prism/receipts/prism-harness-audio-buffer-recovery.ZssO13/model
         touch "$q/render.log"
-        docker gpu run --owner "$worker" --gpu "$FIT_UUID" --vram-mib "$FIT_MIB" --ttl 120 --expected-duration 600 +            --justification "Actual acoustic $arm checkpoint waveform qualification on all identical internal sources" +            --ready-timeout 180 --ready-command "test -s '$q/$arm/ready.json'" -- +            /bin/bash -c 'printf "%s\n" "$$" >"$1";shift;exec "$@"' _ "$q/worker.pid" +            "$native" -u -c 'import runpy,sys;sys.path.append(sys.argv.pop(1));sys.argv.pop(0);runpy.run_path(sys.argv[0],run_name="__main__")' +            "$PWD/.venv-test/lib/python3.12/site-packages" "$script" capture --root "$q" --fit "$fit" +            --audit "$audit" --model "$model" --upstream "$PWD/runs/sophon-omni-native/intake/sophon" +            --checkpoint-sha256 "$pin" --gpu "$FIT_UUID" --memory-mib "$((FIT_MIB-500))" >>"$q/render.log" 2>&1 &
+        docker gpu run --owner "$worker" --gpu "$FIT_UUID" --vram-mib "$FIT_MIB" --ttl 120 --expected-duration 600 \
+            --justification "Actual acoustic $arm checkpoint waveform qualification on all identical internal sources" \
+            --ready-timeout 180 --ready-command "test -s '$q/$arm/ready.json'" -- \
+            /bin/bash -c 'printf "%s\n" "$$" >"$1";shift;exec "$@"' _ "$q/worker.pid" \
+            "$native" -u -c 'import runpy,sys;sys.path.append(sys.argv.pop(1));sys.argv.pop(0);runpy.run_path(sys.argv[0],run_name="__main__")' \
+            "$PWD/.venv-test/lib/python3.12/site-packages" "$script" capture --root "$q" --fit "$fit" \
+            --audit "$audit" --model "$model" --upstream "$PWD/runs/sophon-omni-native/intake/sophon" \
+            --checkpoint-sha256 "$pin" --gpu "$FIT_UUID" --memory-mib "$((FIT_MIB-500))" >>"$q/render.log" 2>&1 &
         pid=$!
         ready=0
         while kill -0 "$pid" 2>/dev/null; do
@@ -95,7 +102,8 @@ render)
         status=0
         wait "$pid" || status=$?
         if [[ -s "$q/worker.pid" ]]; then
-            python3 -m training_suite.observatory.release_gpu_scope --owner "$worker" --gpu "$FIT_UUID" +                --worker-pid "$(cat "$q/worker.pid")" --out "$q/released.json" >"$q/release.log" 2>&1
+            python3 -m training_suite.observatory.release_gpu_scope --owner "$worker" --gpu "$FIT_UUID" \
+                --worker-pid "$(cat "$q/worker.pid")" --out "$q/released.json" >"$q/release.log" 2>&1
             printf '\n- Broker confirmed GPU %s release after acoustic %s replay exit %s.\n' "$FIT_INDEX" "$arm" "$status" >>/work/chat/gpu-use.md
         fi
         ((status==0))
@@ -120,10 +128,13 @@ words)
     if ((count>0)); then
         touch "$lex/ctc.log" "$lex/whisper.log"
         obs ctc status=running done=0 "total=$count" 'title=Independent CTC transcript'
-        .venv-test/bin/python -u "$exp/audit_opening_breath.py" align --device cpu --model "$aligner/wav2vec2" --aligner "$aligner/aligner.json" +            --aligner-sha256 "$aligner_sha" --inputs "$lex/ctc-input.json" --inputs-sha256 "$(sha256sum "$lex/ctc-input.json"|cut -d' ' -f1)" +            --out "$lex/ctc" --include-word-offsets --progress >"$lex/ctc.log" 2>&1 &
+        .venv-test/bin/python -u "$exp/audit_opening_breath.py" align --device cpu --model "$aligner/wav2vec2" --aligner "$aligner/aligner.json" \
+            --aligner-sha256 "$aligner_sha" --inputs "$lex/ctc-input.json" --inputs-sha256 "$(sha256sum "$lex/ctc-input.json"|cut -d' ' -f1)" \
+            --out "$lex/ctc" --include-word-offsets --progress >"$lex/ctc.log" 2>&1 &
         first=$!
         obs whisper status=running done=0 "total=$count" 'title=Independent Whisper transcript'
-        .venv-test/bin/python -u "$exp/shard_playback_word_audit.py" --workers 4 --catalog "$lex/whisper-input.json" +            --catalog-sha256 "$(sha256sum "$lex/whisper-input.json"|cut -d' ' -f1)" --asr "$asr" --asr-sha256 "$asr_sha" --out "$lex/whisper.json" >"$lex/whisper.log" 2>&1 &
+        .venv-test/bin/python -u "$exp/shard_playback_word_audit.py" --workers 4 --catalog "$lex/whisper-input.json" \
+            --catalog-sha256 "$(sha256sum "$lex/whisper-input.json"|cut -d' ' -f1)" --asr "$asr" --asr-sha256 "$asr_sha" --out "$lex/whisper.json" >"$lex/whisper.log" 2>&1 &
         second=$!
         while kill -0 "$first" 2>/dev/null || kill -0 "$second" 2>/dev/null; do
             c=$(awk -F/ '$1~/^[0-9]+$/ {v=$1} END{print v+0}' "$lex/ctc.log")
@@ -179,7 +190,8 @@ speaker)
     verify_affect_scoring_assets >"$q/speaker-assets.log"
     total=$(jq '(.members|length)+(.reference_members|length)' "$q/lexical/plan.json")
     obs speaker status=running done=0 "total=$total" 'log=External CAM++ and held ECAPA teacher checks on matched original-level waveform. Exact old speaker pairs are reused.'
-    .venv-test/bin/python -u "$exp/score_e2_acoustic_retention_speaker.py" --root "$q" --teacher "$ecapa" +        --teacher-manifest "$speaker_assets/teacher.json" --cam "$speaker" --cam-sha256 "$speaker_sha" --previous "$prior" >"$q/speaker.log" 2>&1 &
+    .venv-test/bin/python -u "$exp/score_e2_acoustic_retention_speaker.py" --root "$q" --teacher "$ecapa" \
+        --teacher-manifest "$speaker_assets/teacher.json" --cam "$speaker" --cam-sha256 "$speaker_sha" --previous "$prior" >"$q/speaker.log" 2>&1 &
     pid=$!
     while kill -0 "$pid" 2>/dev/null; do
         n=$(grep -c '^speaker ' "$q/speaker.log" || true)

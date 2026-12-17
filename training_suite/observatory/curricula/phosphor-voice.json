@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1702,
+  "revision": 1708,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -8414,6 +8414,77 @@
         "phosphor-harness-prism-client-compat"
       ],
       "note": "0.4.49 published and exact public package verified. 229 tests and eight subtests pass. Fix legacy Prism client reasoning argument, recover enabled failed units on update and select physical microphone when default is a monitor. Local installed ready flag and real microphone stream confirmed, no restarts. Original USB microphone disappeared after the host failure; fallback analog route active, physical spoken turn not measured. /eval/fine-tuning-suite/phosphor-prism/receipts/phosphor-prism-client-compat.XpmEsn0F"
+    },
+    {
+      "id": "parity-native-continuous-pitch-screen",
+      "title": "Measure continuous source waveform pitch and learned expressive trajectories",
+      "status": "running",
+      "estimate_minutes": 10,
+      "workflows": [
+        "phosphor-voice-native-continuous-pitch-screen",
+        "phosphor-voice-native-continuous-pitch-words",
+        "phosphor-voice-native-continuous-pitch-ctc",
+        "phosphor-voice-native-continuous-pitch-whisper",
+        "phosphor-voice-native-continuous-pitch-speaker"
+      ],
+      "note": "Source-authority decoder fit missed actual pitch control. Screen one uninterrupted R3 state per original PCM utterance across fixed signed commands and the frozen learned light/strong provider trajectories. Preserve all emitted audio and startup latency, measure actual word/terminal retention, physical pitch, peak and packet modulation. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-continuous-pitch-screen.8KZhR8ST Fixed 308 attempts, 287 acoustic admissions including 44 zeros, median physical pitch error .06 st and signed response 1.00. Frozen dynamic 138 actual outputs, median physical error .537 st; startup support 80–120 ms and actual flush retained. 493 logical comparisons speaker scored. Independent Whisper running."
+    },
+    {
+      "id": "parity-native-continuous-provider-grade-policy",
+      "title": "Learn provider-grade pitch trajectories through measured continuous waveform response",
+      "status": "running",
+      "estimate_minutes": 6,
+      "workflows": [
+        "phosphor-voice-native-continuous-grade-fit",
+        "phosphor-voice-native-continuous-grade-replay",
+        "phosphor-voice-native-continuous-grade-words",
+        "phosphor-voice-native-continuous-grade-ctc",
+        "phosphor-voice-native-continuous-grade-whisper",
+        "phosphor-voice-native-continuous-grade-speaker",
+        "phosphor-voice-native-continuous-grade-acoustic"
+      ],
+      "note": "Fixed continuous physical pitch achieved median 0.06 st error (287/308 acoustic admissions including zero). Dynamic frozen grade median 0.537 st frame error, preserve complete flush and approximately 80–120 ms first-output support. Estimate general actuator response and train provider-grade cue trajectories on fitting families. Select on actual waveform pitch, voice support and grade ordering, then independently qualify words. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-continuous-provider-grade-policy.diicksKK Completed 48 CPU epochs, selected epoch12 using actual calibration score 3.36183 versus 3.48542. All 138 rendered and independent ASR complete. Separate grade word retention only 7/14, no promotion. Independently measured endpoints and original-level pitch route comparison pending. All 138 actual outputs have absolute word and speaker checks; 68 both exact, 128 final-word support, no full-scale or oversampled clipping. Separate speaker CAM++ .873 and ECAPA .744. Relative word retention 7/14. Need better articulation before promotion."
+    },
+    {
+      "id": "parity-native-continuous-harmonicity-screen",
+      "title": "Measure uninterrupted breathiness and harmonicity control on stock native PCM",
+      "status": "running",
+      "estimate_minutes": 10,
+      "workflows": [
+        "phosphor-voice-native-continuous-hnr-screen",
+        "phosphor-voice-native-continuous-hnr-words",
+        "phosphor-voice-native-continuous-hnr-positive-extension",
+        "phosphor-voice-native-continuous-hnr-decision",
+        "phosphor-voice-native-continuous-hnr-ctc",
+        "phosphor-voice-native-continuous-hnr-whisper",
+        "phosphor-voice-native-continuous-hnr-speaker"
+      ],
+      "note": "Extend the independently word-retaining three-period component to 44 original source contexts with frozen buffered pitch, signed residual gain and smooth headroom. Whole-waveform local and global acoustic response with unvoiced and zero identities. Preserve all misses; use only fitting families for subsequent cue policy. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-continuous-harmonicity-screen.nLZMGEUm 308 signed stock samples and 264 positive extension samples completed. Three-period median actual +12 dB response 2.56 dB and -12 response -5.48 dB; six-period positive +12 response 3.31 dB. Independent word admission queued behind measured active ASR work. All 572 waveform probes complete, 426 acoustic admissions including zero. 382 distinct admitted PCM word audit is active. Six-period +12 dB admitted 27/44, twelve-period +12 dB 25/44; corresponding median measured response +3.31/+3.12 dB."
+    },
+    {
+      "id": "parity-native-continuous-provider-harmonicity-policy",
+      "title": "Learn provider-grade breathiness from measured continuous harmonic response",
+      "status": "running",
+      "estimate_minutes": 10,
+      "workflows": [
+        "phosphor-voice-native-continuous-hnr-grade-fit",
+        "phosphor-voice-native-continuous-hnr-grade-replay",
+        "phosphor-voice-native-continuous-hnr-grade-words",
+        "phosphor-voice-native-continuous-hnr-grade-speaker"
+      ],
+      "note": "Physical response screens complete, waiting for independently retained original-level word targets before learning. Fit on family-disjoint stock word HNR curves and render the reserved native calibration with actual acoustic and voice-retention guards. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-continuous-provider-harmonicity-policy.ZSJt6Ppa Fit supervisor waits for complete independently word- and speaker-checked physical probes; then 80 CPU epochs and actual native waveform calibration. Word/identity supervisors wait on the frozen replay."
+    },
+    {
+      "id": "parity-native-voiced-aligned-continuous-pitch",
+      "title": "Preserve native articulation using phase-aligned voiced-only continuous pitch",
+      "status": "running",
+      "estimate_minutes": 10,
+      "workflows": [
+        "phosphor-voice-native-voiced-aligned-pitch",
+        "phosphor-voice-native-voiced-aligned-pitch-words",
+        "phosphor-voice-native-voiced-aligned-pitch-speaker"
+      ],
+      "note": "Full continuous phase-vocoder response moved actual pitch accurately but word and clone retention still miss. Test generic bounded envelope alignment followed by inside-voicing phase alignment and exact duration/unvoiced preservation across all same fixed controls and grades, including misses. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-voiced-aligned-continuous-pitch.31FVh77g All 402 adjusted targets attempted, 400 emitted and 299 acoustically admitted. Median fixed voice retention .793 vs direct .873; signed pitch ratio .994. Grade .785 vs direct .889; oversampled peak median -4.845 dBFS. Both clocks queued behind prior active continuous pitch word audit to reuse complete receipts."
     },
     {
       "id": "deploy",

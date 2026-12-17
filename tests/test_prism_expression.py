@@ -630,3 +630,21 @@ def test_contextual_affect_loader_requires_pinned_words_and_complete_control_cov
     evidence.write_text("".join(f"{digest(path)}  {path}\n" for path in files))
     with pytest.raises(ValueError, match="lacks admitted delivery controls"):
         load_affect_selection_examples(tmp_path, digest(evidence))
+
+
+def test_balanced_learned_affects_keep_action_replay_and_cover_all_styles_and_grades():
+    from fit_prism_receipt_adapter import balanced_affect_selection_cycle, affect_selection_bucket
+    from training_suite.sophon_affect import STYLES, GRADES
+
+    examples = [ExpressionExample(f"{style}-{grade}", "train", style, 2, "audio", b"", "Request", "Words.",
+                                  f"[affect={style}:{grade}] Words.", "conversational_reply", affect_enabled=True)
+                for style in STYLES for grade in GRADES]
+    examples.append(ExpressionExample("neutral", "train", "neutral", 2, "audio", b"", "Request", "Words.",
+                                      "Words.", "conversational_reply", affect_enabled=True))
+    base = ACOUSTIC_CYCLE + ("expression", "expression_tools") * 3 + ("expression_text",) * 2
+    cycle = balanced_affect_selection_cycle(base, examples, 7)
+    assert len(cycle) % len(base) == 0
+    assert [category.split("/")[0] for category in cycle] == list(base) * (len(cycle) // len(base))
+    for lane in ("expression", "expression_tools", "expression_text"):
+        expected = {affect_selection_bucket(lane, sample) for sample in examples}
+        assert {category for category in cycle if category.startswith(lane + "/")} == expected

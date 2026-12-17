@@ -65,12 +65,12 @@ def assistant_target_loss(model, ids, target_start, *, target_logits_only=False)
     return model(input_ids=ids, labels=labels, use_cache=False).loss
 
 
-def train(args, updates, validation, *, target_logits_only=False, loss_weights=None, backward_target=None):
+def train(args, updates, validation, *, target_logits_only=False, loss_weights=None, backward_target=None, assess=None):
     import torch
     from peft import get_peft_model_state_dict, set_peft_model_state_dict
     from probe_ornith_lora import load_trainable
 
-    gpu, _, model, targets, trainable = load_trainable(args.snapshot, allocator_mib=args.allocator_mib)
+    gpu, tokenizer, model, targets, trainable = load_trainable(args.snapshot, allocator_mib=args.allocator_mib)
     optimizer = torch.optim.AdamW(trainable.values(), lr=args.learning_rate)
     model.eval()
     checkpoint = args.out / "optimizer.pt"
@@ -100,6 +100,8 @@ def train(args, updates, validation, *, target_logits_only=False, loss_weights=N
         completed, initial, records = data["step"], data["initial"], data["records"]
     else:
         completed, initial, records = 0, evaluate(), []
+        if assess is not None:
+            assess(model, tokenizer, "reference")
         save_state(completed, initial, records)
     for step, batch in enumerate(updates[completed:], start=completed + 1):
         optimizer.zero_grad()
@@ -128,6 +130,8 @@ def train(args, updates, validation, *, target_logits_only=False, loss_weights=N
         save_state(step, initial, records)
         print(json.dumps(record), flush=True)
     model.save_pretrained(args.out / "adapter")
+    if assess is not None:
+        assess(model, tokenizer, "candidate")
     report = {"gpu_uuid": gpu, "updated_modules": targets, "updates": len(records),
               "validation_loss_before": initial, "validation_loss_after": evaluate(),
               "peak_cuda_reserved_bytes": torch.cuda.max_memory_reserved(),

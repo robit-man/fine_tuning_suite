@@ -90,6 +90,39 @@ def expression_sampling_kind(lane, sample):
     return f"{lane}/{bucket}"
 
 
+def affect_selection_bucket(lane, sample):
+    """Keep all supported style/grade targets visible independently of provider frequency."""
+    from training_suite.sophon_affect import split_affect
+
+    cue, _ = split_affect(sample.response)
+    return f"{lane}/{cue.style}:{cue.grade}" if cue else f"{lane}/neutral"
+
+
+def balanced_affect_selection_cycle(cycle, examples, seed):
+    """Retain the original acoustic/action replay ratio while interleaving learned control grades."""
+    counts = Counter(cycle)
+    lanes = [lane for lane in ("expression", "expression_tools", "expression_text") if counts[lane]]
+    pools = {}
+    rng = random.Random(seed)
+    for lane in lanes:
+        categories = {affect_selection_bucket(lane, sample) for sample in examples
+                      if lane != "expression_tools" or sample.task == "conversational_reply"}
+        if not categories:
+            raise ValueError(f"No admitted contextual delivery targets for {lane}")
+        pools[lane] = sorted(categories)
+        rng.shuffle(pools[lane])
+    rounds = max(math.ceil(len(pool) / counts[lane]) for lane, pool in pools.items())
+    offsets = Counter()
+    result = []
+    for lane in cycle * rounds:
+        if lane in pools:
+            result.append(pools[lane][offsets[lane] % len(pools[lane])])
+            offsets[lane] += 1
+        else:
+            result.append(lane)
+    return tuple(result)
+
+
 def group_first_expression_indices(train, indices, seed, *, role_pairs_first=False):
     """Replace only expression slots, using every recording before revisiting a recording in its bucket."""
     lanes = {}
@@ -750,7 +783,10 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             cycle += ("expression_text",) * 2
             if args.expression_text_tool_context:
                 recipe["expression_text_tool_context"] = True
-        if args.expression_balance_cues:
+        if args.affect_selection_receipt:
+            cycle = balanced_affect_selection_cycle(cycle, expression["train"], args.seed)
+            recipe["affect_selection_sampling"] = "balanced_style_grade_with_original_rehearsal_ratio"
+        elif args.expression_balance_cues:
             cycle = balanced_expression_cycle(cycle)
         if args.expression_group_first:
             recipe["expression_recording_schedule"] = (
@@ -878,7 +914,9 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
                     section=int(sample.input_sha256[:8], 16) + int(tools is not None),
                     tokens=recipe["expression_echo_tokens"],
                 )
-            if args.expression_balance_cues:
+            if args.affect_selection_receipt:
+                kind = affect_selection_bucket(kind, sample)
+            elif args.expression_balance_cues:
                 kind = expression_sampling_kind(kind, sample)
             if contrast is not None:
                 contrast = tuple(cache_acoustic_target(value) for value in contrast)
@@ -918,7 +956,9 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
 
             for sample in expression["train"]:
                 kind = "expression_text"
-                if args.expression_balance_cues:
+                if args.affect_selection_receipt:
+                    kind = affect_selection_bucket(kind, sample)
+                elif args.expression_balance_cues:
                     kind = expression_sampling_kind(kind, sample)
                 train.append(expression_transcript_target(
                     backplane, profile["system_prompt"], sample, transcript_tools, kind,

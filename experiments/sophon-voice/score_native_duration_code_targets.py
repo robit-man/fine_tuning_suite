@@ -148,6 +148,11 @@ def decision(args):
                    'edited_word_timing_supported':bool(edited) and all(all(word['actual_ms'][clock] is not None for clock in ('ctc','whisper')) for word in edited),
                    'actual_timing_error_improved_both':timing,'paired_identity':voice['cam']>=.98 and voice['ecapa']>=.98,
                    'no_peak_breach':measured['full_scale_samples']==0 and measured['oversampled_peak_dbfs']<=0}
+            if report.get('diagnostic'):
+                case['route'] = take['route']
+                case['acoustic_checks_passed'] = all(gates.values())
+                gates['native_frame_route'] = take['route'] in ('native-prior', 'native-refined')
+                case['residual_mse'] = take['residual_mse']
             case.update(gates=gates,passed=all(gates.values()),baseline_edits=base_edit,candidate_edits=edits,voice=voice,
                         timing=stats,observations=observations,packet_db={'baseline':base_audio['packet_modulation_db'],'candidate':measured['packet_modulation_db']})
             if case['passed']:coverage[(row['style'],grade)]+=1

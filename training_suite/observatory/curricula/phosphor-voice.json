@@ -9896,7 +9896,7 @@
     {
       "id": "parity-native-duration-code-targets",
       "title": "Trainable native duration code target feasibility with protected lexical and voice identity",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 30,
       "workflows": [
         "phosphor-voice-native-duration-code-targets-register",
@@ -9905,7 +9905,20 @@
         "phosphor-voice-native-duration-code-targets-speaker",
         "phosphor-voice-native-duration-code-targets-decision"
       ],
-      "note": "Prior direct native grade duration unchanged; prior global condition and continuous/probability timing fits missed word guards. Register 48 original fitting-only provider/stock word-aligned scripts, exclude all earlier held partitions and fresh held text. Prospectively select one per 15 available styles, nine distinct scripts; missing cadence/intimate/restraint recorded. Construct exact representable monotone code retiming by protecting lexical word edges and choosing acoustically stable interiors, then inverse fit native latents to retimed exact code and original residual. Render with approved E2 estimator and pinned native adapter/HiFT/voice. Independently check original and target words, timing, code trace, paired CAM/ECAPA, peaks. No shared training until targets qualify."
+      "note": "Actual pilot 30 grades: 12 unrepresentable, 18 captured with every target code exact. Independent checks qualified 0: all 18 missed paired CAM/ECAPA identity, 13 missed both-clock timing improvement, five missed candidate dual-word exactness. Preserve 48 registered fitting-only sources, all 21 exclusions and every pilot result. No shared fitting from these targets."
+    },
+    {
+      "id": "parity-native-duration-conditioning-diagnostic",
+      "title": "Separate timing edit and native inverse acoustic reconstruction effects",
+      "status": "running",
+      "estimate_minutes": 20,
+      "workflows": [
+        "phosphor-voice-native-duration-conditioning-render",
+        "phosphor-voice-native-duration-conditioning-words",
+        "phosphor-voice-native-duration-conditioning-speaker",
+        "phosphor-voice-native-duration-conditioning-decision"
+      ],
+      "note": "Matched explanation of all 18 previously rendered native timing targets. Verify the direct conditioning control reproduces each baseline byte for byte. Compare direct retimed original conditioning and predetermined higher source-residual native inverse fit against prior exact native code reconstruction. Score both clocks, word retention, identity and original-level PCM. Direct conditioning cannot qualify as a native training target. Keep approved model and user-facing services active."
     },
     {
       "id": "deploy",

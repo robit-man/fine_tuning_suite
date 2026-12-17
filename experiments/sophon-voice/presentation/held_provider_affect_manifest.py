@@ -57,8 +57,16 @@ def run(args):
         summary[arm] = {'registered': len(records), 'captured': len(present), 'exact': sum(row['both_transcripts_exact'] for row in present),
                         'finals': sum(row['final_word_supported'] for row in present), 'peak_breaches': sum(row['oversampled_peak_dbfs']>0 for row in present),
                         'ctc_edits': sum(row['word_edits'][0] for row in present), 'whisper_edits': sum(row['word_edits'][1] for row in present)}
-    data = {'scope': 'Prospectively registered 13-script matched direct provider/native grade comparison; archived held grade cohort reported separately.',
-            'summary': summary, 'grade_comparison': comparison['summaries']}
+    pins = {}
+    for line in (native / 'model-evidence.sha256').read_text().splitlines():
+        checksum, path = line.split(maxsplit=1)
+        for filename in ('e2/model.safetensors', 'affect-controls.json'):
+            if path.endswith('/model/' + filename):
+                pins[filename] = checksum
+    if set(pins) != {'e2/model.safetensors', 'affect-controls.json'}:
+        raise ValueError('Native comparison lacks exact model and learned-profile pins')
+    data = {'scope': 'Prospectively registered matched direct provider/native grade comparison; archived held grade cohort reported separately.',
+            'summary': summary, 'grade_comparison': comparison['summaries'], 'native_model_pins': pins}
     args.out.mkdir(mode=0o700, exist_ok=True)
     data_path = args.out / 'report-data.json'
     data_path.write_text(json.dumps(data, indent=2)+'\n')
@@ -104,16 +112,21 @@ def run(args):
                          'candidate':value(base+'/matches_provider_order',base+'/registered')})
     files = {'results':data_path, 'provider-clock':provider/'audibility.json', 'native-clock':native/'audibility.json',
              'paired-grade':native/'provider-word-target-comparison.json'}
-    manifest={'schema':1,'title':'Phosphor expressive voice · held provider comparison','date':'2026-12-17',
-              'scope':'Original-level direct 24 kHz PCM, prospectively held same-text provider and native controls; default Phosphor voice versus ElevenLabs Sarah; 13 new scripts, 39 clips per route. Ten additional archived held provider directions separately scored on the native route.',
-              'summary':'Full prospective playback is available. Direct native controls miss word-retention and grade-direction targets. In particular, the measured provider strong delivery has a median +0.48-second change from matched neutral, and current native utterance length is unchanged. Deployment remains the operator-approved checkpoint.',
+    captured = load(provider / 'capture-subscription-after.json')
+    date = captured['read_at'].split('T', 1)[0]
+    duration = comparison['summaries']['separate-validation']['utterance_axes']['duration_s']['strong']
+    held = comparison['summaries'].get('dev', {}).get('scripts', 0)
+    baseline, candidate = summary['provider'], summary['native']
+    manifest={'schema':1,'title':'Phosphor expressive voice · held provider comparison','date':date,
+              'scope':f'Original-level direct 24 kHz PCM, prospectively held same-text provider and native controls. {len(cases)} new scripts, {baseline["registered"]} registered clips per route. {held} archived held provider directions separately scored on the native route.',
+              'summary':f'Full prospective playback is available. Original provider and native word-exact counts are {baseline["exact"]}/{baseline["registered"]} and {candidate["exact"]}/{candidate["registered"]}. Measured strong delivery median duration deltas from matching neutral are {duration["provider_median_delta"]:+.3f} s for provider and {duration["native_median_delta"]:+.3f} s for native. Direct control and naturalness decisions remain scoped to these measurements.',
               'arms':{'baseline':'ElevenLabs v4','candidate':'Phosphor native'},
-              'setup':[{'label':'Phosphor E2 SHA-256','value':'4f094c2a1f0190eb3fd33a338a9c559c556d13e52c714149f8806a55223fe5e3'},
-                       {'label':'Learned profile SHA-256','value':'6e87fce3e79b69b082dd093f883c540d6a9151f8c485fb1ed39b687b9e0494e6'},
+              'setup':[{'label':'Phosphor E2 SHA-256','value':pins['e2/model.safetensors']},
+                       {'label':'Learned profile SHA-256','value':pins['affect-controls.json']},
                        {'label':'Provider reference','value':'ElevenLabs Sarah, same voice and text within each grade triplet; direct synthesis.'},
-                       {'label':'Cohort','value':'39 prospectively registered and captured clips per matched route; 60 native overall including 21 archived-direction clips.'}],
+                       {'label':'Cohort','value':f'{baseline["registered"]} registered clips per matched prospective route; {len(naudio)} native overall.'}],
               'sources':{key:{'label':key.replace('-',' '),'path':str(path.relative_to(root)),'sha256':digest(path)} for key,path in files.items()},
-              'metrics':rows,'audio':{'selection':'Complete 13 prospective mismatched-voice text triplets. All original-level native and provider tracks kept, no excluded examples.','examples':examples},
+              'metrics':rows,'audio':{'selection':f'Complete {len(cases)} prospective same-text triplets with different reference voices. All captured original-level native and provider tracks are retained.','examples':examples},
               'method':['Pre-registered new provider scripts excluded from all identified ancestral acoustic, affect and contextual source registrations.','CTC and Whisper independently align original PCM; unsupported words remain in denominators.',
                         'Praat pitch and HNR, measured original-level speech level, independently supported timing and sample duration. Grade differences measured against matching neutral within the same voice.'],
               'qualifications':[{'name':'Naturalness and expressiveness','detail':'Independent audible grade and naturalness judgments remain pending.'},{'name':'Contextual control selection','detail':'Native direct controls bypass conversational selection; separate fitting and deployed speech tests are underway.'},

@@ -9647,7 +9647,7 @@
     {
       "id": "parity-native-e2-acoustic-retention-repaired-stock-update100-monitor",
       "title": "Matched repaired-stock update 100 actual audio",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 8,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-repaired-stock-update100-monitor-render",
@@ -9659,7 +9659,7 @@
         "phosphor-voice-native-e2-acoustic-retention-repaired-stock-update100-monitor-levels",
         "phosphor-voice-native-e2-acoustic-retention-repaired-stock-update100-monitor-physical"
       ],
-      "note": "Fixed unchanged original-level sources, baseline and dual-word/identity/level/packet gates. Include all diagnostic cases; fitting history remains labeled fit. Original and changed target arms separately preserved."
+      "note": "Fixed unchanged original-level sources, baseline and dual-word/identity/level/packet gates. Include all diagnostic cases; fitting history remains labeled fit. Original and changed target arms separately preserved. Actual 34 complete: words 11/12 human,7/8 provider same,7/8 provider default,5/6 native, zero final losses. Same total 30/34 as matched control, one provider same→default retained shift. CTC9/3/7/3, Whisper4/2/7/2. Source CAM/ECAPA .7554/.6328 and .6587/.4546; paired .9886/.9740 and .9898/.9776, both≥.98 3/8 and2/6. Packet lower vs stock 33/34 compared with control29/34, direct matched change +.029 dB median and 16/34 lower. No peak violations. Estimated PESQ3.845/3.176/1.602/1.933. Strict gates still missed; no demonstrated overall matched superiority. Continue fixed full400 and1008. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-repaired-stock-update100-monitor.NipNeItq"
     },
     {
       "id": "parity-native-e2-acoustic-retention-repaired-stock-midpoint",

@@ -8,7 +8,7 @@ from safetensors.torch import load_file
 from training_suite.training.sophon_voice.duration_readout import DurationReadout, clock_features
 
 
-def attach_duration_readout(upstream, fit, checkpoint: Path):
+def attach_duration_readout(upstream, fit, checkpoint: Path, *, joint=False):
     """Use the worker's explicit affect cue and real native cursor state."""
     styles = tuple(fit['styles'])
     supported = {row['style'] for row in fit['coverage']}
@@ -20,9 +20,16 @@ def attach_duration_readout(upstream, fit, checkpoint: Path):
         initialize(core)
         engine = core.eng
         device = engine.cf.device
-        readout = DurationReadout(core.m.bos.numel(), len(styles), fit['rank'], upstream.S.NADV)
-        readout.load_state_dict(load_file(checkpoint), strict=True)
-        readout.to(device).eval().requires_grad_(False)
+        if joint:
+            from training_suite.training.sophon_voice.joint_duration_readout import JointDurationReadout
+
+            weights = JointDurationReadout(core.m.bos.numel(), core.m.mu.numel(), len(styles),
+                                           fit['rank'], upstream.S.NADV)
+        else:
+            weights = DurationReadout(core.m.bos.numel(), len(styles), fit['rank'], upstream.S.NADV)
+        weights.load_state_dict(load_file(checkpoint), strict=True)
+        weights.to(device).eval().requires_grad_(False)
+        readout = weights.duration if joint else weights
         active = torch.zeros(engine.B, len(styles), device=device)
         controls = {}
         for style in supported:
@@ -52,6 +59,15 @@ def attach_duration_readout(upstream, fit, checkpoint: Path):
         core.duration_vectors = controls
         core.m.adv.register_forward_hook(advance_hook)
         core.m.stop.register_forward_hook(stop_hook)
+        if joint:
+            native_sample = core.m.fm.sample
+
+            def sample_frames(hidden, temperature, retained):
+                original = native_sample(hidden, temperature, retained)
+                with torch.autocast(device_type=device.type, enabled=False):
+                    return weights.frames(hidden, state(), active, original, core.m.sd)
+
+            core.m.fm.sample = sample_frames
 
     def refresh_text(session, core, slot, cursor=0):
         cue = getattr(session, '_affect_cue', None)

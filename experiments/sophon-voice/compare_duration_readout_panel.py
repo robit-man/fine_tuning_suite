@@ -83,7 +83,7 @@ def compare(args):
     totals = summarize(rows)
     gates = {'all_registered_retained': all(row['passed'] for row in rows),
              'supported_provider_timing_improved_both': timing_passed}
-    result = {'scope': 'Complete held native direct affect PCM panel with experimental shared duration weights; original renderer, voice, E2, and Talker fixed. Both independent word and original-level peak checks. Provider-matched timing limited to available independent same-script word targets. No listening, identity, or deployment decision.',
+    result = {'scope': 'Complete held native direct affect PCM panel with experimental shared ' + args.component + ' weights; original renderer, voice, E2, and Talker fixed. Both independent word and original-level peak checks. Provider-matched timing limited to available independent same-script word targets. No listening, identity, or deployment decision.',
               'fit_sha256': args.fit_sha256, 'training_sha256': args.training_sha256, 'provider_sha256': args.provider_sha256,
               'reference_evidence_sha256': base_pin, 'candidate_evidence_sha256': candidate_pin, 'summary': totals,
               'active_styles': sorted(active), 'active_clips': sum(row['active_style'] for row in rows),
@@ -101,4 +101,5 @@ if __name__ == '__main__':
         parser.add_argument('--'+name, type=Path, required=True)
     for name in ('fit','training','provider'):
         parser.add_argument('--'+name+'-sha256', required=True)
+    parser.add_argument('--component', choices=('duration','joint-acoustic-duration'), default='duration')
     compare(parser.parse_args())

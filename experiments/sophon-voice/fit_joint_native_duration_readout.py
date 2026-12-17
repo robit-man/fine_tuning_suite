@@ -14,7 +14,7 @@ from safetensors.torch import load_file, save_file
 from audit_opening_breath import digest, read_pinned, write_json
 from audit_native_training_clock import fractional_clock
 from fit_native_duration_readout import objective as duration_objective
-from fit_talker_code_targets import emit
+from fit_talker_code_targets import code_margins, emit
 from training_suite.training.sophon_voice.decoder_alignment import _load_adapter
 from training_suite.training.sophon_voice.duration_readout import clock_features
 from training_suite.training.sophon_voice.joint_duration_readout import JointDurationReadout
@@ -52,23 +52,38 @@ def load_samples(args, feedback, adapter):
             sample['source_gpu_code_agreement'] = int((logits.argmax(-1) == sample['source_codes']).sum())
             sample['source_codes_gpu'] = logits.argmax(-1)
             sample['source_detail'] = detail.detach()
+            stock_logits, _, _ = emit(adapter, sample['source_predicted_frames'], len(sample['source_codes_gpu']))
+            sample['source_stock_logprobs'] = stock_logits.log_softmax(-1).detach()
+            sample['source_protected_codes'] = stock_logits.argmax(-1) == sample['source_codes_gpu']
+            sample['source_required_margin'] = code_margins(stock_logits, sample['source_codes_gpu']).clamp(0., .5)
             target_logits, _, _ = emit(adapter, sample['target_frames'], len(sample['target_codes']))
             sample['target_gpu_code_ceiling'] = int((target_logits.argmax(-1) == sample['target_codes']).sum())
         samples.append(sample)
     return samples
 
 
-def acoustic_loss(adapter, predicted, target, codes, residual, scale):
+def acoustic_loss(adapter, predicted, target, codes, residual, scale, *, protected=None):
     logits, _, detail = emit(adapter, predicted, len(codes))
     latent = F.smooth_l1_loss(predicted/scale, target/scale)
     lexical = F.cross_entropy(logits, codes)
     texture = F.smooth_l1_loss(detail, residual)
-    return latent + .15*lexical + .15*texture, {
-        'latent_loss': latent, 'codec_loss': lexical, 'residual_loss': texture,
-        'code_exact': (logits.argmax(-1) == codes).sum(), 'code_total': logits.new_tensor(len(codes))}
+    loss = latent + .15*lexical + .15*texture
+    terms = {'latent_loss': latent, 'codec_loss': lexical, 'residual_loss': texture,
+             'code_exact': (logits.argmax(-1) == codes).sum(), 'code_total': logits.new_tensor(len(codes))}
+    if protected is not None:
+        mask = protected['source_protected_codes']
+        margins = code_margins(logits, codes)
+        floor = protected['source_required_margin']
+        margin_loss = ((floor - margins).clamp_min(0.).square() * mask).sum() / mask.sum().clamp_min(1)
+        anchor = F.smooth_l1_loss(predicted/scale, protected['source_predicted_frames']/scale)
+        retention = F.kl_div(logits.log_softmax(-1), protected['source_stock_logprobs'], reduction='batchmean', log_target=True)
+        loss = .2*loss + anchor + .25*retention + margin_loss
+        terms.update(protected_lost=((logits.argmax(-1) != codes) & mask).sum(),
+                     protected_total=mask.sum(), margin_loss=margin_loss, stock_anchor_loss=anchor, stock_kl=retention)
+    return loss, terms
 
 
-def objective(module, adapter, sample):
+def objective(module, adapter, sample, protect_rehearsal=False, rehearsal_weight=.5):
     duration, timing = duration_objective(module.duration, sample)
     predicted = module.frames(sample['hidden'][:-1], sample['state'][:-1], sample['control'][:-1],
                               sample['native_frames'], sample['scale'])
@@ -77,8 +92,8 @@ def objective(module, adapter, sample):
     original = module.frames(sample['source_history_hidden'][:-1], sample['source_state'], sample['source_control'],
                              sample['source_predicted_frames'], sample['scale'])
     rehearsal, retention = acoustic_loss(adapter, original, sample['source_emitted_frames'], sample['source_codes_gpu'],
-                                         sample['source_detail'], sample['scale'])
-    loss = duration + changed + .5*rehearsal
+                                         sample['source_detail'], sample['scale'], protected=sample if protect_rehearsal else None)
+    loss = duration + changed + rehearsal_weight*rehearsal
     terms = {**{f'timing_{key}': value for key, value in timing.items()},
              **{f'directed_{key}': value for key, value in directed.items()},
              **{f'rehearsal_{key}': value for key, value in retention.items()}, 'loss': loss}
@@ -86,10 +101,10 @@ def objective(module, adapter, sample):
 
 
 @torch.no_grad()
-def evaluate(module, adapter, samples):
+def evaluate(module, adapter, samples, args):
     output = []
     for sample in samples:
-        _, terms = objective(module, adapter, sample)
+        _, terms = objective(module, adapter, sample, args.protect_rehearsal, args.rehearsal_weight)
         neutral = torch.zeros_like(sample['control'])
         predicted = module.frames(sample['hidden'][:-1], sample['state'][:-1], neutral[:-1],
                                   sample['native_frames'], sample['scale'])
@@ -121,7 +136,7 @@ def fit(args):
                                   len(styles), args.rank).cuda()
     args.out.mkdir(mode=0o700, parents=True, exist_ok=True)
     write_json(args.out/'ready.json', {'gpu': args.gpu, 'memory_mib': args.memory_mib, 'cases': len(samples)})
-    before = evaluate(module, adapter, samples)
+    before = evaluate(module, adapter, samples, args)
     optimizer = torch.optim.AdamW(module.parameters(), lr=args.rate, weight_decay=.01)
     random = Random(args.seed)
     exposures = Counter()
@@ -130,7 +145,7 @@ def fit(args):
             random.shuffle(samples)
         sample = samples[step % len(samples)]
         optimizer.zero_grad()
-        loss, _ = objective(module, adapter, sample)
+        loss, _ = objective(module, adapter, sample, args.protect_rehearsal, args.rehearsal_weight)
         if not torch.isfinite(loss):
             raise ValueError('Nonfinite native joint objective')
         loss.backward()
@@ -139,13 +154,14 @@ def fit(args):
         exposures[(sample['id'], sample['grade'])] += 1
         if step == 0 or (step+1) % 5 == 0:
             print(f'update {step+1}/{args.updates} {sample["id"]} {sample["grade"]} loss={float(loss):.6f}', flush=True)
-    after = evaluate(module, adapter, samples)
+    after = evaluate(module, adapter, samples, args)
     checkpoint = args.out/'joint-readout.safetensors'
     save_file({name: tensor.detach().cpu().contiguous() for name,tensor in module.state_dict().items()}, str(checkpoint))
     coverage = Counter((sample['style'], sample['grade']) for sample in samples)
     report = {'scope': 'Fitting-only joint shared duration and native latent frame residual using actual pinned CPU FP32 teacher feedback and original frozen E2 adapter on scoped CUDA. Original native history replay with active styles, neutral exact, actual target codec and mel residual supervision. Free generation and held validation separate.',
               'feedback_sha256': args.feedback_sha256, 'audit_sha256': feedback['audit_sha256'], 'profile_sha256': feedback['profile_sha256'],
               'gpu': args.gpu, 'memory_mib': args.memory_mib, 'styles': styles, 'rank': args.rank, 'updates': args.updates,
+              'protect_rehearsal': args.protect_rehearsal, 'rehearsal_weight': args.rehearsal_weight,
               'coverage': [{'style': style, 'grade': grade, 'cases': count} for (style,grade), count in sorted(coverage.items())],
               'exposures': [{'id': key, 'grade': grade, 'updates': count} for (key,grade), count in sorted(exposures.items())],
               'before': before, 'after': after, 'checkpoint_sha256': digest(checkpoint)}
@@ -154,7 +170,8 @@ def fit(args):
                               'directed_total': sum(row['directed_code_total'] for row in rows),
                               'rehearsal_codes': sum(row['rehearsal_code_exact'] for row in rows),
                               'rehearsal_total': sum(row['rehearsal_code_total'] for row in rows),
-                              'neutral_exact': sum(row['neutral_native_exact'] for row in rows)}
+                              'neutral_exact': sum(row['neutral_native_exact'] for row in rows),
+                              'protected_lost': sum(row.get('rehearsal_protected_lost',0) for row in rows)}
                       for label, rows in (('before',before),('after',after))}), flush=True)
 
 
@@ -169,4 +186,6 @@ if __name__ == '__main__':
     parser.add_argument('--rate', type=float, default=.001)
     parser.add_argument('--updates', type=int, required=True)
     parser.add_argument('--seed', type=int, default=20261217)
+    parser.add_argument('--protect-rehearsal', action='store_true')
+    parser.add_argument('--rehearsal-weight', type=float, default=.5)
     fit(parser.parse_args())

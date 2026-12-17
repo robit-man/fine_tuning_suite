@@ -10043,12 +10043,12 @@
     {
       "id": "parity-native-joint-duration-readout",
       "title": "Fit shared joint native timing and acoustic frame residual with codec and original-history retention",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 15,
       "workflows": [
         "phosphor-voice-native-joint-duration-readout"
       ],
-      "note": "Use all 11 refreshed admitted actual target histories, frozen native adapter, 20 exposures per grade (220 updates), both target latent/codec residual and active-style original source replay. Exact zero controls verified separately; cached CPU native teacher feedback and GPU adapter component fit, with free native decoding and independent held qualification still required."
+      "note": "Use all 11 refreshed admitted actual target histories, frozen native adapter, 20 exposures per grade (220 updates), both target latent/codec residual and active-style original source replay. Exact zero controls verified separately; cached CPU native teacher feedback and GPU adapter component fit, with free native decoding and independent held qualification still required. Completed actual 220 optimizer updates. Directed target code exact302→444/672, original rehearsal629→453/660, neutral11/11 exact. Reject severe native lexical retention regression; no free-speech promotion."
     },
     {
       "id": "parity-native-duration-repaired-feedback",
@@ -10059,6 +10059,16 @@
         "phosphor-voice-native-duration-repaired-feedback"
       ],
       "note": "Wait sealed independent repaired duration and cursor decisions. Apply same CPU float32 teacher history and frozen adapter diagnostic to all admitted examples, including genuine breath, fear, teasing and laughter fitting sources. Preserve zero admission if gates fail; no held qualification claim."
+    },
+    {
+      "id": "parity-native-joint-duration-protected-readout",
+      "title": "Protect original native codec margins while learning retimed acoustic frames",
+      "status": "waiting",
+      "estimate_minutes": 6,
+      "workflows": [
+        "phosphor-voice-native-joint-duration-protected-readout"
+      ],
+      "note": "Matched 220 fitting updates, same 11 actual targets, initial model/seed/adapter and rank. Preserve all baseline-correct native source code positions via source posterior and positive margin retention plus stock latent anchoring; increase retention objective weight to 4.0 while preserving target decoder feedback. Compare the full original fitting population before free native qualification."
     },
     {
       "id": "deploy",

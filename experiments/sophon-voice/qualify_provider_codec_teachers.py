@@ -72,6 +72,10 @@ def evaluate_teachers(root):
     words_evidence = load(root / 'lexical/decision.json')
     identity = load(root / 'speaker.json')
     variation = load(root / 'native-voice-variation.json')
+    attribution = load(root / 'voice-attribution.json')
+    if attribution['capture_sha256'] != digest(root / 'capture/summary.json'):
+        raise ValueError('Provider voice attribution belongs to another capture')
+    attribution_by_id = {row['id']: row for row in attribution['rows']}
     plan_pin = digest(root / 'lexical/plan.json')
     if words_evidence['plan_sha256'] != plan_pin or identity['plan_sha256'] != plan_pin:
         raise ValueError('Native provider teacher word and speaker evaluations mismatch')
@@ -113,9 +117,11 @@ def evaluate_teachers(root):
         teacher_measurements[name] = acoustic_wav(row['file'], row['pcm_sha256'], timing)
         gates = {'both_exact': audio['both_transcripts_exact'], 'final_word': audio['final_word_supported'],
                  'peak': audio['full_scale_samples'] == 0 and audio['oversampled_peak_dbfs'] <= 0.,
-                 'identity': all(scores[axis] >= thresholds[axis] for axis in thresholds)}
+                 'identity': all(scores[axis] >= thresholds[axis] for axis in thresholds),
+                 'native_affinity': attribution_by_id[name]['pcm_sha256'] == row['pcm_sha256'] and attribution_by_id[name]['toward_native']}
         teachers[name] = {'id': name, 'partition': row['partition'], 'gates': gates, 'qualified': all(gates.values()),
                           'edits': audio['word_edits'], 'timed_words': len(timing), 'voice': {axis: scores[axis] for axis in thresholds},
+                          'voice_attribution': attribution_by_id[name],
                           'pcm_sha256': row['pcm_sha256']}
     pairs = []
     for pair in registration['pairs']:
@@ -139,7 +145,7 @@ def evaluate_teachers(root):
                     c, d = native_plain[index][axis], native_directed[index][axis]
                     if c is not None and d is not None:
                         actual = float(d - c)
-                cells.append({'word': index, 'axis': label, 'target': expected, 'actual': actual, 'meaningful': abs(expected) >= MEANINGFUL[axis],
+                cells.append({'word': index, 'axis': label, 'target': expected, 'actual': actual, 'meaningful': bool(abs(expected) >= MEANINGFUL[axis]),
                               'correct_direction': actual is not None and actual * expected > 0})
         meaningful = [cell for cell in cells if cell['meaningful']]
         available = [cell for cell in cells if cell['actual'] is not None]
@@ -174,7 +180,7 @@ def evaluate_teachers(root):
     write_json(root / 'grade-decision.json', {'scope': 'Direct native code-only teacher qualification on full registered training reference pairs, with independent exact words, final spans, original peaks, measured original clone variability, and provider relative per-word F0, HNR and duration direction. Missing cells remain misses; no perceptual or release claim.',
                'registration_sha256': digest(root / 'registration.json'), 'capture_sha256': digest(root / 'capture/summary.json'),
                'word_sha256': digest(root / 'lexical/evidence.sha256'), 'identity_sha256': digest(root / 'speaker-evidence.sha256'),
-               'identity_thresholds': thresholds, 'teachers': list(teachers.values()), 'pairs': pairs, 'summary': summary})
+               'identity_thresholds': thresholds, 'attribution_sha256': digest(root / 'attribution-evidence.sha256'), 'teachers': list(teachers.values()), 'pairs': pairs, 'summary': summary})
 
 
 if __name__ == '__main__':

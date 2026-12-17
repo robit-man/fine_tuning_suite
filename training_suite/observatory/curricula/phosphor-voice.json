@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1722,
+  "revision": 1726,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -8562,8 +8562,8 @@
     {
       "id": "parity-native-expanded-causal-terminal-mel-fit",
       "title": "Fit expanded lexical terminal acoustic correction with original family reserves",
-      "status": "running",
-      "estimate_minutes": 20,
+      "status": "failed",
+      "estimate_minutes": 0,
       "workflows": [
         "phosphor-voice-native-expanded-causal-terminal-mel-fit",
         "phosphor-voice-native-expanded-causal-terminal-mel-replay",
@@ -8577,13 +8577,13 @@
         "phosphor-voice-native-expanded-causal-terminal-mel-held-words",
         "phosphor-voice-native-expanded-causal-terminal-mel-held-speaker"
       ],
-      "note": "Automatic follow-on once expanded contextual stock/causal acoustic teacher word and voice checks seal. Fit 103 original-only training scripts with original 6 internal and 7 separate family reserves. Fixed 12 epochs, 1236 update estimate. Repeat actual causal word/peak/identity selection. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-expanded-causal-terminal-mel-fit.COXsy575 Actual calibration selection and conditional independent held replay supervised automatically; no additional listening needed for these computational gates. Expanded fit completed 1236 updates with all 103 fitting examples and seven total independently verified repair teachers (four new). Fixed candidate PCM replay active. Original six internal and seven separate families excluded from optimization. All 327 fixed fitting and internal-calibration candidate waveforms emitted on unchanged original causal duration with exact source and teacher PCM verification; independent recognition active."
+      "note": "Automatic follow-on once expanded contextual stock/causal acoustic teacher word and voice checks seal. Fit 103 original-only training scripts with original 6 internal and 7 separate family reserves. Fixed 12 epochs, 1236 update estimate. Repeat actual causal word/peak/identity selection. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-expanded-causal-terminal-mel-fit.COXsy575 Actual calibration selection and conditional independent held replay supervised automatically; no additional listening needed for these computational gates. Expanded fit completed 1236 updates with all 103 fitting examples and seven total independently verified repair teachers (four new). Fixed candidate PCM replay active. Original six internal and seven separate families excluded from optimization. All 327 fixed fitting and internal-calibration candidate waveforms emitted on unchanged original causal duration with exact source and teacher PCM verification; independent recognition active. All 1,236 optimizer updates and 327 fully scored waveforms completed. No epoch admitted. Epoch 8 retained 99/103 fitting and 5/6 internal checks; same new first-word CTC error on the key script in every epoch. Separate seven-script reserve remains sealed. No release."
     },
     {
       "id": "parity-native-periodic-source-control",
       "title": "Measure independent periodic pitch and aperiodic harmonicity control on causal native speech",
-      "status": "running",
-      "estimate_minutes": 14,
+      "status": "done",
+      "estimate_minutes": 0,
       "workflows": [
         "phosphor-voice-native-periodic-source-screen",
         "phosphor-voice-native-periodic-source-words",
@@ -8591,22 +8591,68 @@
         "phosphor-voice-native-periodic-source-whisper",
         "phosphor-voice-native-periodic-source-speaker"
       ],
-      "note": "572 fixed acoustic probes on 44 corrected original voice scripts. Three-period source decomposition shifts only supported periodic energy and preserves its exact complementary original aperiodic speech; independent signed HNR perturbation. Fixed grid, all acoustic fails preserved and both word clocks and identity on admissions. Qualification before learned joint affect policy. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-periodic-source-screen.h7qndkFO All 572 fixed probes and 44 exact zero complete. Physical pitch median closely matches desired, but ±8 common voicing .52–.60, ±4 .67–.68. +12 dB command median actual HNR +2.54 dB. 264 distinct acoustic admissions under independent word and voice scoring; no strength qualification."
+      "note": "572 fixed acoustic probes on 44 corrected original voice scripts. Three-period source decomposition shifts only supported periodic energy and preserves its exact complementary original aperiodic speech; independent signed HNR perturbation. Fixed grid, all acoustic fails preserved and both word clocks and identity on admissions. Qualification before learned joint affect policy. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-periodic-source-screen.h7qndkFO All 572 fixed probes and 44 exact zero complete. Physical pitch median closely matches desired, but ±8 common voicing .52–.60, ±4 .67–.68. +12 dB command median actual HNR +2.54 dB. 264 distinct acoustic admissions under independent word and voice scoring; no strength qualification. All 572 probes, 264 distinct new admitted waveforms independently verified. At ±4 dB fixed HNR commands separate validation retained 7/7 each with median paired identity above .988 in both encoders. Strong pitch and extreme HNR miss support or identity. Broad control gate remains open."
     },
     {
       "id": "parity-native-provider-codec-teachers",
       "title": "Verify provider-style acoustic teachers reconstructed in the original native voice",
-      "status": "running",
-      "estimate_minutes": 14,
+      "status": "done",
+      "estimate_minutes": 0,
       "workflows": [
         "phosphor-voice-native-provider-codec-teachers",
         "phosphor-voice-native-provider-codec-words",
         "phosphor-voice-native-provider-codec-ctc",
         "phosphor-voice-native-provider-codec-whisper",
         "phosphor-voice-native-provider-codec-speaker",
-        "phosphor-voice-native-provider-codec-grade"
+        "phosphor-voice-native-provider-codec-grade",
+        "phosphor-voice-native-provider-codec-attribution"
       ],
-      "note": "217 complete already-admitted training provider PCM clips across 202 paired style requests and 8 script families, original 64 fit / 41 internal / 112 diagnostic partitions preserved. Extract released native speech tokens from full provider recordings and decode all using unchanged baked original prompt through chronological E2/HiFT. Independent words, identity and actual relative pitch/harmonicity/timing required before further target fitting. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-provider-codec-teachers.sv9oNmPX All 217 code-only original native-prompt waveforms emitted on full source codec clock. Original empty final-partial chunk initialization issue corrected and failed attempt retained. Teacher qualification independently measures complete words, supported endings, peak, native fitting-only cross-script p10 speaker variability and actual relative F0, HNR, CTC/Whisper timing."
+      "note": "217 complete already-admitted training provider PCM clips across 202 paired style requests and 8 script families, original 64 fit / 41 internal / 112 diagnostic partitions preserved. Extract released native speech tokens from full provider recordings and decode all using unchanged baked original prompt through chronological E2/HiFT. Independent words, identity and actual relative pitch/harmonicity/timing required before further target fitting. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-provider-codec-teachers.sv9oNmPX All 217 code-only original native-prompt waveforms emitted on full source codec clock. Original empty final-partial chunk initialization issue corrected and failed attempt retained. Teacher qualification independently measures complete words, supported endings, peak, native fitting-only cross-script p10 speaker variability and actual relative F0, HNR, CTC/Whisper timing. Before teacher training, independently compare actual re-decoded voice against the same-text provider source and original baked-native stock anchor, requiring native affinity to exceed provider affinity and original provider/native separation. All 217 native-code reconstructions measured on both independent recognizers and speaker encoders. 146/217 exact on both, 192/217 final anchor, no clips. Every reconstruction closer to the original native voice than provider source on both encoders. 11/61 fitting pairs admitted, 0/39 internal, 30/102 diagnostic-only; both internal neutral recordings each had one recognizer edit. Diagnostic rows remain excluded from training and selection."
+    },
+    {
+      "id": "parity-native-provider-prompt-transfer",
+      "title": "Qualify expression reference conditioning transfer across native scripts",
+      "status": "failed",
+      "estimate_minutes": 0,
+      "workflows": [
+        "phosphor-voice-native-provider-prompt-transfer",
+        "phosphor-voice-native-provider-prompt-words",
+        "phosphor-voice-native-provider-prompt-ctc",
+        "phosphor-voice-native-provider-prompt-whisper",
+        "phosphor-voice-native-provider-prompt-speaker",
+        "phosphor-voice-native-provider-prompt-grade"
+      ],
+      "note": "Conditional on independently qualified fitting-only provider-code teachers. Use a different exemplar script from each target, original fixed Talker frames/phonetic codes and original baked speaker vector; compare stock, teacher-neutral, light/strong word-aligned prompt mel. Existing separate families stay sealed. Actual lexical and provider grade response before any learned prompt deployment. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-provider-prompt-transfer.owwOmmCF Completed 56 contrast outputs. Both independent recognizers report all 8 fitting and 6 internal target neutral/light/strong waveforms exact, including 6 internal stock outputs with previous edits. However both pitch and HNR normalized grade error exceed zero for fit and internal. This reference transfer fails expression authority; the lexical effect is retained as diagnostic evidence."
+    },
+    {
+      "id": "parity-native-provider-codec-frame-fit",
+      "title": "Fit actual native latent targets to independently qualified provider-style speech codes",
+      "status": "running",
+      "estimate_minutes": 10,
+      "workflows": [
+        "phosphor-voice-native-provider-codec-frame-fit",
+        "phosphor-voice-native-provider-codec-frame-words",
+        "phosphor-voice-native-provider-codec-frame-ctc",
+        "phosphor-voice-native-provider-codec-frame-whisper",
+        "phosphor-voice-native-provider-codec-frame-speaker",
+        "phosphor-voice-native-provider-codec-frame-grade"
+      ],
+      "note": "Conditional fitting and internal target qualification. Match existing actual native word clock to each converted target. Optimize fixed latent code margins and separately suppress continuous acoustic residual toward the verified code-only decoder target, with all original emitted chunks and duration. No shared weights changed until actual independent PCM admission. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-provider-codec-frame-fit.Quv0AAlk 13 admitted fitting-only native teacher targets, with zero internal admitted pairs. Earlier broker scope refused. Verified registration reused on retry and scoped 11,000 MiB lease admitted, actual inverse frame fit rendering. No weights deployed."
+    },
+    {
+      "id": "parity-native-causal-periodic-hnr-policy",
+      "title": "Fit causal harmonicity grade control from independently safe native physical responses",
+      "status": "running",
+      "estimate_minutes": 8,
+      "workflows": [
+        "phosphor-voice-native-causal-periodic-hnr-fit",
+        "phosphor-voice-native-causal-periodic-hnr-words",
+        "phosphor-voice-native-causal-periodic-hnr-ctc",
+        "phosphor-voice-native-causal-periodic-hnr-whisper",
+        "phosphor-voice-native-causal-periodic-hnr-speaker",
+        "phosphor-voice-native-causal-periodic-hnr-grade"
+      ],
+      "note": "Learn fitting-only HNR controls on actual native physical action curves admitted by independent word retention and paired identity >= .98. 80 updates completed. Actual internal native waveform calibration selected epoch 16, score 2.78866 to 2.55470. 138 fixed outputs rendered. Independent absolute word, clone, peak and acoustic strength evidence running, separate-validation denominator kept intact. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-causal-periodic-hnr-policy.71k8W7aN"
     },
     {
       "id": "deploy",

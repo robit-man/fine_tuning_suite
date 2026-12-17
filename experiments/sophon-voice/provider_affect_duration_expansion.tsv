@@ -1,0 +1,37 @@
+style	voice	text	light	strong
+anger	sarah	You moved it after I asked.	stern	furious
+anger	george	Do not change my work again.	annoyed	angry
+breath	sarah	Wait, let me catch up.	soft breath	deep inhale
+breath	george	I can carry the other bag.	breathy	out of breath
+cadence	sarah	Left, right, pause, then turn.	measured	slowly, deliberately
+cadence	george	First the rope, then the knot.	clearly	very deliberately
+fear	sarah	The lights just went out.	nervous	terrified
+fear	george	I heard a knock upstairs.	uneasy	panicked
+intimate	sarah	Your hands are finally warm.	softly	intimately
+intimate	george	I missed these quiet mornings.	gently	warmly, intimately
+joy	sarah	Our little shop is open!	pleased	ecstatic
+joy	george	We made it before sunrise!	happy	overjoyed
+laugh	sarah	The duck stole his hat.	chuckles	laughs
+laugh	george	That button took the day off.	small laugh	belly laugh
+relief	sarah	The test came back clear.	relieved	huge relief
+relief	george	There is still water in it.	with relief	deeply relieved
+restraint	sarah	The walls are very thin.	quietly	hushed
+restraint	george	Leave the answer with me.	calmly	very restrained
+sadness	sarah	His favorite chair is empty.	sad	heartbroken
+sadness	george	I kept the card from last year.	somber	deep grief
+sigh	sarah	The printer jammed once more.	small sigh	deep sigh
+sigh	george	We have another form to fill.	weary sigh	exasperated sigh
+sly	sarah	Nobody checked the back gate.	knowing	sly, mischievous
+sly	george	I packed the good biscuits.	with a grin	mischievously
+speech_laugh	sarah	The chicken has a tiny crown.	amused	laughing while speaking
+speech_laugh	george	He put jam on his glasses.	chuckling	laughing while speaking
+suggestive	sarah	I have a better plan for later.	flirtatious	suggestively
+suggestive	george	There is coffee at my place.	playfully flirtatious	strongly suggestive
+sultry	sarah	The music can wait a minute.	warm, low voice	sultry
+sultry	george	Bring your chair a little closer.	soft and warm	sultry, intimate
+surprise	sarah	This painting has a second side!	surprised	astonished
+surprise	george	You found my old blue coat!	startled	stunned
+teasing	sarah	Your new hat has its own map.	playfully	teasing
+teasing	george	You packed for three winters.	lightly teasing	mockingly playful
+whisper	sarah	The kitten is under the bed.	soft whisper	whispers
+whisper	george	We should leave the lamp off.	very softly	whispering

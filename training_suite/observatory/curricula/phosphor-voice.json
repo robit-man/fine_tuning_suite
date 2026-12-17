@@ -9831,6 +9831,10 @@
         "phosphor-voice-contextual-control-selection-supplement-words",
         "phosphor-voice-contextual-control-selection-supplement-coverage",
         "phosphor-voice-contextual-control-selection-prism-fit",
+        "phosphor-voice-contextual-control-selection-prism-fit-validation",
+        "phosphor-voice-contextual-control-selection-prism-cached-fit",
+        "phosphor-voice-contextual-control-selection-prism-cached-fit-validation",
+        "phosphor-voice-contextual-control-selection-ornith-plan",
         "phosphor-voice-contextual-control-selection-ornith-fit",
         "phosphor-voice-contextual-control-selection-frozen-eval"
       ],
@@ -9852,7 +9856,7 @@
     {
       "id": "parity-native-e2-broad-stock-comparison",
       "title": "Matched original versus approved E2 on broad contextual style range",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 15,
       "workflows": [
         "phosphor-voice-native-e2-broad-stock-comparison-render",
@@ -9865,7 +9869,7 @@
     {
       "id": "parity-broad-held-provider-affect",
       "title": "Independent held provider affect reference and direct native comparison",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 20,
       "workflows": [
         "phosphor-voice-broad-held-provider-capture",
@@ -9877,6 +9881,17 @@
         "phosphor-voice-broad-held-provider-compare"
       ],
       "note": "Use the remaining authorized 1344 provider account characters for 39 prospectively registered Sarah voice takes (estimated 1311). Thirteen new scripts across eight missing independent styles and five overlapping emotions at neutral/light/strong. Exact text screened against prior acoustic, grade and contextual registrations. Keep independent provider lexical clocks, requested vs heard delivery, paired native exact words and physical measurements. Ten archived letter-style provider held triplets remain available separately. No reuse as training data."
+    },
+    {
+      "id": "parity-provider-duration-expansion",
+      "title": "Expand fitting-only matched provider duration and intensity supervision",
+      "status": "failed",
+      "estimate_minutes": 30,
+      "workflows": [
+        "phosphor-voice-provider-duration-expansion-capture",
+        "phosphor-voice-provider-duration-expansion-words"
+      ],
+      "note": "Held provider grade comparison exposes strong median duration delta +480 ms versus native 0, and low word-clock ordering. Register 108 fitting-only takes, 36 new scripts (two per style across all 18) with two original provider voices alternating families, same voice per neutral/light/strong triplet. Exclude exact prior/held texts. Use remaining 1080 included provider credits via rechecked bounded batches, preserve misses and real word clocks. No held provider capture enters training."
     },
     {
       "id": "deploy",

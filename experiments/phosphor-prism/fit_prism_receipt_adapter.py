@@ -260,7 +260,9 @@ def answer_logits(backplane, sample):
     else:
         ids, positions, labels = sample
         inputs = {"input_ids": ids}
-    logits = backplane.model(**inputs, use_cache=False, logits_to_keep=positions).logits
+    cache = getattr(backplane, "frozen_prefix_cache", None)
+    logits = (cache.forward(sample, inputs, positions) if cache is not None
+              else backplane.model(**inputs, use_cache=False, logits_to_keep=positions).logits)
     return logits[0].float(), labels
 
 
@@ -756,6 +758,9 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         recipe["generation_evaluation"] = receipt["generation_evaluation"] = "pending_deployed_harness"
     if args.checkpoint_adapted_layers:
         recipe["activation_checkpointing"] = "non_reentrant_adapted_layers"
+    if args.frozen_prefix_cache_mib:
+        recipe["frozen_prefix_cache"] = {"max_mib": args.frozen_prefix_cache_mib, "verification": "exact_original_native_validation_logits",
+                                           "implementation_sha256": sha(Path(__file__).with_name("prism_frozen_prefix_cache.py"))}
     if args.no_tool_loss_weight:
         recipe["no_tool_loss_weight"] = args.no_tool_loss_weight
     if args.pinned_tool_context:
@@ -1001,6 +1006,9 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
         parameter.requires_grad_(True)
     if args.checkpoint_adapted_layers:
         checkpoint_adapted_layers(backplane.model, args.depth)
+    if args.frozen_prefix_cache_mib:
+        from prism_frozen_prefix_cache import FrozenPrefixCache
+        backplane.frozen_prefix_cache = FrozenPrefixCache(backplane.model, args.depth, args.frozen_prefix_cache_mib)
     if args.no_tool_loss_weight:
         tool_open_id, = backplane.tokenizer.tokenize_segment("<tool_call>", allow_special=True)
     optimizer = torch.optim.AdamW(parameters.values(), lr=args.learning_rate)
@@ -1165,6 +1173,8 @@ def fit(args, backplane, profile, receipt, expression=None, embed_pcm=None, expr
             save_state(checkpoint, identity, step + 1, parameters, optimizer, best_loss=best)
         with (args.out / "steps.jsonl").open("a") as stream:
             stream.write(json.dumps(row) + "\n")
+        if args.frozen_prefix_cache_mib:
+            row["frozen_prefix_cache"] = backplane.frozen_prefix_cache.stats()
         print(json.dumps(row), flush=True)
     if expression and not args.defer_generation_eval:
         with torch.no_grad():
@@ -1265,6 +1275,8 @@ def main():
                         help="SHA-256 of the reviewed observation selection")
     parser.add_argument("--defer-generation-eval", action="store_true",
                         help="Keep all validation losses and defer behavior qualification to the deployed voice harness")
+    parser.add_argument("--frozen-prefix-cache-mib", type=int, default=0,
+                        help="Reuse verified exact frozen decoder-prefix states in bounded host memory for repeated supervised examples")
     parser.add_argument("--checkpoint-adapted-layers", action="store_true",
                         help="Recompute the trainable decoder tail during backward to reduce GPU memory")
     parser.add_argument("--no-tool-loss-weight", type=float, default=0.0,
@@ -1275,6 +1287,8 @@ def main():
     args = parser.parse_args()
     if not (args.updates > 0 and args.save_every > 0 and math.isfinite(args.learning_rate) and args.learning_rate > 0):
         raise ValueError("fit schedule requires positive updates, interval and learning rate")
+    if args.frozen_prefix_cache_mib < 0 or (args.frozen_prefix_cache_mib and (args.mode != "fit" or not args.defer_generation_eval)):
+        parser.error("Frozen-prefix reuse requires positive bounded host memory and deferred native generation evaluation during fitting")
     if args.state_every is not None and args.state_every < 1:
         parser.error("the optimizer state interval must be positive")
     if not math.isfinite(args.expression_echo_contrast) or args.expression_echo_contrast < 0:

@@ -15,8 +15,8 @@ from score_point_cue_rehearsal import load_capture
 from training_suite.evals.transcription import word_error_counts
 
 
-def read_clocks(directory, capture):
-    for line in (directory / "clock-evidence.sha256").read_text().splitlines():
+def read_clocks(directory, capture, *, evidence_name="clock-evidence.sha256"):
+    for line in (directory / evidence_name).read_text().splitlines():
         checksum, name = line.split("  ", 1)
         path = Path(name)
         if (
@@ -40,8 +40,8 @@ def read_clocks(directory, capture):
     return a, b
 
 
-def verified_word_clocks(root, catalog):
-    ctc, whisper = read_clocks(root, catalog)
+def verified_word_clocks(root, catalog, *, evidence_name="clock-evidence.sha256"):
+    ctc, whisper = read_clocks(root, catalog, evidence_name=evidence_name)
     output = {}
     for name, take in catalog.items():
         a, b = ctc[name], whisper[name]

@@ -9895,7 +9895,8 @@
       "estimate_minutes": 30,
       "workflows": [
         "phosphor-voice-provider-duration-expansion-capture",
-        "phosphor-voice-provider-duration-expansion-words"
+        "phosphor-voice-provider-duration-expansion-words",
+        "phosphor-voice-duration-fresh-provider-registration"
       ],
       "note": "Held provider grade comparison exposes strong median duration delta +480 ms versus native 0, and low word-clock ordering. Register 108 fitting-only takes, 36 new scripts (two per style across all 18) with two original provider voices alternating families, same voice per neutral/light/strong triplet. Exclude exact prior/held texts. Use remaining 1080 included provider credits via rechecked bounded batches, preserve misses and real word clocks. No held provider capture enters training."
     },
@@ -9966,6 +9967,44 @@
         "phosphor-voice-duration-renewed-targets-decision"
       ],
       "note": "Renewed actual approved neutral speech yields 35 eligible fitting style/script rows over 18 distinct scripts, 13 fresh baseline misses retained. Twelve styles represented; breath, cadence, intimate, restraint, sigh and teasing still lack eligible sources. Full two-grade population with exact native code inverse followed by the measured stronger residual refinement. Require actual independent words, final timing and peaks; retain the original strict speaker gate and separately compare identity to matched authentic fitting-only provider grade references."
+    },
+    {
+      "id": "parity-native-duration-source-repair",
+      "title": "Recover independent fitting baselines without changing their spoken words",
+      "status": "waiting",
+      "estimate_minutes": 20,
+      "workflows": [
+        "phosphor-voice-duration-source-repair-register",
+        "phosphor-voice-duration-source-repair-render",
+        "phosphor-voice-duration-source-repair-words",
+        "phosphor-voice-duration-source-repair-decision",
+        "phosphor-voice-duration-cursor-audit"
+      ],
+      "note": "All 13 previously excluded fitting neutral baselines and three new genuine provider source scripts. 37 prospectively registered alternate punctuation-only source captures with same exact spoken words. Both independent word clocks, final support and original PCM physical checks determine first admissible variant by registered order; every attempt retained. Fresh provider source adds five exact grade pairs, including strong breath, with light breath lexical failure retained."
+    },
+    {
+      "id": "parity-native-duration-repaired-targets",
+      "title": "Construct duration frame targets from repaired or newly admitted neutral speech",
+      "status": "waiting",
+      "estimate_minutes": 30,
+      "workflows": [
+        "phosphor-voice-duration-repaired-targets-render",
+        "phosphor-voice-duration-repaired-targets-words",
+        "phosphor-voice-duration-repaired-targets-speaker",
+        "phosphor-voice-duration-repaired-targets-decision"
+      ],
+      "note": "Wait independently verified repaired baseline sources. Use every eligible grade, including authentic partial grades, measured original word duration deltas, bounded exact code plus verified stronger source-residual inverse refinement. Preserve original strict identity gate and matched authentic source proportions. No held script or failed candidate enters shared model fitting."
+    },
+    {
+      "id": "parity-native-duration-cursor-feasibility",
+      "title": "Verify continuous native cursor and terminal reachability on acoustically admitted duration teachers",
+      "status": "waiting",
+      "estimate_minutes": 1,
+      "workflows": [
+        "phosphor-voice-duration-cursor-renewed",
+        "phosphor-voice-duration-cursor-repaired"
+      ],
+      "note": "Earlier actual native prior and refined arms each have 18/18 captured bounded float32 cursor schedules, with four in each also passing the separately registered authentic provider-relative acoustic admission. Twelve unrepresentable grades are retained. Apply the same mathematical feasibility test to both expanded fitting panels before training a shared conditional timing head. This does not qualify free generation."
     },
     {
       "id": "deploy",

@@ -9122,7 +9122,7 @@
     {
       "id": "parity-native-e2-gain-aware-retention",
       "title": "Train gain-aware actual native waveform, speech level and word/identity retention",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 180,
       "workflows": [
         "phosphor-voice-native-e2-gain-aware-retention",
@@ -9130,7 +9130,7 @@
         "phosphor-voice-native-e2-gain-aware-retention-eval-plan",
         "phosphor-voice-native-e2-gain-aware-retention-first-attempt"
       ],
-      "note": "Supersedes gain-unaware fit. Same exact 1,341 fitting rows, actual gain-aware measured raw source mels and unchanged pre-gain native stock rehearsal. Actual unscaled 300–4000 Hz packet speech energy target, independent level and speaker/phone gradient caps relative to direct mel, original source phase carried by value, fresh original checkpoint, same fixed .00015 LR. Fixed monitor 34 at base, 100, 400, final. First CLI invocation lacked shared fit positional argument; no optimizer step, scope released, corrected entry point and retried. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-aware-retention.9MKoqus8 Corrected worker ready on GPU0 and actual update 7 completed. Original causal waveform parity confirmed, fixed baseline true level and original raw-mel metrics match previous baseline. First actual individual speech-energy derivative .4363, scale .5405; all target groups remain present. All three frozen candidate registrations are sealed. At 81 actual updates median output source-relative speech packet level +.04 dB across all admitted fitting examples logged so far. This training trajectory is only a progress measure; fixed independent update 100 actual PCM follows."
+      "note": "Supersedes gain-unaware fit. Same exact 1,341 fitting rows, actual gain-aware measured raw source mels and unchanged pre-gain native stock rehearsal. Actual unscaled 300–4000 Hz packet speech energy target, independent level and speaker/phone gradient caps relative to direct mel, original source phase carried by value, fresh original checkpoint, same fixed .00015 LR. Fixed monitor 34 at base, 100, 400, final. First CLI invocation lacked shared fit positional argument; no optimizer step, scope released, corrected entry point and retried. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-aware-retention.9MKoqus8 Corrected worker ready on GPU0 and actual update 7 completed. Original causal waveform parity confirmed, fixed baseline true level and original raw-mel metrics match previous baseline. First actual individual speech-energy derivative .4363, scale .5405; all target groups remain present. All three frozen candidate registrations are sealed. At 81 actual updates median output source-relative speech packet level +.04 dB across all admitted fitting examples logged so far. This training trajectory is only a progress measure; fixed independent update 100 actual PCM follows. Actual update200 paired default voice declines from update100 (provider CAM/ECAPA .9650/.9311→.9276/.8901; native .9674/.9422→.9266/.9037). Provider same-source words 8/8→5/8, human 11/12→10/12, provider default 5/8 with new final loss. Actual level remains substantially better than uncorrected model. Preserved update 200 and optimizer, 249 observed, targeted release verified. Dense native recovery/replay warm-starts better actual update100."
     },
     {
       "id": "parity-native-e2-acoustic-retention-gain-aware-update100-monitor",
@@ -9150,7 +9150,7 @@
     {
       "id": "parity-native-e2-acoustic-retention-gain-aware-midpoint",
       "title": "Actual gain-aware midpoint frozen native qualification",
-      "status": "waiting",
+      "status": "skipped",
       "estimate_minutes": 25,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-gain-aware-midpoint-render",
@@ -9162,12 +9162,12 @@
         "phosphor-voice-native-e2-acoustic-retention-gain-aware-midpoint-mel",
         "phosphor-voice-native-e2-acoustic-retention-gain-aware-midpoint-decision"
       ],
-      "note": "Prospective existing fixed 34 monitor at update 100, full unchanged 280 original qualification conditions at update 400 and final. Exact archived original PCM/word/speaker controls reused. No post-render level normalization. Prospective checkpoint registered before completed update 2. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-aware-midpoint.OMnyqAQq"
+      "note": "Prospective existing fixed 34 monitor at update 100, full unchanged 280 original qualification conditions at update 400 and final. Exact archived original PCM/word/speaker controls reused. No post-render level normalization. Prospective checkpoint registered before completed update 2. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-aware-midpoint.OMnyqAQq Prospective checkpoint not reached after verified earlier 100/200 voice identity deterioration; dense replay replacement retains complete gain-aware objective and selected frozen weight state."
     },
     {
       "id": "parity-native-e2-acoustic-retention-gain-aware-final",
       "title": "Actual gain-aware final frozen native qualification",
-      "status": "waiting",
+      "status": "skipped",
       "estimate_minutes": 25,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-gain-aware-final-render",
@@ -9179,7 +9179,7 @@
         "phosphor-voice-native-e2-acoustic-retention-gain-aware-final-mel",
         "phosphor-voice-native-e2-acoustic-retention-gain-aware-final-decision"
       ],
-      "note": "Prospective existing fixed 34 monitor at update 100, full unchanged 280 original qualification conditions at update 400 and final. Exact archived original PCM/word/speaker controls reused. No post-render level normalization. Prospective checkpoint registered before completed update 2. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-aware-final.Ixtu8zc9"
+      "note": "Prospective existing fixed 34 monitor at update 100, full unchanged 280 original qualification conditions at update 400 and final. Exact archived original PCM/word/speaker controls reused. No post-render level normalization. Prospective checkpoint registered before completed update 2. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-aware-final.Ixtu8zc9 Prospective checkpoint not reached after verified earlier 100/200 voice identity deterioration; dense replay replacement retains complete gain-aware objective and selected frozen weight state."
     },
     {
       "id": "parity-native-e2-source-supplement",
@@ -9205,7 +9205,7 @@
     {
       "id": "parity-native-e2-acoustic-retention-gain-aware-update200-monitor",
       "title": "Next fixed gain-aware update 200 actual level and identity trajectory",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 8,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-gain-aware-update200-monitor-render",
@@ -9215,15 +9215,68 @@
         "phosphor-voice-native-e2-acoustic-retention-gain-aware-update200-monitor-whisper",
         "phosphor-voice-native-e2-acoustic-retention-gain-aware-update200-monitor-speaker"
       ],
-      "note": "Prospective exact prior 34 monitor, update 200 selected before reached. Compare actual gain and packet/word/identity to update 100 and original stock; determine whether default rehearsal frequency needs correction. Full 400 and epoch panels retained. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-aware-update200-monitor.FlML5pzG"
+      "note": "Prospective exact prior 34 monitor, update 200 selected before reached. Compare actual gain and packet/word/identity to update 100 and original stock; determine whether default rehearsal frequency needs correction. Full 400 and epoch panels retained. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-aware-update200-monitor.FlML5pzG Actual fixed 34 complete: human/provider same/provider default/native default speech P75 -2.31/-2.35/-2.83/-2.98 dB. Words retained 10/12,5/8,5/8,5/6 respectively, provider-default lost one final. Paired default external .9276/.8901 provider and .9266/.9037 native; both worsen against prior actual100. Dense replay selected."
     },
     {
       "id": "parity-native-e2-gain-dense-rehearsal",
       "title": "Prospective warm-start gain-aware fitting with denser native voice rehearsal",
+      "status": "running",
+      "estimate_minutes": 240,
+      "workflows": [
+        "phosphor-voice-native-e2-gain-dense-rehearsal",
+        "phosphor-voice-native-e2-gain-dense-rehearsal-validation",
+        "phosphor-voice-native-e2-gain-dense-rehearsal-eval-plan"
+      ],
+      "note": "Fixed gain-aware decoder update100 restored most level but default identity/word guard still fails. Prepared explicit general sample distribution preserving all 1,307 measured source fitting examples and 95 native default sources, one shuffled stock replay after each three measured source examples. 1,743 optimizer updates including 436 default replay instances, all 1,402 distinct sources and same 249 internal rows. Warm-start actual selected checkpoint and .000075 LR; wait for frozen update200 output trajectory before choosing. No model has started under this schedule. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-dense-rehearsal.zLmFxaQb Actual update200 makes clear original density is insufficient. Select better actual gain-aware update100 warm-start, fresh .000075 optimizer. Before mixed schedule, add one exact complete 95 native fitting stock recovery pass. Prospective original schedule preserved; final schedule 1,307 measured-source updates, 531 native replay (95 initial +436 mixed), total 1,838. All 1,402 unique fitting source roles including 61 extra, original internal monitor excluded. Broker admitted after old scope release."
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-gain-dense-update100-monitor",
+      "title": "Actual dense native rehearsal update100-monitor frozen qualification",
       "status": "planned",
-      "estimate_minutes": 210,
-      "workflows": [],
-      "note": "Fixed gain-aware decoder update100 restored most level but default identity/word guard still fails. Prepared explicit general sample distribution preserving all 1,307 measured source fitting examples and 95 native default sources, one shuffled stock replay after each three measured source examples. 1,743 optimizer updates including 436 default replay instances, all 1,402 distinct sources and same 249 internal rows. Warm-start actual selected checkpoint and .000075 LR; wait for frozen update200 output trajectory before choosing. No model has started under this schedule. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-dense-rehearsal.zLmFxaQb"
+      "estimate_minutes": 10,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update100-monitor-render",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update100-monitor-words",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update100-monitor-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update100-monitor-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update100-monitor-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update100-monitor-levels"
+      ],
+      "note": "Fixed actual 34 monitor at update100, complete 280 registration at update400 and final update1838; exact original baseline, word, speaker gates, no normalization. Warm-start reference is recorded separately."
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-gain-dense-midpoint",
+      "title": "Actual dense native rehearsal midpoint frozen qualification",
+      "status": "planned",
+      "estimate_minutes": 25,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-midpoint-render",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-midpoint-words",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-midpoint-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-midpoint-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-midpoint-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-midpoint-quality",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-midpoint-mel",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-midpoint-decision"
+      ],
+      "note": "Fixed actual 34 monitor at update100, complete 280 registration at update400 and final update1838; exact original baseline, word, speaker gates, no normalization. Warm-start reference is recorded separately."
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-gain-dense-final",
+      "title": "Actual dense native rehearsal final frozen qualification",
+      "status": "planned",
+      "estimate_minutes": 25,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-final-render",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-final-words",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-final-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-final-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-final-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-final-quality",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-final-mel",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-final-decision"
+      ],
+      "note": "Fixed actual 34 monitor at update100, complete 280 registration at update400 and final update1838; exact original baseline, word, speaker gates, no normalization. Warm-start reference is recorded separately."
     },
     {
       "id": "deploy",

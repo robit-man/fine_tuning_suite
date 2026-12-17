@@ -26,7 +26,7 @@ from prepare_native_e2_gain_targets import NATIVE_GAIN, level_loss
 from render_native_e2_supervised_flow import render_condition
 
 
-def rehearsal_order(training,interval):
+def rehearsal_order(training,interval,recovery_replay=False):
     """Every measured source once; independently reshuffle complete stock replay cycles."""
     source=[row for row in training if row['mode']=='same-voice']
     rehearsal=[row for row in training if row['mode']!='same-voice']
@@ -35,7 +35,8 @@ def rehearsal_order(training,interval):
     rng=Random(SEED+1)
     rng.shuffle(source)
     rng.shuffle(rehearsal)
-    order=[];position=0
+    order=rehearsal.copy() if recovery_replay else []
+    position=0
     for first in range(0,len(source),interval):
         order.extend(source[first:first+interval])
         if position==len(rehearsal):
@@ -89,7 +90,14 @@ def fit(args):
     phones = phone_teacher(args.phones, load(args.phones)).cuda().eval().requires_grad_(False)
     anchors = {'default': (core.prompts['en'], core.spk['en'])}
     training = [row for row in registration['rows'] if row['partition'] == 'fit']
-    order = rehearsal_order(training,args.rehearsal_interval)
+    order = rehearsal_order(training,args.rehearsal_interval,args.recovery_replay)
+    scheduled=load(args.root/'schedule.json')
+    if (scheduled['registration_sha256']!=digest(registration_path)
+            or scheduled['schedule_sha256']!=schedule_digest(order)
+            or scheduled['total_updates']!=len(order)
+            or scheduled['rehearsal_interval']!=args.rehearsal_interval
+            or scheduled['recovery_replay']!=args.recovery_replay):
+        raise ValueError('Dense replay schedule differs from prospective registration')
     monitor = [row for row in registration['rows'] if row['id'] in registration['monitoring_ids']]
     if not training or not monitor or any(row['partition'] != 'internal-calibration' for row in monitor):
         raise ValueError('Independent acoustic monitor must remain outside optimization')
@@ -140,7 +148,7 @@ def fit(args):
         'native_output_gain': NATIVE_GAIN, 'actual_log_speech_level_weight': 2.,
         'level_gradient_cap_relative_to_mel': 1.,
         'start_checkpoint_sha256':args.start_checkpoint_sha256,'rehearsal_interval':args.rehearsal_interval,
-        'unique_fitting_sources':len(training),'total_updates':len(order),
+        'unique_fitting_sources':len(training),'total_updates':len(order),'recovery_replay':args.recovery_replay,
         'schedule_sha256':schedule_digest(order)}
     state_path = args.out / 'resume.pt'
     history = []
@@ -238,6 +246,7 @@ if __name__=='__main__':
     cli.add_argument('mode',choices=('fit','schedule'))
     cli.add_argument('--root',type=Path,required=True)
     cli.add_argument('--rehearsal-interval',type=int,default=3)
+    cli.add_argument('--recovery-replay',action='store_true')
     for name in ('out','targets','audit','model','upstream','speaker-teacher','speaker-manifest','phones','start-checkpoint'):
         cli.add_argument('--'+name,type=Path)
     cli.add_argument('--start-checkpoint-sha256')
@@ -249,12 +258,13 @@ if __name__=='__main__':
     if args.mode=='schedule':
         registration=load(args.root/'registration.json')
         training=[row for row in registration['rows'] if row['partition']=='fit']
-        order=rehearsal_order(training,args.rehearsal_interval)
+        order=rehearsal_order(training,args.rehearsal_interval,args.recovery_replay)
         planned={'registration_sha256':digest(args.root/'registration.json'),'unique_fitting_sources':len(training),
             'measured_source_updates':sum(row['mode']=='same-voice' for row in order),
             'native_rehearsal_updates':sum(row['mode']!='same-voice' for row in order),
             'unique_native_rehearsal':len({row['id'] for row in order if row['mode']!='same-voice'}),
-            'total_updates':len(order),'rehearsal_interval':args.rehearsal_interval,'schedule_sha256':schedule_digest(order)}
+            'total_updates':len(order),'rehearsal_interval':args.rehearsal_interval,'recovery_replay':args.recovery_replay,
+            'schedule_sha256':schedule_digest(order)}
         write_json(args.root/'schedule.json',planned)
         print(json.dumps(planned))
     else:

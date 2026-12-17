@@ -9258,9 +9258,10 @@
         "phosphor-voice-native-e2-acoustic-retention-gain-dense-midpoint-speaker",
         "phosphor-voice-native-e2-acoustic-retention-gain-dense-midpoint-quality",
         "phosphor-voice-native-e2-acoustic-retention-gain-dense-midpoint-mel",
-        "phosphor-voice-native-e2-acoustic-retention-gain-dense-midpoint-decision"
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-midpoint-decision",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-midpoint-physical-level"
       ],
-      "note": "Prospectively pinned update400 checkpoint verified. Full 280-case actual PCM capture started at 07:37 PST on broker-shared GPU0 with all original baseline audio cached. Independent word clocks, speaker, waveform/quality, source mel and final gate decision follow. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-dense-midpoint.miFqYw5F"
+      "note": "Prospectively pinned update400 checkpoint verified. Full 280-case actual PCM capture started at 07:37 PST on broker-shared GPU0 with all original baseline audio cached. Independent word clocks, speaker, waveform/quality, source mel and final gate decision follow. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-dense-midpoint.miFqYw5F All 280 new candidate WAVs rendered and GPU released. Full physical score: 262/280 reduce packet modulation (150/161 human,36/41 provider same,39/41 provider default,37/37 native default), zero peak breaches. Median speech P75 stock-relative -2.52/-2.02/+.15/+.30 dB; source-relative human -2.53 and provider same -.23 dB. Actual source mel MSE medians 2.632→1.367 human, 3.231→1.898 provider. CPU physical/level scorer retried after correcting missing import path. Both independent transcript clocks, identity and quality still running."
     },
     {
       "id": "parity-native-e2-acoustic-retention-gain-dense-final",

@@ -9523,7 +9523,7 @@
     {
       "id": "parity-native-e2-acoustic-retention-provider-rich-midpoint",
       "title": "Provider-rich frozen actual midpoint qualification",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 25,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-provider-rich-midpoint-render",
@@ -9536,7 +9536,7 @@
         "phosphor-voice-native-e2-acoustic-retention-provider-rich-midpoint-decision",
         "phosphor-voice-native-e2-acoustic-retention-provider-rich-midpoint-physical-level"
       ],
-      "note": "Exact original stock/source registration and checkpoint contract will be bound as the provider-rich fitter becomes ready; all actual independent gates unchanged. Actual fit contract and original frozen evaluation inputs now sealed. Render and CPU observers waiting. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-midpoint.hqLfFgac/inputs.sha256"
+      "note": "Exact original stock/source registration and checkpoint contract will be bound as the provider-rich fitter becomes ready; all actual independent gates unchanged. Actual fit contract and original frozen evaluation inputs now sealed. Render and CPU observers waiting. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-midpoint.hqLfFgac/inputs.sha256 Full actual frozen update400 280 render and GPU replay release verified; all 280 unique candidate word clocks new with exact original controls cached. Physical packet improves 251/280 (144/161 human,37/41 provider same,36/41 provider default,34/37 native), zero peaks, packet medians 4.280/7.409/8.377/6.310 dB; speech P75 original stock-relative -3.095/-2.726/-.263/-.166 dB. Original-source human CAM/ECAPA .7566/.6469 and provider .6820/.4980, versus previous dense400 .7462/.6486 and .6771/.4779. Default paired .9839/.9731 and .9855/.9737, both >=.98 4/41 and1/6. Remaining word/quality actual scores active."
     },
     {
       "id": "parity-native-e2-acoustic-retention-provider-rich-final",

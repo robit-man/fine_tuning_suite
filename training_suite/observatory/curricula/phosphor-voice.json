@@ -9541,7 +9541,7 @@
     {
       "id": "parity-native-e2-acoustic-retention-provider-rich-update800-monitor",
       "title": "Late provider-rich update800 actual mixed replay checkpoint",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 8,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-provider-rich-update800-monitor-render",
@@ -9553,7 +9553,7 @@
         "phosphor-voice-native-e2-acoustic-retention-provider-rich-update800-monitor-levels",
         "phosphor-voice-native-e2-acoustic-retention-provider-rich-update800-monitor-physical"
       ],
-      "note": "Identical original 34 actual monitor pinned before update800. Full400 improved original-source provider identity and physical modulation, strict independent words/default identity still fail. Track later exposure before full1008 endpoint; no gate changes. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-update800-monitor.TDTM7xOT"
+      "note": "Identical original 34 actual monitor pinned before update800. Full400 improved original-source provider identity and physical modulation, strict independent words/default identity still fail. Track later exposure before full1008 endpoint; no gate changes. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-update800-monitor.TDTM7xOT Complete actual 34: words human9/12,provider same5/8,provider default8/8,native5/6, no lost final words. Source CAM/ECAPA .7332/.6297 and .6512/.4734; paired default .9887/.9748 and .9888/.9776, both >=.98 2/8 and2/6. Speech P75 stock-relative -3.360/-2.875/+.136/-.211 dB, 30/34 packet improvements, medians2.448/5.905/7.243/8.201 dB; zero peaks. Strict guards fail; provider-default all words restored while human/same-provider source guards regress. Continue to already registered full1008 endpoint and preserve all earlier checkpoints."
     },
     {
       "id": "parity-native-e2-phone-sequence-pilot",

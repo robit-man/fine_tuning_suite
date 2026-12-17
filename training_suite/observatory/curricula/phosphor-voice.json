@@ -8993,14 +8993,15 @@
       "workflows": [
         "phosphor-voice-native-e2-balanced-acoustic-retention",
         "phosphor-voice-native-e2-balanced-acoustic-retention-validation",
-        "phosphor-voice-native-e2-balanced-acoustic-retention-eval-plan"
+        "phosphor-voice-native-e2-balanced-acoustic-retention-eval-plan",
+        "phosphor-voice-native-e2-balanced-acoustic-retention-eval-plan-first-attempt"
       ],
-      "note": "13 fitting cases verify same forward PCM and median gradient reduction 20.53x with source phase held by value. Expanded independently admitted Expresso expressive archive plus all earlier 867 sources. Cap measured actual waveform parameter gradient at mel/transition gradient scale per fitting example, preserve same original causal PCM forward, train native final-block rank 8 with .00015 LR and twofold default rehearsal. Wait for prior fit release and source features. Independent monitor base, 400, final. Planned estimate pending live progress. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-balanced-acoustic-retention.YhU1kDnJ Combined actual registration complete: 1,590 rows including 1,341 fitting = previous 867 plus all 474 newly admitted expressive sources; 249 internal rows unchanged, 34 fixed monitoring cases. Queued until prior fit scope release. Prior fit and source receipts sealed. Broker admitted 28,000 MiB on GPU0; actual fitter loading native audited path and verifying original/source-held waveform before fitting."
+      "note": "13 fitting cases verify same forward PCM and median gradient reduction 20.53x with source phase held by value. Expanded independently admitted Expresso expressive archive plus all earlier 867 sources. Cap measured actual waveform parameter gradient at mel/transition gradient scale per fitting example, preserve same original causal PCM forward, train native final-block rank 8 with .00015 LR and twofold default rehearsal. Wait for prior fit release and source features. Independent monitor base, 400, final. Planned estimate pending live progress. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-balanced-acoustic-retention.YhU1kDnJ Combined actual registration complete: 1,590 rows including 1,341 fitting = previous 867 plus all 474 newly admitted expressive sources; 249 internal rows unchanged, 34 fixed monitoring cases. Queued until prior fit scope release. Prior fit and source receipts sealed. Broker admitted 28,000 MiB on GPU0; actual fitter loading native audited path and verifying original/source-held waveform before fitting. Actual native waveform parity checked and fixed 34-source baseline reproduces previous monitor. First 20 updates complete; 9/20 clipped, median combined raw gradient .777 and max 2.729 versus previous initial 551 all clipped and median 57.4. First frozen evaluation registration rejected earlier dataset header; retry matched the expanded same 280 rows and original PCM, both prospective panels are now pinned. Training continued throughout."
     },
     {
       "id": "parity-native-e2-acoustic-retention-balanced-midpoint",
       "title": "Frozen balanced actual native waveform midpoint qualification",
-      "status": "planned",
+      "status": "waiting",
       "estimate_minutes": 25,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-balanced-midpoint-render",
@@ -9012,12 +9013,12 @@
         "phosphor-voice-native-e2-acoustic-retention-balanced-midpoint-mel",
         "phosphor-voice-native-e2-acoustic-retention-balanced-midpoint-decision"
       ],
-      "note": "Prospective update 400 or complete epoch; full 280 registered original controls and unchanged ASR, final-word, external identity and peak qualification. Prepare once training contract exists and wait for exact frozen checkpoint."
+      "note": "Prospective update 400 or complete epoch; full 280 registered original controls and unchanged ASR, final-word, external identity and peak qualification. Prepare once training contract exists and wait for exact frozen checkpoint. Actual checkpoint update 400 panel registered and verified before reaching update 20. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-balanced-midpoint.OgCZD81p"
     },
     {
       "id": "parity-native-e2-acoustic-retention-balanced-final",
       "title": "Frozen balanced actual native waveform final qualification",
-      "status": "planned",
+      "status": "waiting",
       "estimate_minutes": 25,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-balanced-final-render",
@@ -9029,7 +9030,7 @@
         "phosphor-voice-native-e2-acoustic-retention-balanced-final-mel",
         "phosphor-voice-native-e2-acoustic-retention-balanced-final-decision"
       ],
-      "note": "Prospective update 400 or complete epoch; full 280 registered original controls and unchanged ASR, final-word, external identity and peak qualification. Prepare once training contract exists and wait for exact frozen checkpoint."
+      "note": "Prospective update 400 or complete epoch; full 280 registered original controls and unchanged ASR, final-word, external identity and peak qualification. Prepare once training contract exists and wait for exact frozen checkpoint. Actual final update 1341 panel registered and verified before reaching update 20. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-balanced-final.qk2MaabA"
     },
     {
       "id": "parity-native-e2-phase-amplitude",

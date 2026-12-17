@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1660,
+  "revision": 1664,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -6071,8 +6071,22 @@
       "id": "parity-eleven-provider-native-grade-speaker-teacher",
       "title": "Verify differentiable speaker teacher on emitted graded speech and paired pitch targets",
       "estimate_minutes": 4,
+      "status": "done",
+      "note": "414 actual native grade recordings and 263 unique paired targets checked. Verified finite nonzero actual PCM ECAPA gradient. Paired grade-change correlation to CAM++ 0.858 fit, 0.911 calibration, 0.903 separate validation. Fitting global target median ECAPA/CAM 0.701/0.774, local 0.983/0.987. Speaker identity should supervise actual native control; target spectral imitation weighted by measured target identity. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-grade-speaker-teacher-transfer-resumed.qywj6gnz/report.json"
+    },
+    {
+      "id": "parity-eleven-provider-native-speaker-retention-fit",
+      "title": "Train actual waveform speaker-preserving correction around frozen pitch mapper",
+      "estimate_minutes": 10,
       "status": "running",
-      "note": "Use previously pinned ECAPA speaker teacher, compare independent CAM++ on actual native grade output and original-pitch target pairs. Confirm finite waveform gradients and measure whether the paired target itself degrades voice identity. No release claim. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-grade-speaker-teacher-transfer.twrn423k"
+      "note": "200 distinct paired fitting targets, 63 fixed selection targets. Freeze original pitch mapper; bounded causal correction, differentiable verified ECAPA speaker objective and voice/phone teacher, continuous target imitation weight based on measured speaker similarity. 400 actual native updates, then frozen internal global and local grid. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-speaker-retention-waveform-fit.r2aldkv3"
+    },
+    {
+      "id": "parity-eleven-provider-native-speaker-retention-audit",
+      "title": "Verify actual word, speaker, pitch and boundary retention on internal grid",
+      "estimate_minutes": 8,
+      "status": "running",
+      "note": "Await frozen selected correction and 280 logical outputs. Independent CTC, Whisper and CAM++ plus actual packet/join and locality checks; exact zero and known PCM recognition reused. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-speaker-retention-waveform-fit.r2aldkv3/lexical"
     },
     {
       "id": "parity-eleven-provider-native-psola-pitch-targets",

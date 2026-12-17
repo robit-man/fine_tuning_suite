@@ -9455,6 +9455,16 @@
       "note": "Reuse exact original raw reference and cached original PCM speaker vectors (both frozen external CAM++ and ECAPA). Compare source-lock/adaptive/final, prior/recovered gain-aware monitoring, and dense 100/200 actual default waveforms against same authentic stored three-reference enrollment and baked centroid. Existing paired stock-relative gate unchanged. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-enrollment-comparison-expanded.0U0slbwL 382 logical actual default comparisons complete. Matched eight provider-default controls combined CAM baseline .5867→.6043/.6047 dense100/200, ECAPA .4128→.4072/.3927. Six native default combined CAM .5871→.5880/.5855 and ECAPA .3826→.3831/.3784. Genuine enrollment resemblance remains near/improved baseline in CAM, small ECAPA drift; paired voice gate unchanged."
     },
     {
+      "id": "parity-native-e2-speaker-separability",
+      "title": "Actual original-source speaker identity discrimination trajectory",
+      "status": "running",
+      "estimate_minutes": 8,
+      "workflows": [
+        "phosphor-voice-native-e2-speaker-separability"
+      ],
+      "note": "Original 202 same-voice full-panel cases (7 human speakers and 2 provider voices), actual source, stock, dense100, dense400 and dense final PCM. Compute correct nearest independent original same-voice enrollment centroid and margins versus other actual speakers using two pinned models. Exact enrollment cache vectors reused. Diagnose source CAM deterioration without changing any existing acoustic/word/identity gates. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-speaker-separability.58iRXcWN"
+    },
+    {
       "id": "parity-native-e2-provider-rich-replay",
       "title": "Provider-rich incremental acoustic fitting with balanced original replay",
       "status": "running",

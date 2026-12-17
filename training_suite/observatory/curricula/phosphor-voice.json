@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1734,
+  "revision": 1735,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -8740,9 +8740,14 @@
       "status": "running",
       "estimate_minutes": 5,
       "workflows": [
-        "phosphor-voice-native-hift-excitation-seed"
+        "phosphor-voice-native-hift-excitation-seed",
+        "phosphor-voice-native-hift-excitation-seed-words",
+        "phosphor-voice-native-hift-excitation-seed-ctc",
+        "phosphor-voice-native-hift-excitation-seed-whisper",
+        "phosphor-voice-native-hift-excitation-seed-speaker",
+        "phosphor-voice-native-hift-excitation-seed-estimator"
       ],
-      "note": "The actual code-causal oracle differed from the prior teacher despite identical mel and timing, median waveform correlation .983 and peak difference .407. HiFT absolute phase source uses random non-state-dict excitation tables created on model initialization. Compare exact original teacher loading/seed to dedicated generator with same distribution, repeat and alternate seeds. Fixed fitting-only styles, independent of original oracle scoring. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-hift-excitation-seed.HKfNj1Us"
+      "note": "The actual code-causal oracle differed from the prior teacher despite identical mel and timing, median waveform correlation .983 and peak difference .407. HiFT absolute phase source uses random non-state-dict excitation tables created on model initialization. Compare exact original teacher loading/seed to dedicated generator with same distribution, repeat and alternate seeds. Fixed fitting-only styles, independent of original oracle scoring. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-hift-excitation-seed.HKfNj1Us Original full model initialization order and original teacher seed reproduced 13/13 actual PCM exactly. Dedicated generator repeated table hashes and 13/13 PCM exactly; seed changes altered waveform (median RMS .0152/.0204) at fixed mel. Evaluate only 26 distinct new dedicated/alternate output waveforms using independent word, speaker and cached quality comparison before choosing a fixed excitation seed."
     },
     {
       "id": "deploy",

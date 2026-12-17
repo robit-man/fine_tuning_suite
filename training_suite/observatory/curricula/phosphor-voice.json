@@ -9737,9 +9737,12 @@
       "workflows": [
         "phosphor-voice-native-e2-live-affect-runtime",
         "phosphor-voice-native-e2-live-affect-prism",
-        "phosphor-voice-native-e2-live-affect-qualification"
+        "phosphor-voice-native-e2-live-affect-qualification",
+        "phosphor-voice-native-e2-live-affect-profile-publication",
+        "phosphor-voice-native-e2-live-harness-release",
+        "phosphor-voice-native-e2-live-affect-context"
       ],
-      "note": "Operator requests contextual automatic natural cue selection and local Prism/harness deployment. New acoustic bundle already downloaded by normal updater. Implement optional conversation-selected full learned affect profile with exact spoken text and native events, per-request acknowledged delivery metadata. Integrated live Talker qualification and physical interaction follow."
+      "note": "Both public bundles verified with exact operator-approved active E2 plus learned profile. Actual 37/37 fixed-sentence explicit style-and-grade native PCM cases retain all words in both ASR engines with zero peaks. Conversational recorded-input test failed on premature EOS within reasoning and a 71.7s initial prefill. Harness 0.4.50 pushed and npm publication accepted; wait for public availability, normal local update and managed backend activation. Contextual automatic selection, live physical mic and broader perceptual gates remain."
     },
     {
       "id": "deploy",

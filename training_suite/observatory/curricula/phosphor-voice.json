@@ -9556,6 +9556,50 @@
       "note": "Identical original 34 actual monitor pinned before update800. Full400 improved original-source provider identity and physical modulation, strict independent words/default identity still fail. Track later exposure before full1008 endpoint; no gate changes. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-update800-monitor.TDTM7xOT"
     },
     {
+      "id": "parity-native-e2-phone-sequence-pilot",
+      "title": "Matched alignment-invariant source phoneme supervision pilot",
+      "status": "running",
+      "estimate_minutes": 10,
+      "workflows": [
+        "phosphor-voice-native-e2-phone-sequence-pilot"
+      ],
+      "note": "Actual provider-rich full400 source identity improves yet word gate fails. Test a genuinely different phonetic sequence objective: collapsed nonblank IPA teacher phonemes from each original fitting PCM, CTC allows natural frame timing shifts while preserving order; same separately protected speaker and phone cap. Both sequential arms begin identical provider-rich update100 checkpoint, 36 exact subsequent original fitting exposures each (13 provider incl11 recovered archive, 11 human, 12 stock); matched AdamW .00005, actual native forward. External held word recognizers still independent from this phoneme teacher. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-phone-sequence-pilot.wo0iUwo2"
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-pilot-frame-phone-control",
+      "title": "Matched frame-phone-control actual frozen PCM",
+      "status": "waiting",
+      "estimate_minutes": 6,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-pilot-frame-phone-control-render",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-frame-phone-control-words",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-frame-phone-control-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-frame-phone-control-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-frame-phone-control-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-frame-phone-control-quality",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-frame-phone-control-levels",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-frame-phone-control-physical"
+      ],
+      "note": "Prospectively exact 34 original source and stock conditions, actual frozen independent word/voice/physical/quality checks for both matched arms. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-frame-phone-control.YkqchUp2"
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-pilot-phone-sequence",
+      "title": "Matched phone-sequence actual frozen PCM",
+      "status": "waiting",
+      "estimate_minutes": 6,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-pilot-phone-sequence-render",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-phone-sequence-words",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-phone-sequence-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-phone-sequence-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-phone-sequence-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-phone-sequence-quality",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-phone-sequence-levels",
+        "phosphor-voice-native-e2-acoustic-retention-pilot-phone-sequence-physical"
+      ],
+      "note": "Prospectively exact 34 original source and stock conditions, actual frozen independent word/voice/physical/quality checks for both matched arms. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-phone-sequence.VrszdipT"
+    },
+    {
       "id": "parity-native-e2-acoustic-retention-provider-rich-final",
       "title": "Provider-rich frozen actual final qualification",
       "status": "waiting",

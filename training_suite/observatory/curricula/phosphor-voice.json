@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1617,
+  "revision": 1619,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -5790,9 +5790,30 @@
     {
       "id": "parity-eleven-provider-native-linear-periodic-response",
       "title": "Calibrate pitch and periodicity through the native positive spectrum inverse",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 5,
-      "note": "15 stock identities and 180 positive linear-spectrum response WAVs exact; correction and acoustic measurements complete, GPU lease released. Common support 38/83 vs older absolute route grid 70/83. Same 38-word matched range: pitch outside fraction 87.7%→70.2%, harmonicity 28.3%→22.5%. +4 actual pitch 0.315 vs 0.085 semitones; +10 only 0.088. CTC finished 120/120 and Whisper evaluating 120 unique matched WAVs. Independent word/PCM-safe range reducer queued. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-linear-periodic-response.GtLqLf"
+      "note": "All 180 native response WAVs, 15 exact identities, 120 independent dual-clock word checks completed. Common support 38/83. Independently word-and-PCM-safe outside pitch range 96.7%→91.7%, harmonicity 77.5%→54.8%; endpoint 0.738→0.697. Native source +10 semitones yielded only +0.088 actual. Diagnostic concluded with inadequate pitch authority. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-linear-periodic-response.GtLqLf"
+    },
+    {
+      "id": "parity-eleven-provider-native-waveform-pitch-teacher",
+      "title": "Train differentiable emitted-waveform F0 readout for decoder supervision",
+      "status": "failed",
+      "estimate_minutes": 12,
+      "note": "CPU extraction recovered from initialization error and completed 697 WAVs, 41,051 agreeing labels (29/4/4 fit/calibration/evaluation families), then 24 epochs and broker release. Native final median/p90 0.128/0.486 st, 1.76% ≥6 st passed. Provider median/p90 0.118/0.482 st, 3.75% ≥6 st missed 2% gate. Freeze model for native-only training supervision; independent acoustic scoring remains required. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-waveform-pitch-teacher.UPmaVl"
+    },
+    {
+      "id": "parity-eleven-provider-native-waveform-pitch-control",
+      "title": "Train signed pitch authority against emitted native PCM and independent phonetic retention",
+      "status": "failed",
+      "estimate_minutes": 8,
+      "note": "64/64 updates completed, saved checkpoint recovered after duplicate journal write. All 12 original PCM identities and four internal-family evaluations completed. Learned median signed pitch fraction 0.0059, voiced support minimum 58.3%, max phone KL 1.024. Source-only median fraction 0.0, voiced support 84.8%, max KL 0.027. All gates missed; no promotion. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-waveform-pitch-control.LYQYCE"
+    },
+    {
+      "id": "parity-eleven-provider-native-source-fusion-authority",
+      "title": "Measure native decoder excitation fusion authority by layer",
+      "status": "running",
+      "estimate_minutes": 4,
+      "note": "Measure original source-vs-main activation ratios and signed actual PCM F0 across controlled gains on four fitting-only scripts, preserving original native geometry. Identify where source power fails to control emitted pitch. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-source-fusion-authority.Dm6GFF"
     },
     {
       "id": "parity-eleven-provider-original-source-operator-thump-response",

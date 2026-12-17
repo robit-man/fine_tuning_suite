@@ -9364,6 +9364,23 @@
       "note": "Prospectively pinned same 34 actual original waveform conditions and unchanged independent ASR/speaker/level/physical/quality evidence. Compare against both matched prior arms from same checkpoint. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-pilot-local-phone.KBfeNxMX"
     },
     {
+      "id": "parity-native-e2-acoustic-retention-gain-dense-update1400-monitor",
+      "title": "Frozen update1400 late dense mixed-replay trajectory",
+      "status": "waiting",
+      "estimate_minutes": 8,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update1400-monitor-render",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update1400-monitor-words",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update1400-monitor-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update1400-monitor-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update1400-monitor-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update1400-monitor-levels",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update1400-monitor-quality",
+        "phosphor-voice-native-e2-acoustic-retention-gain-dense-update1400-monitor-physical"
+      ],
+      "note": "Register late 1400 optimizer checkpoint while still below 1200. Same exact 34 actual original PCM/source and stock conditions as updates100/200/800. Verify trajectory relative to full 400 and projected pilot before the already registered endpoint1838. /eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-gain-dense-update1400-monitor.88ShReYC"
+    },
+    {
       "id": "parity-native-e2-acoustic-retention-gain-dense-final",
       "title": "Actual dense native rehearsal final frozen qualification",
       "status": "waiting",

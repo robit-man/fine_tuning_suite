@@ -10536,9 +10536,11 @@
         "phosphor-voice-native-hift-source-conv-pre-fit",
         "phosphor-voice-native-hift-source-conv-pre-validation",
         "phosphor-voice-operator-hift-source-conv-audition",
-        "phosphor-voice-operator-hift-source-conv-audition-replay"
+        "phosphor-voice-operator-hift-source-conv-audition-replay",
+        "phosphor-voice-operator-hift-waveform-diagnostic",
+        "phosphor-voice-operator-hift-playback-monitor"
       ],
-      "note": "Both actual learned native convolution solutions and152 actual candidate PCM validations complete at19:22. Both pass all5 fitting gates including 76/76 paired identity>=.98, exact original F0, all original words, all phase-period guards and lower coherent320ms. Selected quarter-ridge-01 by predeclared lowest same-voice residual, minimum paired identity .99570. Provider low/upper6.766/7.024→6.679/6.960 dB, human2.931/4.242→2.889/4.197, Expresso3.198/5.232→3.132/5.132, ESD2.667/3.914→2.609/3.846. Small measured improvement, independent held required. All actual original/rehearsal conditions preserved; GPU1 released."
+      "note": "Both actual learned native convolution solutions and152 actual candidate PCM validations complete at19:22. Both pass all5 fitting gates including 76/76 paired identity>=.98, exact original F0, all original words, all phase-period guards and lower coherent320ms. Selected quarter-ridge-01 by predeclared lowest same-voice residual, minimum paired identity .99570. Provider low/upper6.766/7.024→6.679/6.960 dB, human2.931/4.242→2.889/4.197, Expresso3.198/5.232→3.132/5.132, ESD2.667/3.914→2.609/3.846. Small measured improvement, independent held required. All actual original/rehearsal conditions preserved; GPU1 released. Operator reported chop on remote listening. Exact six original/candidate PCM members matched playback bit for bit; zero abnormal sample steps across58 nominal 320ms packet boundaries and zero internal near-digital-silence runs >=20ms. Persistent low-frequency coherent residual; correction subtle. Local sink monitor on restraint replay correlated .998964 with saved PCM and retained all68 active50ms frames. Remote receiver path remains unmeasured."
     },
     {
       "id": "parity-native-e2-acoustic-retention-approved-hift-source-conv-pre",

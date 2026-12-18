@@ -10350,7 +10350,7 @@
     {
       "id": "parity-contextual-conversation-extension",
       "title": "Expand expressive conversational delivery contexts across all grades",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 20,
       "workflows": [
         "phosphor-voice-contextual-conversation-extension-register",
@@ -10358,12 +10358,12 @@
         "phosphor-voice-contextual-conversation-extension-words",
         "phosphor-voice-contextual-conversation-extension-coverage"
       ],
-      "note": "144 independently authored conversational requests registered across all18 expressive styles at both grades, 72 fit,36 internal calibration,36 separately held. All normalized requests, reply texts, IDs and families disjoint from all346 earlier registrations, including misses. Two fitting caller voice presets and distinct held caller, native original Talker. All144 actual original Talker caller recordings captured; verified GPU1 release 17:48 PST. Fresh independent caller-word screening of144 new waveforms ongoing. Preserve original recognition receipts, expressive, ordinary and action contexts. Separate currently frozen Ornith and Prism panels remain unchanged."
+      "note": "144 independently authored conversational requests registered across all18 expressive styles at both grades, 72 fit,36 internal calibration,36 separately held. All normalized requests, reply texts, IDs and families disjoint from all346 earlier registrations, including misses. Two fitting caller voice presets and distinct held caller, native original Talker. All144 actual original Talker caller recordings captured; verified GPU1 release 17:48 PST. Exact independent word screening completed. Combined356/490 admitted, 220 fit (69 expressive conversations),54 internal calibration,82 held; 134 original/added misses preserved. New conversation contribution41 fit,25 calibration,17 held. Separate currently frozen Ornith and Prism panels remain unchanged."
     },
     {
       "id": "parity-native-e2-acoustic-retention-approved-hift-coherent-phase",
       "title": "Qualify frozen native HiFT projection on the original held speech panel",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 25,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-coherent-phase-register",
@@ -10379,7 +10379,7 @@
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-coherent-phase-approved-phase",
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-coherent-phase-decision"
       ],
-      "note": "Verified original 280-case frozen panel, 249 independent calibration and31 historical native-fit diagnostics, no fit overlap with protected source IDs, families, text or PCM. Exact prior stock and approved production PCM and mels reused, 280 actual new native HiFT projection waveforms. First registration exclusive-write failure preserved; second immutable contract completed before GPU work. GPU1 admitted at17:48 PST after source capture release. All280 actual candidate PCM rendered and scope released17:52. First approved native PCM exactly reproduced, every candidate E2 mel tensor/code, vocoder geometry and emitted sample clock identical to the earlier approved production path. Every candidate PCM changed. 840 logical members,560 inherited exact original control pairs,280 distinct new PCM/reference pairs per external recognizer through seven pinned archives. Full physical pooled source residual 25–110 Hz human2.48807→2.48696 dB, provider same5.09054→5.08027 dB, provider-default .55162→.55466 dB, native held .47129→.48348 dB. 110–300 Hz changes similarly small. Median relative waveform delta -44.75 to -43.23 dB. Actual held effect negligible; no promotion. Original strict dual-ASR, final anchors, voice, peaks and direct approved-relative phase scoring continues. Live installed voice retained."
+      "note": "Verified original 280-case frozen panel, 249 independent calibration and31 historical native-fit diagnostics, no fit overlap with protected source IDs, families, text or PCM. Exact prior stock and approved production PCM and mels reused, 280 actual new native HiFT projection waveforms. First registration exclusive-write failure preserved; second immutable contract completed before GPU work. GPU1 admitted at17:48 PST after source capture release. All280 actual candidate PCM rendered and scope released17:52. First approved native PCM exactly reproduced, every candidate E2 mel tensor/code, vocoder geometry and emitted sample clock identical to the earlier approved production path. Every candidate PCM changed. 840 logical members,560 inherited exact original control pairs,280 distinct new PCM/reference pairs per external recognizer through seven pinned archives. Full physical pooled source residual 25–110 Hz human2.48807→2.48696 dB, provider same5.09054→5.08027 dB, provider-default .55162→.55466 dB, native held .47129→.48348 dB. 110–300 Hz changes similarly small. Median relative waveform delta -44.75 to -43.23 dB. Complete independent strict stock-relative decisions failed all four internal cohorts. Direct approved-relative retention154/161 human,39/41 same-provider,39/41 provider-default,6/6 native internal,31/31 native fit diagnostic; zero lost final anchors and all280 paired CAM++/ECAPA >=.98. No promotion; installed approved voice remains active."
     },
     {
       "id": "parity-native-e2-transcript-teacher",
@@ -10395,7 +10395,7 @@
     {
       "id": "parity-native-e2-true-transcript",
       "title": "Train native E2 on authentic written source transcripts with original speech guards",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 30,
       "workflows": [
         "phosphor-voice-native-e2-true-transcript-register",
@@ -10403,18 +10403,46 @@
         "phosphor-voice-native-e2-true-transcript-fit",
         "phosphor-voice-native-e2-true-transcript-validation"
       ],
-      "note": "Preserve all76 exact original approved fitting rows and19 matched source/rehearsal groups. Directed true text waveform CTC gradient on47 genuine independent teacher exact source transcripts, with 10 unsupported same-voice and19 native rehearsal still protected. Actual original approved PCM verified before fitting; new teacher independent of held recognition. Three whole epochs,57 actual optimizer updates and380 fitting validations. Match native teacher gradient on emitted PCM clock, retain original paired speaker identity, mel, level, phone distribution and coherent phase. Roll back any fitting epoch with any original clip transcript edit regression or voice/phase guard failure. Full original independent lexical, speaker, physical and listener gates required before deployment. GPU1 scope admitted17:52 after HiFT render release; native E2 and frozen transcript teacher resident17:53. Actual all76 original approved fitting PCM reproduced and zero-initialized candidate bound, fitting baseline validation in progress."
+      "note": "All76 exact original approved fitting rows and19 matched source/rehearsal groups; directed true text waveform CTC gradient on47 genuine independent teacher exact source transcripts, with 10 unsupported same-voice and19 native rehearsal still protected. Verified original PCM, distinct native training teacher. Three whole epochs,57 actual updates and380 fitting validations completed; all three rejected after actual transcript edit and paired speaker guards missed. CUDA native fitting teacher baseline63/76 exact,24 edits, directed45/47 exact,3 edits (CPU admission measured44/47 and5 edits under separately recorded CPU runtime). Epochs 1/2/3 lowered true CTC .82797→.82669/.82317/.82695 but actual total edits25/26/25 and speaker threshold73/75/73 of76. All57 attempted, zero accepted, all76 final PCM restored byte-for-byte to original approved fitting control. GPU1 scope released18:22. No candidate or deployment; different acoustic mechanism requested."
     },
     {
       "id": "parity-native-e2-overlap-context",
       "title": "Measure fixed-context overlap-save E2 against the original packet geometry",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 25,
       "workflows": [
         "phosphor-voice-native-e2-overlap-context-register",
         "phosphor-voice-native-e2-overlap-context-capture"
       ],
-      "note": "Previous native phase intervention moved pulse with packet origin, and approved HiFT-only fitting/held effect is negligible. Prospectively compare actual original approved 16-frame native E2 solver to 8-frame commit plus8-frame preview and4-frame commit plus12-frame preview, same total16-frame per-solve conditioning span, exact source/noise timeline, fixed192-frame past context. Original native HiFT emitted clock and own pitch unchanged. All76 original fitting source and rehearsal rows, three arms each; verify actual approved PCM and exact zero-preview mel. Measure original true-transcript training teacher, paired speaker/phone retention, physical coherent envelope at320,160 and80ms to detect phase transfer, and offline full-render clocks. Save actual mel tensors for future shared decoder training if warranted. No held sources used or runtime deployment. Queue after current native true-transcript fit GPU1 release."
+      "note": "Previous native phase intervention moved pulse with packet origin, and approved HiFT-only fitting/held effect is negligible. Prospectively compare actual original approved 16-frame native E2 solver to 8-frame commit plus8-frame preview and4-frame commit plus12-frame preview, same total16-frame per-solve conditioning span, exact source/noise timeline, fixed192-frame past context. Original native HiFT emitted clock and own pitch unchanged. All76 original fitting source and rehearsal rows, three arms each; verify actual approved PCM and exact zero-preview mel. Measure original true-transcript training teacher, paired speaker/phone retention, physical coherent envelope at320,160 and80ms to detect phase transfer, and offline full-render clocks. Save actual mel tensors for future shared decoder training if warranted. No held sources used or runtime deployment. GPU1 admitted14G at18:22 immediately after true-transcript scope release; loading actual native model."
+    },
+    {
+      "id": "parity-contextual-history",
+      "title": "Collect matched multi-turn affect and ordinary-delivery histories",
+      "status": "waiting",
+      "estimate_minutes": 20,
+      "workflows": [
+        "phosphor-voice-contextual-history-register",
+        "phosphor-voice-contextual-history-template",
+        "phosphor-voice-contextual-history-capture",
+        "phosphor-voice-contextual-history-words",
+        "phosphor-voice-contextual-history-coverage"
+      ],
+      "note": "108 newly authored context families (36 fit,36 internal calibration,36 held, covering all18 styles and both grades in each split). Both branches within each family share exact last user request, preceding assistant acknowledgment and target spoken text; previous user context determines expressive versus neutral delivery. 216 logical targets, 108 genuine original Talker final caller recordings and exact independent word admission, reuse exact PCM across the two paired histories. All family texts disjoint from all490 prior source registrations, all pairs remain within their original split. Actual native preflight completed432 token targets with and without tools; distinct history prefixes retained, exact assistant target preserved, longest3862 tokens. Future native typed/acoustic training and frozen independent context-sensitive generation. Queued GPU1 after existing native overlap diagnostic releases. Live workstation release retained."
+    },
+    {
+      "id": "parity-ornith-conversation-continuation",
+      "title": "Continue native Ornith on admitted expressive conversations and matched rehearsal",
+      "status": "waiting",
+      "estimate_minutes": 150,
+      "workflows": [
+        "phosphor-voice-ornith-conversation-continuation-plan",
+        "phosphor-voice-ornith-conversation-continuation-offload",
+        "phosphor-voice-ornith-conversation-continuation-fit",
+        "phosphor-voice-ornith-conversation-continuation-validation",
+        "phosphor-voice-ornith-conversation-continuation-generation"
+      ],
+      "note": "Combined356/490 admitted general caller sources; 220 fit,54 calibration,82 held. Full440-batch native token inventory preserves all358 earlier matched batches and every previous validation target. Continue from the actual completed neutral-expanded adapter on196 batches: all82 new conversational fitting variants with and without tools,72 matched earlier expressive rehearsal batches (one independent family per style/grade),42 neutral rehearsal batches from21 prior families, matching earlier neutral exposure fraction. 439 unique fitting targets,152 fixed validation targets. Exact resident/offloaded BF16 at completed parent adapter required before fitting. Frozen 82 held native contexts and16 existing internal action/non-action contrasts across canonical, preceding and continued adapters, 294 logical generations,130 prior exact reference/parent responses reused and164 fresh. Actual pinned native harness parses all16 original action targets. Wait for preceding fit and frozen generation to complete; then GPU2 broker qualification/fit/evaluation. No held training or live deployment selection."
     },
     {
       "id": "deploy",

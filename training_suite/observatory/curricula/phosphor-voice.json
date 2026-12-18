@@ -10680,10 +10680,11 @@
       "workflows": [
         "phosphor-voice-native-hift-waveform-qualification-register",
         "phosphor-voice-native-hift-waveform-qualification-render",
+        "phosphor-voice-native-hift-waveform-objective-audit",
         "phosphor-voice-native-hift-waveform-qualification-validate",
         "phosphor-voice-native-hift-waveform-qualification-texture"
       ],
-      "note": "Prospective three strengths, quarter/half/full, actual767 exact original PCM/F0 replays and2301 new candidate waveform comparisons. CPU content/identity and coherent packet phase, match measured original-source spectral texture, stable periodicity and independent HNR source error. Reuse all exact available previous original/candidate CPU recognition records under identical original PCM, text, teacher and settings. No actual held input used in candidate choice. Perceptual audition after meaningful actual improvement and independent held qualification. Qualification supervisor rearmed before any candidate work so actual GPU candidate render completes before the exact completed CPU recognition inventory is snapshotted; preserved original scope and all candidate strengths."
+      "note": "Prospective three strengths, quarter/half/full, actual767 exact original PCM/F0 replays and2301 new candidate waveform comparisons. CPU content/identity and coherent packet phase, match measured original-source spectral texture, stable periodicity and independent HNR source error. Reuse all exact available previous original/candidate CPU recognition records under identical original PCM, text, teacher and settings. No actual held input used in candidate choice. Perceptual audition after meaningful actual improvement and independent held qualification. Qualification supervisor rearmed before any candidate work so actual GPU candidate render completes before the exact completed CPU recognition inventory is snapshotted; preserved original scope and all candidate strengths. Actual GPU1 renderer ready20:48. An additional CPU-only emitted objective diagnostic is registered alongside independent recognition, decomposing native phase attenuation/rotation and source-relative spectral errors by stable voiced vs active unvoiced regions and frequency bands."
     },
     {
       "id": "parity-native-e2-acoustic-retention-approved-hift-context-full",

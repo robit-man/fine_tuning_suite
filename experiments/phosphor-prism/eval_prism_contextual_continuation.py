@@ -7,6 +7,7 @@ import json
 from eval_contextual_affect_selection import seed_for, summarize, write_json
 from prepare_affect_selection_curriculum import digest
 from prepare_prism_contextual_continuation import LANES, paired_histories, source_examples
+from prepare_contextual_history_alignment import load_history_examples
 from prism_receipt_tasks import make_cases
 from training_suite.sophon_affect import split_affect
 
@@ -14,7 +15,7 @@ from training_suite.sophon_affect import split_affect
 ARMS=('canonical','parent','continued')
 
 
-def inputs(root,prior):
+def inputs(root,prior,held_history=None):
     fit_plan=json.loads((root/'registration.json').read_text())
     previous=json.loads((prior/'registration.json').read_text())
     parent=Path(fit_plan['parent'])
@@ -25,6 +26,20 @@ def inputs(root,prior):
     a['qwen4'].pop('adapter');b['qwen4'].pop('adapter')
     if a!=b:raise ValueError('Continuation evaluation would change more than native adapter weights')
     single,history=source_examples(fit_plan)
+    if held_history is not None:
+        evidence=held_history/'lexical-evidence.sha256'
+        successor=load_history_examples(held_history,digest(evidence))
+        registration=json.loads((held_history/'registration.json').read_text())
+        if registration['source_evidence_sha256']!=fit_plan['sources']['history']['sha256']:
+            raise ValueError('Held completion is not descended from the frozen original source')
+        for split in ('train','validation'):
+            if history[split]!=successor[split]:raise ValueError('Held-only admission modified the optimizer or calibration source')
+        earlier={sample.name:sample for sample in history['holdout']};later={sample.name:sample for sample in successor['holdout']}
+        if not earlier.keys()<=later.keys() or any(later[name]!=sample for name,sample in earlier.items()):
+            raise ValueError('Held-only admission changed an existing independent case')
+        if len(later)-len(earlier)!=2 or len(paired_histories(successor['holdout']))!=36:
+            raise ValueError('Expected the complete original36 held history families')
+        history=successor
     held=single['holdout']+history['holdout'];typed=list(make_cases('holdout'))
     if json.loads(json.dumps(typed))!=previous['typed_cases']:
         raise ValueError('Original held native action inventory changed')
@@ -32,7 +47,7 @@ def inputs(root,prior):
 
 
 def register(args):
-    fit,previous,held,history,typed=inputs(args.fit,args.prior)
+    fit,previous,held,history,typed=inputs(args.fit,args.prior,args.held_history)
     known={row['id']:row for row in previous['rows']};old_pin=digest(args.prior/'registration.json');new_seed=digest(args.fit/'registration.json')
     rows=[]
     for example in held:
@@ -50,6 +65,7 @@ def register(args):
     planned_reuse=2*len(known)*len(LANES)+2*len(typed)
     plan={'scope':'Prospective complete independent paired native contextual comparison of three adapters with fixed source PCM, prior user history, exact serving profile and per-lane common seed. Primary acoustic free/tools contexts and tool-free exact caller text diagnostic match the earlier frozen evaluator. Native action tests preserve earlier exact seeds. Original submitted native results reused only for identical previous cases and serving conditions, retaining failures. Separate original PCM, word and human delivery qualification follows.',
           'fit_registration_sha256':new_seed,'prior_registration_sha256':old_pin,'rows':rows,'arms':ARMS,'lanes':LANES,
+          'held_history_source':({'root':str(args.held_history),'sha256':digest(args.held_history/'lexical-evidence.sha256')} if args.held_history is not None else None),
           'history_families':list(paired_histories(history)), 'typed_cases':typed,
           'typed_seeds':{case['id']:seed_for(old_pin,'typed-action',case['id']) for case in typed},
           'native_generations':len(ARMS)*len(rows)*len(LANES),'typed_generations':len(ARMS)*len(typed),
@@ -89,7 +105,7 @@ def generate(args,plan):
     from training_suite.sophon_harness_session import phosphor_live_prompt
     from training_suite.sophon_native_server import load_acoustic_stack,read_profile
     from training_suite.sophon_runtime import _tool_validators
-    fit,_,held,history,typed=inputs(args.fit,args.prior)
+    fit,_,held,history,typed=inputs(args.fit,args.prior,args.held_history)
     result=json.loads((args.fit/'fit/summary.json').read_text());candidate=args.fit/'fit/attention.safetensors'
     if (not result['selected_candidate'] or result['completed_updates']!=fit['updates']
             or digest(candidate)!=result['adapter_sha256'] or digest(args.fit/'fit/recipe.json')!=result['recipe_sha256']):
@@ -174,6 +190,7 @@ def generate(args,plan):
 if __name__=='__main__':
     cli=ArgumentParser(description=__doc__);cli.add_argument('mode',choices=('register','generate'))
     for name in ('fit','prior','out'):cli.add_argument('--'+name,type=Path,required=True)
+    cli.add_argument('--held-history',type=Path)
     cli.add_argument('--cuda-memory-limit-mib',type=int);args=cli.parse_args()
     plan=register(args)
     if args.mode=='generate':generate(args,plan)

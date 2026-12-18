@@ -23,6 +23,7 @@ printf '\n## %s · Native Prism full-coverage contextual continuation\n\n- Reque
 obs status=running "resources=gpu:$FIT_INDEX,lease:$owner,path:$q" 'log=Load prior experimental adapter; pack all admitted single and paired-history final-turn targets in both acoustic contexts and exact text, plus native replay.'
 validation status=waiting done=0 total=1 'log=Complete initial, midpoint and final fixed internal calibration with actual native logits and exact cache verification.'
 source /eval/fine-tuning-suite/phosphor-prism/receipts/prism-image-spoken-intent-fit.Do8Lev/env.sh
+cd /work/fine_tuning_suite
 runtime=/eval/fine-tuning-suite/phosphor-harness-runtime
 export PYTHONPATH="$PWD:$PWD/experiments/phosphor-prism:$PWD/experiments/sophon-omni-native:$runtime/releases/0.4.51:$runtime/sources-89bb8798bc5bc3ac/qwen_omni_adapters/src:$PYTHONPATH"
 export OMP_NUM_THREADS=3 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=2

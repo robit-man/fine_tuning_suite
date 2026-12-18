@@ -10567,7 +10567,7 @@
     {
       "id": "parity-ornith-conversation-continuation",
       "title": "Continue native Ornith on admitted expressive conversations and matched rehearsal",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 150,
       "workflows": [
         "phosphor-voice-ornith-conversation-continuation-plan",
@@ -10576,7 +10576,7 @@
         "phosphor-voice-ornith-conversation-continuation-validation",
         "phosphor-voice-ornith-conversation-continuation-generation"
       ],
-      "note": "Combined356/490 admitted general caller sources; 220 fit,54 calibration,82 held. Full440-batch native token inventory preserves all358 earlier matched batches and every previous validation target. Continue from the actual completed neutral-expanded adapter on196 batches: all82 new conversational fitting variants with and without tools,72 matched earlier expressive rehearsal batches (one independent family per style/grade),42 neutral rehearsal batches from21 prior families, matching earlier neutral exposure fraction. 439 unique fitting targets,152 fixed validation targets. Exact resident/offloaded BF16 at completed parent adapter required before fitting. Frozen 82 held native contexts and16 existing internal action/non-action contrasts across canonical, preceding and continued adapters, 294 logical generations,130 prior exact reference/parent responses reused and164 fresh. Actual pinned native harness parses all16 original action targets. Initial resident/offload proof exact logits/loss/tokens but two q-projection gradients differed up to7.60e-9; original full repeat also nondeterministic up to1.15e-9. Deterministic CUDA retry passed exact all native logits, gradients, loss and generation, zero repeatability differences, longest3987 tokens peak10980MiB. GPU2 scoped16G actual196-update optimizer started19:15. No held training or live deployment selection. Actual196/196 optimizer and152/152 final validation complete20:09. Frozen generation first launch supplied earlier frozen-evaluation directory rather than earlier fit, failed before model load and verified GPU release. Corrected launcher resolves exact actual fit from pinned parent plan and verifies its evidence before GPU admission; rearmed20:11."
+      "note": "Combined356/490 admitted general caller sources; 220 fit,54 calibration,82 held. Full440-batch token inventory; continuation on196 matched optimizer batches,439 unique fitting targets,152 fixed validation targets. Deterministic native resident/offload proof passed exact logits, gradients, loss and generation after initial nondeterministic attempt;196/196 optimizer and152/152 validation complete20:09. First frozen launch passed wrong directory, corrected before CUDA load. Full294 logical frozen generations complete21:16,130 exact prior responses reused and164 fresh; GPU2 released. Parent→candidate valid speech72→79/82, affect36→34/82, fixed words34→33/40, action7→8/16 with individual action regressions. All strict frozen gates missed, no promotion. Registered paired-history continuation/protected contrast remains next; short interim voice render receives first freed GPU2 scope."
     },
     {
       "id": "deploy",
@@ -10743,10 +10743,11 @@
         "phosphor-voice-native-hift-waveform-balanced-fit",
         "phosphor-voice-native-hift-waveform-balanced-interim-register",
         "phosphor-voice-native-hift-waveform-balanced-interim-render",
+        "phosphor-voice-native-hift-waveform-balanced-interim-objective",
         "phosphor-voice-native-hift-waveform-balanced-interim-validate",
         "phosphor-voice-native-hift-waveform-balanced-interim-texture"
       ],
-      "note": "Full767 original fitting sources,95 balanced matched groups, previous actual full-band checkpoint as initialization. Separate source phase and voiced/unvoiced texture, stable voiced Fisher-transform periodicity, authentic true-transcript plus original HuBERT posterior and phonetic retention, original speech level/identity and native rehearsals. Normalize group objective gradients independently; constrain combined SGD descent against each actual first-order gradient. Keep unsupported true-transcript clocks visible and retain their original posterior. Exact original and prior full-strength PCM preflight passed21:03; no held sources. 60–120m provisional until group pace measured. Fixed earlier76-case fitting monitor queued to snapshot at group24 or first later available atomic state, then run actual native emitted PCM and texture metrics concurrently with the continuing optimizer; avoids waiting full qualification to determine listening readiness."
+      "note": "Full767 original fitting sources,95 balanced matched groups, previous actual full-band checkpoint as initialization. Separate source phase and voiced/unvoiced texture, stable voiced Fisher-transform periodicity, authentic true-transcript plus original HuBERT posterior and phonetic retention, original speech level/identity and native rehearsals. Normalize group objective gradients independently; constrain combined SGD descent against each actual first-order gradient. Keep unsupported true-transcript clocks visible and retain their original posterior. Exact original and prior full-strength PCM preflight passed21:03. First48/95 groups actual, roughly15–20m remaining at21:17. Fixed earlier76-case fitting monitor captured group24 exactly. GPU budget temporarily unavailable; own attempted active resize refused because broker prepare grows only. Pending own paired-history proof yielded until GPU2 preceding generation released, interim renderer completed76 exact original and76 new actual PCM21:17, verified GPU release and paired-history proof resumed. Objective attribution and independent word/texture scoring concurrent; no protected held input."
     },
     {
       "id": "parity-native-hift-waveform-balanced-qualification",

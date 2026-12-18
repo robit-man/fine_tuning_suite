@@ -10263,6 +10263,16 @@
       "note": "All28 original fitting grades prospectively planned at native 20ms conditioning clock with the original 40ms protected word boundary margin. 28/28 representable versus19/28 prior whole native code/frame-grid target, nine previously unrepresentable. Mean per-word consensus allocation error 22.268→14.515 ms; actual decoded timing must independently pass. Exact causal neutral replay, interpolate original native conditioning only, unchanged approved E2 and HiFT/conditioning voice. Both independent word clocks, paired original speaker, peak and timing qualification; no live change. Queue GPU1 after earlier approved E2 phase fit and fixed held replay."
     },
     {
+      "id": "parity-protected-hidden-native-duration",
+      "title": "Fit all admitted duration trajectories with protected native history constraints",
+      "status": "waiting",
+      "estimate_minutes": 20,
+      "workflows": [
+        "phosphor-voice-protected-hidden-native-duration"
+      ],
+      "note": "Actual original11 + repaired3 + new archive5 independent fitting trajectories, all19 verified original source and retimed native code/latent targets. 380 planned actual optimizer exposures across 20 complete fitting epochs. Gradient project opposing original acoustic history guard; every epoch measured on all19 original histories, rollback both parameters and optimizer state and reduce learning rate if any baseline-correct original code lost, neutral changes or full objective fails to improve. Retain accepted and rejected optimizer counts. No held cases used or runtime deployment. Queue after phase, phase qualification render and fractional timing diagnostic on GPU1."
+    },
+    {
       "id": "deploy",
       "title": "Run blind listening and live voice tests, then deploy",
       "status": "planned"

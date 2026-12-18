@@ -18,7 +18,7 @@ for panel in "${panels[@]}";do
     sha256sum --strict --status -c "$panel/evidence.sha256"
     source=$(cat "$panel/source.path")
     count=$((count+$(jq '.registered' "$panel/feedback.json")))
-    args+=(--feedback "$panel/feedback.json" --feedback-sha256 "$(sha256sum "$panel/feedback.json"|cut -d' ' -f1)" --capture "$source/capture/summary.json")
+    args+=(--feedback "$panel/feedback.json" --feedback-sha256 "$(sha256sum "$panel/feedback.json"|cut -d' ' -f1)" --capture "$source/capture")
 done
 epochs=20;updates=$((epochs*count))
 while systemctl --user is-active --quiet phosphor-voice-native-fractional-acoustic-timing.service && [[ ! -s "$fractional/released.json" ]];do

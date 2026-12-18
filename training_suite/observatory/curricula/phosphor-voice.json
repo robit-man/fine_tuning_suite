@@ -10209,14 +10209,14 @@
     {
       "id": "parity-native-e2-approved-packet-phase-retention",
       "title": "Train approved native E2 toward authentic waveform packet phase with original voice retention",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 40,
       "workflows": [
         "phosphor-voice-native-e2-approved-packet-phase-retention-prepare",
         "phosphor-voice-native-e2-approved-packet-phase-retention-fit",
         "phosphor-voice-native-e2-approved-packet-phase-retention-validation"
       ],
-      "note": "Prospective 19 actual fitting groups (all18 canonical provider styles plus neutral, paired with genuine narration and expressive-human source and approved native default-code/history rehearsal),76 original source targets and actual approved PCM teachers. Zero-initialized original E2 decoder LoRA, actual waveform phase vector matches real source, original mel/level/source and stock speaker+phonetic losses and source/rehearsal gradient protection. Actual original fitting PCM before/after, independent held qualification still required. Queue on GPU1 after archive target reconstruction to preserve other scoped jobs. Actual 19 groups and 76 cases registered, including all 18 styles plus neutral; original missing rehearsal sample counts verified from source WAV headers before the scoped queue."
+      "note": "Prospective 19 actual fitting groups (all18 canonical provider styles plus neutral, paired with genuine narration and expressive-human source and approved native default-code/history rehearsal),76 original source targets and actual approved PCM teachers. Zero-initialized original E2 decoder LoRA, actual waveform phase vector matches real source, original mel/level/source and stock speaker+phonetic losses and source/rehearsal gradient protection. Actual original fitting PCM before/after, independent held qualification still required. Queue on GPU1 after archive target reconstruction to preserve other scoped jobs. Actual 19 groups and 76 cases registered, including all 18 styles plus neutral; original missing rehearsal sample counts verified from source WAV headers before the scoped queue. Actual 76 original approved PCM teachers,19 optimizer groups,76 final fitting renders, zero adapter exact. Source phase objective75.385→75.934 (29/57 improved individually), provider source2.03636→2.03551 mean, human and expressive group averages increased. Original source phonetic loss generally lower but approved audio teacher identity decreased. Independent frozen held evaluation proceeding; no promotion."
     },
     {
       "id": "parity-native-e2-approved-stock-packet-phase-analysis",
@@ -10231,7 +10231,7 @@
     {
       "id": "parity-native-e2-acoustic-retention-approved-packet-phase",
       "title": "Qualify the phase-trained decoder against approved and original stock speech",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 50,
       "workflows": [
         "phosphor-voice-native-e2-approved-packet-phase-held-register",
@@ -10246,12 +10246,12 @@
         "phosphor-voice-native-e2-acoustic-retention-approved-packet-phase-decision",
         "phosphor-voice-native-e2-acoustic-retention-approved-packet-phase-approved-phase"
       ],
-      "note": "Prospective exact 280 registered original committed speech inputs: 249 disjoint internal calibration and 31 historical fitting-history diagnostics. Approved runtime package replay matched all 280 original PCM and mels. Exact archived stock and approved arms verified, 560 prior PCM controls, only 280 candidate renders; inherited exact word-clock reuse. Original strict component gates, direct deployed-case word/identity and full/inside/outside timed-word low-band packet-phase compared against original source. No runtime deployment from partial fitting evidence."
+      "note": "Prospective exact 280 registered original committed speech inputs: 249 disjoint internal calibration and 31 historical fitting-history diagnostics. Approved runtime package replay matched all 280 original PCM and mels. Exact archived stock and approved arms verified, 560 prior PCM controls, only 280 candidate renders; inherited exact word-clock reuse. Original strict component gates, direct deployed-case word/identity and full/inside/outside timed-word low-band packet-phase compared against original source. No runtime deployment from partial fitting evidence. All280 candidate PCM renders complete, 840 logical stock/approved/candidate members. Exact560 prior waveform/reference members reused by both original recognizers;280 distinct new PCM per clock, six pinned archive roots. Independent CPU scoring active."
     },
     {
       "id": "parity-native-fractional-acoustic-timing",
       "title": "Test fine-grained original native decoder timing with protected word boundaries",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 15,
       "workflows": [
         "phosphor-voice-native-fractional-acoustic-timing-register",
@@ -10260,17 +10260,39 @@
         "phosphor-voice-native-fractional-acoustic-timing-speaker",
         "phosphor-voice-native-fractional-acoustic-timing-decision"
       ],
-      "note": "All28 original fitting grades prospectively planned at native 20ms conditioning clock with the original 40ms protected word boundary margin. 28/28 representable versus19/28 prior whole native code/frame-grid target, nine previously unrepresentable. Mean per-word consensus allocation error 22.268→14.515 ms; actual decoded timing must independently pass. Exact causal neutral replay, interpolate original native conditioning only, unchanged approved E2 and HiFT/conditioning voice. Both independent word clocks, paired original speaker, peak and timing qualification; no live change. Queue GPU1 after earlier approved E2 phase fit and fixed held replay."
+      "note": "All28 original fitting grades prospectively planned at native 20ms conditioning clock with the original 40ms protected word boundary margin. 28/28 representable versus19/28 prior whole native code/frame-grid target, nine previously unrepresentable. Mean per-word consensus allocation error 22.268→14.515 ms; actual decoded timing must independently pass. Exact causal neutral replay, interpolate original native conditioning only, unchanged approved E2 and HiFT/conditioning voice. Both independent word clocks, paired original speaker, peak and timing qualification; no live change. Queue GPU1 after earlier approved E2 phase fit and fixed held replay. All28 actual renders captured, original neutral replay exact for all14 registered source rows;42 logical PCM,36 unique,8 archived exact original PCM/reference reuses and28 distinct new per independent clock. Native acoustic qualification active."
     },
     {
       "id": "parity-protected-hidden-native-duration",
       "title": "Fit all admitted duration trajectories with protected native history constraints",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 20,
       "workflows": [
         "phosphor-voice-protected-hidden-native-duration"
       ],
-      "note": "Actual original11 + repaired3 + new archive5 independent fitting trajectories, all19 verified original source and retimed native code/latent targets. 380 planned actual optimizer exposures across 20 complete fitting epochs. Gradient project opposing original acoustic history guard; every epoch measured on all19 original histories, rollback both parameters and optimizer state and reduce learning rate if any baseline-correct original code lost, neutral changes or full objective fails to improve. Retain accepted and rejected optimizer counts. No held cases used or runtime deployment. Queue after phase, phase qualification render and fractional timing diagnostic on GPU1."
+      "note": "Actual original11 + repaired3 + new archive5 independent fitting trajectories, all19 verified original source and retimed native code/latent targets. 380 planned actual optimizer exposures across 20 complete fitting epochs. Gradient project opposing original acoustic history guard; every epoch measured on all19 original histories, rollback both parameters and optimizer state and reduce learning rate if any baseline-correct original code lost, neutral changes or full objective fails to improve. Retain accepted and rejected optimizer counts. No held cases used or runtime deployment. Queue after phase, phase qualification render and fractional timing diagnostic on GPU1. First actual worker startup passed capture file instead of directory; failed attempt archived and broker release confirmed, corrected source capture argument and restarted exact 19-target scope."
+    },
+    {
+      "id": "parity-native-e2-coherent-phase-audit",
+      "title": "Isolate coherent packet phase across genuine fitting-source utterances",
+      "status": "done",
+      "estimate_minutes": 2,
+      "workflows": [
+        "phosphor-voice-native-e2-coherent-phase-audit"
+      ],
+      "note": "All57 actual same-voice fitting source/approved/first-phase output PCM triplets measured with independently computed 320ms phase and the differentiable metric. Matched-source residual low-band4.041→4.162dB, upper5.187→5.179dB. Pooled differentiable prior approved-minus-source vectors [1.84690,-.70418] and [2.30145,-1.19862] dB, corresponding coherent amplitude3.953 and5.190 dB. Individual source cadence variation and systematic residual reported separately."
+    },
+    {
+      "id": "parity-native-e2-coherent-phase-fit",
+      "title": "Learn pooled coherent packet-phase correction with approved speech retention",
+      "status": "waiting",
+      "estimate_minutes": 25,
+      "workflows": [
+        "phosphor-voice-native-e2-coherent-phase-prepare",
+        "phosphor-voice-native-e2-coherent-phase-fit",
+        "phosphor-voice-native-e2-coherent-phase-validation"
+      ],
+      "note": "Matched 19 optimizer groups and76 real original source/rehearsal examples, same approved base and seed. Target each original utterance phase minus measured common authentic-source residual, preserving the individual phase variation instead of forcing every source waveform to its exact phase. Protect current approved mel/level/speaker/phone gradient and native rehearsal. Require original approved PCM regenerated exactly, actual final pooled residual reduced on both bands and every approved-relative speaker teacher cosine >=.98, then independent held qualification. Queued after existing GPU1 protected hidden training. Initial pending lease aborted when upstream protected fit failed and audit receipt pointer was incorrect. No actual model loaded or optimizer updates; verified broker release. Correct audit pointer pinned and supervisor rearmed behind the corrected protected fit."
     },
     {
       "id": "deploy",

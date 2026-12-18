@@ -10232,7 +10232,7 @@
     {
       "id": "parity-native-e2-acoustic-retention-approved-packet-phase",
       "title": "Qualify the phase-trained decoder against approved and original stock speech",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 50,
       "workflows": [
         "phosphor-voice-native-e2-approved-packet-phase-held-register",
@@ -10247,7 +10247,7 @@
         "phosphor-voice-native-e2-acoustic-retention-approved-packet-phase-decision",
         "phosphor-voice-native-e2-acoustic-retention-approved-packet-phase-approved-phase"
       ],
-      "note": "Prospective exact 280 registered original committed speech inputs: 249 disjoint internal calibration and 31 historical fitting-history diagnostics. Approved runtime package replay matched all 280 original PCM and mels. Exact archived stock and approved arms verified, 560 prior PCM controls, only 280 candidate renders; inherited exact word-clock reuse. Original strict component gates, direct deployed-case word/identity and full/inside/outside timed-word low-band packet-phase compared against original source. No runtime deployment from partial fitting evidence. All280 candidate PCM renders complete, 840 logical stock/approved/candidate members. Exact560 prior waveform/reference members reused by both original recognizers;280 distinct new PCM per clock, six pinned archive roots. Independent CPU scoring active."
+      "note": "Prospective exact 280 registered original committed speech inputs: 249 disjoint internal calibration and 31 historical fitting-history diagnostics. Approved runtime package replay matched all 280 original PCM and mels. Exact archived stock and approved arms verified, 560 prior PCM controls, only 280 candidate renders; inherited exact word-clock reuse. Original strict component gates, direct deployed-case word/identity and full/inside/outside timed-word low-band packet-phase compared against original source. No runtime deployment from partial fitting evidence. All280 candidate PCM renders complete, 840 logical stock/approved/candidate members. Exact560 prior waveform/reference members reused by both original recognizers;280 distinct new PCM per clock, six pinned archive roots. Independent CPU scoring active. Complete actual840 logical waveform members,280 new original inputs per independent recognizer and560 exact archived uses. Strict original stock-relative four cohorts all fail. Candidate relative approved direct words retained142/161 human,33/41 provider same,32/41 provider default,5/6 native held; three provider-default supported finals lost. Direct paired identity both>=.98 160/161,33/41,23/41,4/6. Human phase median3.582→3.488 dB but provider same5.806→6.056, native default8.380→8.479; no promotion."
     },
     {
       "id": "parity-native-fractional-acoustic-timing",

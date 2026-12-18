@@ -15,7 +15,7 @@ from safetensors.torch import load_file, save_file
 from audit_opening_breath import digest, read_pinned, write_json
 from audit_native_training_clock import fractional_clock
 from fit_native_duration_readout import objective as duration_objective
-from fit_talker_code_targets import code_margins, emit
+from fit_talker_code_targets import code_margins, emit, warp_frames
 from training_suite.training.sophon_voice.decoder_alignment import _load_adapter
 from training_suite.training.sophon_voice.duration_readout import clock_features
 from training_suite.training.sophon_voice.joint_duration_readout import JointDurationReadout
@@ -48,29 +48,49 @@ def load_samples(feedback_path, capture_root, feedback, adapter, center):
         stalls = torch.tensor([item[3] for item in meta['advance_dynamics'][:len(frames)]], device='cuda')
         sample['source_state'] = clock_features(before, cursors, stalls, torch.tensor(len(clock['token_ids']), device='cuda'), 20)
         sample['source_control'] = sample['control'][:1].expand(len(frames), -1)
+        plan = source['grades'][row['grade']]['plan']
+        sample['aligned_hidden'] = torch.cat((warp_frames(sample['source_history_hidden'][:-1], plan['frame_map'], len(sample['target_frames'])),
+                                               sample['source_history_hidden'][-1:]))
+
         with torch.no_grad():
-            logits, _, detail = emit(adapter, frames, len(sample['source_codes']))
+            logits, source_mel, detail = emit(adapter, frames, len(sample['source_codes']))
             sample['source_gpu_code_agreement'] = int((logits.argmax(-1) == sample['source_codes']).sum())
             sample['source_codes_gpu'] = logits.argmax(-1)
             sample['source_detail'] = detail.detach()
+            sample['source_mel'] = source_mel.detach()
             stock_logits, _, _ = emit(adapter, sample['source_predicted_frames'], len(sample['source_codes_gpu']))
             sample['source_stock_logprobs'] = stock_logits.log_softmax(-1).detach()
             sample['source_protected_codes'] = stock_logits.argmax(-1) == sample['source_codes_gpu']
             sample['source_required_margin'] = code_margins(stock_logits, sample['source_codes_gpu']).clamp(0., .5)
-            target_logits, _, _ = emit(adapter, sample['target_frames'], len(sample['target_codes']))
+            target_logits, target_mel, _ = emit(adapter, sample['target_frames'], len(sample['target_codes']))
+            sample['target_mel'] = target_mel.detach()
             sample['target_gpu_code_ceiling'] = int((target_logits.argmax(-1) == sample['target_codes']).sum())
         samples.append(sample)
     return samples
 
 
-def acoustic_loss(adapter, predicted, target, codes, residual, scale, *, protected=None):
-    logits, _, detail = emit(adapter, predicted, len(codes))
+def acoustic_loss(adapter, predicted, target, codes, residual, scale, *, protected=None, mel=None, speaker_probe=None):
+    logits, condition, detail = emit(adapter, predicted, len(codes))
     latent = F.smooth_l1_loss(predicted/scale, target/scale)
     lexical = F.cross_entropy(logits, codes)
     texture = F.smooth_l1_loss(detail, residual)
     loss = latent + .15*lexical + .15*texture
     terms = {'latent_loss': latent, 'codec_loss': lexical, 'residual_loss': texture,
              'code_exact': (logits.argmax(-1) == codes).sum(), 'code_total': logits.new_tensor(len(codes))}
+    if mel is not None:
+        level = mel.float().square().mean().sqrt().clamp_min(.1)
+        acoustic = F.smooth_l1_loss(condition.float()/level, mel.float()/level)
+        loss += .5*acoustic
+        terms['conditioning_loss'] = acoustic
+        if speaker_probe is not None:
+            from fit_e2_speaker_probe import predict
+
+            with torch.no_grad():
+                expected = predict(mel.T[None].float(), speaker_probe)
+            observed = predict(condition.T[None].float(), speaker_probe)
+            identity = 1.-F.cosine_similarity(expected, observed).mean()
+            loss += .25*identity
+            terms['speaker_proxy_loss'] = identity
     if protected is not None:
         mask = protected['source_protected_codes']
         margins = code_margins(logits, codes)

@@ -32,7 +32,7 @@ def register(args):
     latest = read_pinned(args.fresh, args.fresh_sha256)
     if refreshed['original_native_registration_sha256'] != args.original_sha256:
         raise ValueError('Repair must use the entire genuine original fitting partition')
-    missed = {row['id'] for row in refreshed['fresh_baseline_excluded']}
+    missed = set() if args.fresh_only else {row['id'] for row in refreshed['fresh_baseline_excluded']}
     old = [row for row in original['fitting_rows'] if row['id'] in missed]
     fresh = latest['rows']
     all_sources = {row['id']: row for row in [*old, *fresh]}
@@ -164,6 +164,7 @@ if __name__ == '__main__':
     for name in ('original-sha256','refreshed-sha256','fresh-sha256','audit-sha256','punctuation-sha256','gpu'):
         parser.add_argument('--'+name, required=name!='gpu')
     parser.add_argument('--memory-mib', type=int)
+    parser.add_argument('--fresh-only',action='store_true',help='Register only newly verified provider archive scripts; earlier repair population already recorded')
     args = parser.parse_args()
     plan = register(args)
     if args.mode != 'register':

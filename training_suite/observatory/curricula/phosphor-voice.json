@@ -10054,12 +10054,12 @@
     {
       "id": "parity-native-duration-repaired-feedback",
       "title": "Measure actual native acoustic feedback on every repaired target admitted by independent gates",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 8,
       "workflows": [
         "phosphor-voice-native-duration-repaired-feedback"
       ],
-      "note": "Wait sealed independent repaired duration and cursor decisions. Apply same CPU float32 teacher history and frozen adapter diagnostic to all admitted examples, including genuine breath, fear, teasing and laughter fitting sources. Preserve zero admission if gates fail; no held qualification claim."
+      "note": "Wait sealed independent repaired duration and cursor decisions. Apply same CPU float32 teacher history and frozen adapter diagnostic to all admitted examples, including genuine breath, fear, teasing and laughter fitting sources. Preserve zero admission if gates fail; no held qualification claim. Actual3/3 original-history code211/213, retimed86/216; original target ceilings retained."
     },
     {
       "id": "parity-native-joint-duration-protected-readout",
@@ -10074,7 +10074,7 @@
     {
       "id": "parity-native-joint-duration-protected-held",
       "title": "Render protected joint acoustic and duration weights on complete held native regression panel",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 10,
       "workflows": [
         "phosphor-voice-native-joint-duration-protected-held-render",
@@ -10082,22 +10082,22 @@
         "phosphor-voice-native-joint-duration-protected-held-speaker",
         "phosphor-voice-native-joint-duration-protected-held-decision"
       ],
-      "note": "Matched complete 133 original registered held replies, no joint fitting script overlap, 34 active clips across seven trained styles and both grades. Actual isolated frozen original native server with learned recurrent frame and timing readouts, cached inherited exact recognition, every changed original PCM paired CAM++/ECAPA, both independent lexical/terminal/peak and provider timing checks. Historical regression diagnostic after fitting misses; independent fresh held and listening required."
+      "note": "Matched complete 133 original registered held replies, no joint fitting script overlap, 34 active clips across seven trained styles and both grades. Actual isolated frozen original native server with learned recurrent frame and timing readouts, cached inherited exact recognition, every changed original PCM paired CAM++/ECAPA, both independent lexical/terminal/peak and provider timing checks. Historical regression diagnostic after fitting misses; independent fresh held and listening required. Actual133/133, 99 reused original PCM per clock, 34 changed active; dual exact95→93, CTC39→39, Whisper25→29, supported final115→116. All34 changed voice pairs fail strict .98 joint CAM/ECAPA."
     },
     {
       "id": "parity-native-duration-hidden-alignment",
       "title": "Measure explicit native source-hidden alignment through the original acoustic readout",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 5,
       "workflows": [
         "phosphor-voice-native-duration-hidden-alignment"
       ],
-      "note": "Actual all11 earlier admitted fitting trajectories, frozen native Talker CPU FP32 readout and E2 adapter. Compare retimed teacher history, source-hidden interpolation/readout, source predicted and actual emitted frame interpolation against exact native inverse target. Determine whether source-aligned hidden supervision can reduce the acoustic prediction gap while protecting native source."
+      "note": "Actual all11 earlier admitted fitting trajectories, frozen native Talker CPU FP32 readout and E2 adapter. Compare retimed teacher history, source-hidden interpolation/readout, source predicted and actual emitted frame interpolation against exact native inverse target. Determine whether source-aligned hidden supervision can reduce the acoustic prediction gap while protecting native source. All11 actual: retimed302/672 codes, source hidden warp365, source predicted latent warp363, original emitted warp368. Source aligned hidden is a better acoustic teacher but does not recover exact target codec; train through frozen native readout."
     },
     {
       "id": "parity-native-joint-duration-protected-provider-held",
       "title": "Evaluate frozen joint readout on independent provider graded affect panel",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 9,
       "workflows": [
         "phosphor-voice-native-joint-duration-protected-provider-held-render",
@@ -10106,17 +10106,117 @@
         "phosphor-voice-native-joint-duration-protected-provider-held-provider",
         "phosphor-voice-native-joint-duration-protected-provider-held-decision"
       ],
-      "note": "All60 original registered provider held native clips,24 groups all18 styles plus neutral,23 matched provider groups;18 active clips on seven trained styles with no fitting script overlap, nine active independent provider groups. Original provider held/archived dev source pins, all corresponding word/utterance axes and missing support; paired original-level lexical/identity and exact inactive guards. Queue on GPU1, reuse original PCM clocks across pinned archives."
+      "note": "All60 original registered provider held native clips,24 groups all18 styles plus neutral,23 matched provider groups;18 active clips on seven trained styles with no fitting script overlap, nine active independent provider groups. Original provider held/archived dev source pins, all corresponding word/utterance axes and missing support; paired original-level lexical/identity and exact inactive guards. Queue on GPU1, reuse original PCM clocks across pinned archives. Actual60/60,42 reused original PCM per clock,18 changed active; dual exact43→46, CTC12→8 and Whisper25→16, final58→58. One per-take lexical miss; all18 changed voice pairs fail strict .98; provider timing flat/worse and 12 lost supported active provider-axis cells."
     },
     {
       "id": "parity-native-joint-duration-frame-context",
       "title": "Fit combined native acoustic-frame-context and protected timing readout",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 5,
       "workflows": [
         "phosphor-voice-native-joint-duration-frame-context"
       ],
-      "note": "Use all11 refreshed and all3 repaired independently acoustically admitted, reachable original fitting grades after actual native feedback. Learns a shared conditional residual from hidden/current clock and original native predicted acoustic frame normalized by the pinned Talker; protects original predicted source latent, native posterior and margins. Same source rehearsal and actual frozen codec objective, 20 exposures per grade, no held source trained. Isolated scoped GPU1."
+      "note": "Use all11 refreshed and all3 repaired independently acoustically admitted, reachable original fitting grades after actual native feedback. Learns a shared conditional residual from hidden/current clock and original native predicted acoustic frame normalized by the pinned Talker; protects original predicted source latent, native posterior and margins. Same source rehearsal and actual frozen codec objective, 20 exposures per grade, no held source trained. Isolated scoped GPU1. Completed all280 optimizer updates: directed388→407/888, original rehearsal840→852/873, neutral14/14 exact but seven protected-code losses. Partial fit; no promotion."
+    },
+    {
+      "id": "parity-native-provider-packet-phase",
+      "title": "Compare native packet-clock phase coherence with independent provider speech",
+      "status": "done",
+      "estimate_minutes": 3,
+      "workflows": [
+        "phosphor-voice-native-provider-packet-phase",
+        "phosphor-voice-native-provider-packet-phase-candidate"
+      ],
+      "note": "All39 exact original captured provider-grade/native matching inputs across 13 source groups. Absolute nominal native 320ms phase, low and higher acoustic bands, full original PCM, supported speech and complete outside-word spans. Reuse pinned independent clocks; candidate comparison follows actual protected joint provider-held evaluation. Signal diagnostic separate from perceptual naturalness. Actual39 matched original full clips: low-band coherent 320ms amplitude provider2.289 dB, approved5.754, protected joint6.303. Upper band6.835/9.111/9.768 dB. Inside-word20 comparable, outside complete word clock3; all denominators preserved. Packet-linked signal diagnostic, naturalness separate."
+    },
+    {
+      "id": "parity-native-hidden-duration-readout",
+      "title": "Train shared source-aligned native hidden and speaker-aware acoustic timing readout",
+      "status": "failed",
+      "estimate_minutes": 15,
+      "workflows": [
+        "phosphor-voice-native-hidden-duration-readout"
+      ],
+      "note": "All14 actual admitted fitting histories. Train conditional local hidden correction through exact frozen native GPU BF16 output/flow, hard-code E2 adapter and native timing heads. Original hidden warp teacher and original source hidden/codec/conditioning/positive-margin protection, actual target acoustic conditioning and previously independently validated native speaker proxy. 280 optimizer updates, GPU1 scoped alongside deployed voice. Free native rendering and independent waveform speaker/naturalness gates remain separate. Actual280 updates; directed389→402/888, original rehearsal854→845/873,14 originally correct source codes lost, neutral14/14 exact, mean directed speaker proxy .03348→.03013. Original speech retention misses persist."
+    },
+    {
+      "id": "parity-native-differentiable-packet-phase",
+      "title": "Validate actual waveform packet-phase training objective against independent original PCM metric",
+      "status": "done",
+      "estimate_minutes": 3,
+      "workflows": [
+        "phosphor-voice-native-differentiable-packet-phase"
+      ],
+      "note": "Actual39 provider and39 native original matched PCM, low and upper bands, same nominal320ms clock. Differentiable zero-phase acoustic envelope coefficients checked against independent scipy measurement and finite nonzero gradients. Enables direct actual decoded-waveform phase alignment training against authentic source rather than fixed phase subtraction; independent waveform release gate retained. Actual39 provider and39 native original PCM per band. Approximation median amplitude error low .043/.012 dB, upper .00003/.006; max across four cohorts .280 dB, all four explicit actual-source gradient checks finite/nonzero."
+    },
+    {
+      "id": "parity-provider-archive-duration-references",
+      "title": "Recover independently graded timing sources from the already admitted provider archive",
+      "status": "done",
+      "estimate_minutes": 5,
+      "workflows": [
+        "phosphor-voice-provider-archive-duration-registration",
+        "phosphor-voice-provider-archive-duration-speaker"
+      ],
+      "note": "Original 273 globally admitted fitting provider archive and current 336-source acoustic registration, actual same-script/voice neutral/light/strong labels; verified original train partition, reserved and prior duration text exclusions, exact original PCM and sealed independent word clocks. Additional original intimate, sigh and other sources without new API calls; actual matched speaker reference scoring follows. Actual14 new complete original fitting triplets,28 dual-exact original grade word-clock targets and seven styles including four intimate and one sigh source pairs. 53 complete previously exposed/protected triplets excluded. All42 original PCM speaker scores complete;28 authentic identity pairs (CAM median .786, ECAPA .669); combined165 original pairs."
+    },
+    {
+      "id": "parity-native-duration-archive-source",
+      "title": "Capture approved native neutral histories for newly recovered graded provider archive scripts",
+      "status": "done",
+      "estimate_minutes": 10,
+      "workflows": [
+        "phosphor-voice-duration-archive-source-register",
+        "phosphor-voice-duration-archive-source-render",
+        "phosphor-voice-duration-archive-source-words",
+        "phosphor-voice-duration-archive-source-decision"
+      ],
+      "note": "All14 previously admitted original archive style/voice sources and28 actual exact provider grades, 30 prospectively registered alternative punctuation-only native captures, same original words. Earlier source repair untouched. Original approved E2/voice, all fresh dual exact-word/final/peak checks. Reuse inherited existing clock archives. Actual 30/30 native renders, 60/60 independent clock cases (30 distinct original PCM per clock), 14/14 sources retained and all28 original grades eligible."
+    },
+    {
+      "id": "parity-native-duration-archive-targets",
+      "title": "Reconstruct every admitted archive provider grade as native acoustic and timing targets",
+      "status": "running",
+      "estimate_minutes": 20,
+      "workflows": [
+        "phosphor-voice-duration-archive-targets-render",
+        "phosphor-voice-duration-archive-targets-words",
+        "phosphor-voice-duration-archive-targets-speaker",
+        "phosphor-voice-duration-archive-targets-decision"
+      ],
+      "note": "All eligible original archive grades determined by sealed exact approved neutral source admission, native inverse target and independent lexical, timing, peak and speaker checks. Original strict and 165-pair authentic matching reference retained; no held text or prior failed source enters fit. Original source qualification admitted all28 registered grades; scoped native reconstruction active."
+    },
+    {
+      "id": "parity-native-duration-archive-cursor",
+      "title": "Verify native fractional cursor reachability of all reconstructed archive targets",
+      "status": "waiting",
+      "estimate_minutes": 1,
+      "workflows": [
+        "phosphor-voice-duration-cursor-archive"
+      ],
+      "note": "Apply the same actual native float32 reachability and original matched provider acoustic admission to newly reconstructed archive cases. Preserve all unrepresentable and failed grades."
+    },
+    {
+      "id": "parity-native-duration-archive-feedback",
+      "title": "Measure actual frozen Talker acoustic feedback for newly admitted archive trajectories",
+      "status": "waiting",
+      "estimate_minutes": 10,
+      "workflows": [
+        "phosphor-voice-native-duration-archive-feedback"
+      ],
+      "note": "Actual original source and retimed teacher history, independent original frozen native adapter codec and residual, all archive source-admitted reachable grades. Preserve zero admission or explicit misses. Supplies future shared joint fit."
+    },
+    {
+      "id": "parity-native-e2-approved-packet-phase-retention",
+      "title": "Train approved native E2 toward authentic waveform packet phase with original voice retention",
+      "status": "waiting",
+      "estimate_minutes": 40,
+      "workflows": [
+        "phosphor-voice-native-e2-approved-packet-phase-retention-prepare",
+        "phosphor-voice-native-e2-approved-packet-phase-retention-fit",
+        "phosphor-voice-native-e2-approved-packet-phase-retention-validation"
+      ],
+      "note": "Prospective 19 actual fitting groups (all18 canonical provider styles plus neutral, paired with genuine narration and expressive-human source and approved native default-code/history rehearsal),76 original source targets and actual approved PCM teachers. Zero-initialized original E2 decoder LoRA, actual waveform phase vector matches real source, original mel/level/source and stock speaker+phonetic losses and source/rehearsal gradient protection. Actual original fitting PCM before/after, independent held qualification still required. Queue on GPU1 after archive target reconstruction to preserve other scoped jobs. Actual 19 groups and 76 cases registered, including all 18 styles plus neutral; original missing rehearsal sample counts verified from source WAV headers before the scoped queue."
     },
     {
       "id": "deploy",

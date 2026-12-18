@@ -10176,7 +10176,7 @@
     {
       "id": "parity-native-duration-archive-targets",
       "title": "Reconstruct every admitted archive provider grade as native acoustic and timing targets",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 20,
       "workflows": [
         "phosphor-voice-duration-archive-targets-render",
@@ -10184,27 +10184,27 @@
         "phosphor-voice-duration-archive-targets-speaker",
         "phosphor-voice-duration-archive-targets-decision"
       ],
-      "note": "All eligible original archive grades determined by sealed exact approved neutral source admission, native inverse target and independent lexical, timing, peak and speaker checks. Original strict and 165-pair authentic matching reference retained; no held text or prior failed source enters fit. Original source qualification admitted all28 registered grades; scoped native reconstruction active."
+      "note": "All eligible original archive grades determined by sealed exact approved neutral source admission, native inverse target and independent lexical, timing, peak and speaker checks. Original strict and 165-pair authentic matching reference retained; no held text or prior failed source enters fit. Original source qualification admitted all28 registered grades; scoped native reconstruction active. Actual28 grades, 19 captured,9 unrepresentable. 42 logical PCM,27 distinct new per recognizer. Zero strict matched speaker admissions,18/19 authentic provider-relative identity,5/19 also pass original lexical, peak and timing checks; five eligible genuine fitting targets."
     },
     {
       "id": "parity-native-duration-archive-cursor",
       "title": "Verify native fractional cursor reachability of all reconstructed archive targets",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 1,
       "workflows": [
         "phosphor-voice-duration-cursor-archive"
       ],
-      "note": "Apply the same actual native float32 reachability and original matched provider acoustic admission to newly reconstructed archive cases. Preserve all unrepresentable and failed grades."
+      "note": "Apply the same actual native float32 reachability and original matched provider acoustic admission to newly reconstructed archive cases. Preserve all unrepresentable and failed grades. All28 registered, 19 actual targets reachable, five also pass authentic matched acoustic admission, nine no actual native target capture."
     },
     {
       "id": "parity-native-duration-archive-feedback",
       "title": "Measure actual frozen Talker acoustic feedback for newly admitted archive trajectories",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 10,
       "workflows": [
         "phosphor-voice-native-duration-archive-feedback"
       ],
-      "note": "Actual original source and retimed teacher history, independent original frozen native adapter codec and residual, all archive source-admitted reachable grades. Preserve zero admission or explicit misses. Supplies future shared joint fit."
+      "note": "Actual original source and retimed teacher history, independent original frozen native adapter codec and residual, all archive source-admitted reachable grades. Preserve zero admission or explicit misses. Supplies future shared joint fit. All5 genuine fitting histories completed. Original teacher predicted code361/364, retimed134/376, exact target adapter376/376, normalized latent MAE .005238→.424783. New sigh, intimate, anger, laugh, fear grade targets; combined19 with earlier14."
     },
     {
       "id": "parity-native-e2-approved-packet-phase-retention",
@@ -10247,6 +10247,20 @@
         "phosphor-voice-native-e2-acoustic-retention-approved-packet-phase-approved-phase"
       ],
       "note": "Prospective exact 280 registered original committed speech inputs: 249 disjoint internal calibration and 31 historical fitting-history diagnostics. Approved runtime package replay matched all 280 original PCM and mels. Exact archived stock and approved arms verified, 560 prior PCM controls, only 280 candidate renders; inherited exact word-clock reuse. Original strict component gates, direct deployed-case word/identity and full/inside/outside timed-word low-band packet-phase compared against original source. No runtime deployment from partial fitting evidence."
+    },
+    {
+      "id": "parity-native-fractional-acoustic-timing",
+      "title": "Test fine-grained original native decoder timing with protected word boundaries",
+      "status": "waiting",
+      "estimate_minutes": 15,
+      "workflows": [
+        "phosphor-voice-native-fractional-acoustic-timing-register",
+        "phosphor-voice-native-fractional-acoustic-timing-render",
+        "phosphor-voice-native-fractional-acoustic-timing-words",
+        "phosphor-voice-native-fractional-acoustic-timing-speaker",
+        "phosphor-voice-native-fractional-acoustic-timing-decision"
+      ],
+      "note": "All28 original fitting grades prospectively planned at native 20ms conditioning clock with the original 40ms protected word boundary margin. 28/28 representable versus19/28 prior whole native code/frame-grid target, nine previously unrepresentable. Mean per-word consensus allocation error 22.268→14.515 ms; actual decoded timing must independently pass. Exact causal neutral replay, interpolate original native conditioning only, unchanged approved E2 and HiFT/conditioning voice. Both independent word clocks, paired original speaker, peak and timing qualification; no live change. Queue GPU1 after earlier approved E2 phase fit and fixed held replay."
     },
     {
       "id": "deploy",

@@ -10475,9 +10475,10 @@
       "workflows": [
         "phosphor-voice-contextual-history-held-completion-register",
         "phosphor-voice-contextual-history-held-completion-capture",
-        "phosphor-voice-contextual-history-held-completion-words"
+        "phosphor-voice-contextual-history-held-completion-words",
+        "phosphor-voice-contextual-history-full-native-template"
       ],
-      "note": "Final original independent strong-sigh alternate caller request captured on held omni-male voice and passed independent exact recognition at19:23. All108 admitted history families (36 fit,36 calibration,36 held),216 logical paired targets. All original misses and prior source reuses preserved; no protected held training."
+      "note": "Final original independent strong-sigh alternate caller request captured on held omni-male voice and passed independent exact recognition at19:23. All108 admitted history families (36 fit,36 calibration,36 held),216 logical paired targets. All original misses and prior source reuses preserved; no protected held training. All108 admitted sources independently repacked using exact original Ornith tokenizer, system and native tool catalog:432 targets, longest3861 tokens, prior context remains outside final supervised target."
     },
     {
       "id": "parity-prism-contextual-continuation",
@@ -10545,7 +10546,7 @@
     {
       "id": "parity-native-e2-acoustic-retention-approved-hift-source-conv-pre",
       "title": "Qualify native HiFT input projection on the complete original held panel",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 30,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-source-conv-pre-register",
@@ -10561,7 +10562,7 @@
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-source-conv-pre-approved-phase",
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-source-conv-pre-decision"
       ],
-      "note": "Prospectively selected fitting-only native HiFT input convolution candidate. Full original280 fixed conditions, 249 disjoint internal-calibration and31 historical fitting diagnostics, 560 exact original stock and approved PCM reused. Preserve original native E2, mel, speech codes, sample clock and exact original F0 predictor; first actual held production original/F0 replay verified. Use exact and inherited word-clock cache for only distinct new PCM, independent CTC/Whisper, CAM++/ECAPA, physical coherent 320ms and quality estimate. Both original strict stock-relative and direct approved-relative qualification. GPU1 waits for earlier contextual actual response PCM; no held fitting or live promotion. Full original registration completed after correcting lineage to the original package replay evidence. All 280 rows preserved; awaiting admitted renderer. All280 new original-native candidate PCM completed19:38, exact first approved production replay and native pitch-state/output verification. GPU1 release confirmed; complete independent CPU physical, lexical, identity and quality scoring follows. Full physical computation: same-voice human low/upper2.488/3.201→2.440/3.156 dB and provider5.091/5.494→5.021/5.436; default-voice cohorts modestly regress. Candidate is not yet eligible for release; full independent gates still scoring."
+      "note": "Prospectively selected fitting-only native HiFT input convolution candidate. Full original280 fixed conditions, 249 disjoint internal-calibration and31 historical fitting diagnostics, 560 exact original stock and approved PCM reused. Preserve original native E2, mel, speech codes, sample clock and exact original F0 predictor; first actual held production original/F0 replay verified. Use exact and inherited word-clock cache for only distinct new PCM, independent CTC/Whisper, CAM++/ECAPA, physical coherent 320ms and quality estimate. Both original strict stock-relative and direct approved-relative qualification. GPU1 waits for earlier contextual actual response PCM; no held fitting or live promotion. Full original registration completed after correcting lineage to the original package replay evidence. All 280 rows preserved; awaiting admitted renderer. All280 new original-native candidate PCM completed19:38, exact first approved production replay and native pitch-state/output verification. GPU1 release confirmed; complete independent CPU physical, lexical, identity and quality scoring follows. Full physical computation: same-voice human low/upper2.488/3.201→2.440/3.156 dB and provider5.091/5.494→5.021/5.436; default-voice cohorts modestly regress. Candidate is not yet eligible for release; full independent gates still scoring. Independent full280-case qualification sealed19:59: all four strict stock-relative cohort gates fail. Direct approved word retention human150/161, provider same39/41, provider-default38/41, native held6/6 and historical31/31, no lost final anchors, all280 paired CAM++ and ECAPA>=.98. No deployment."
     },
     {
       "id": "parity-ornith-conversation-continuation",
@@ -10575,7 +10576,7 @@
         "phosphor-voice-ornith-conversation-continuation-validation",
         "phosphor-voice-ornith-conversation-continuation-generation"
       ],
-      "note": "Combined356/490 admitted general caller sources; 220 fit,54 calibration,82 held. Full440-batch native token inventory preserves all358 earlier matched batches and every previous validation target. Continue from the actual completed neutral-expanded adapter on196 batches: all82 new conversational fitting variants with and without tools,72 matched earlier expressive rehearsal batches (one independent family per style/grade),42 neutral rehearsal batches from21 prior families, matching earlier neutral exposure fraction. 439 unique fitting targets,152 fixed validation targets. Exact resident/offloaded BF16 at completed parent adapter required before fitting. Frozen 82 held native contexts and16 existing internal action/non-action contrasts across canonical, preceding and continued adapters, 294 logical generations,130 prior exact reference/parent responses reused and164 fresh. Actual pinned native harness parses all16 original action targets. Initial resident/offload proof exact logits/loss/tokens but two q-projection gradients differed up to7.60e-9; original full repeat also nondeterministic up to1.15e-9. Deterministic CUDA retry passed exact all native logits, gradients, loss and generation, zero repeatability differences, longest3987 tokens peak10980MiB. GPU2 scoped16G actual196-update optimizer started19:15. No held training or live deployment selection."
+      "note": "Combined356/490 admitted general caller sources; 220 fit,54 calibration,82 held. Full440-batch native token inventory preserves all358 earlier matched batches and every previous validation target. Continue from the actual completed neutral-expanded adapter on196 batches: all82 new conversational fitting variants with and without tools,72 matched earlier expressive rehearsal batches (one independent family per style/grade),42 neutral rehearsal batches from21 prior families, matching earlier neutral exposure fraction. 439 unique fitting targets,152 fixed validation targets. Exact resident/offloaded BF16 at completed parent adapter required before fitting. Frozen 82 held native contexts and16 existing internal action/non-action contrasts across canonical, preceding and continued adapters, 294 logical generations,130 prior exact reference/parent responses reused and164 fresh. Actual pinned native harness parses all16 original action targets. Initial resident/offload proof exact logits/loss/tokens but two q-projection gradients differed up to7.60e-9; original full repeat also nondeterministic up to1.15e-9. Deterministic CUDA retry passed exact all native logits, gradients, loss and generation, zero repeatability differences, longest3987 tokens peak10980MiB. GPU2 scoped16G actual196-update optimizer started19:15. No held training or live deployment selection. Actual196/196 optimizer and152/152 final validation complete20:09. Frozen generation first launch supplied earlier frozen-evaluation directory rather than earlier fit, failed before model load and verified GPU release. Corrected launcher resolves exact actual fit from pinned parent plan and verifies its evidence before GPU admission; rearmed20:11."
     },
     {
       "id": "deploy",
@@ -10586,12 +10587,64 @@
       "id": "parity-native-hift-expanded-source-features",
       "title": "Expand authentic native acoustic feature supervision across the full fitting corpus",
       "status": "running",
-      "estimate_minutes": 45,
+      "estimate_minutes": 50,
       "workflows": [
         "phosphor-voice-native-hift-expanded-source-features-register",
         "phosphor-voice-native-hift-expanded-source-features-capture"
       ],
-      "note": "All767 previously admitted fit sources including672 genuine paired same-voice and95 original native rehearsal sources, with76 verified exact pilot features/PCM reused and691 new. Actual original native mel and PCM, two fixed 16-frame overlap solves with8+8 and4+12 commit/preview on615 fresh same-voice cases. Source-concordant low-band targets constrained by original gain-aware source; high channels and original whole rehearsal exact. All249 protected sources excluded. Wait for preceding GPU1 held render release while CPU evaluation proceeds; provisional30–45m, refine after actual capture. All767 source rows registered and76 prior native feature/PCM hashes verified at19:37. Supervised capture queued, waiting broker readiness after renderer release. GPU1 scope admitted and original assets loading at19:39."
+      "note": "All767 previously admitted fit sources including672 genuine paired same-voice and95 original native rehearsal sources, with76 verified exact pilot features/PCM reused and691 new. Actual original native mel and PCM, two fixed 16-frame overlap solves with8+8 and4+12 commit/preview on615 fresh same-voice cases. Source-concordant low-band targets constrained by original gain-aware source; high channels and original whole rehearsal exact. All249 protected sources excluded. Wait for preceding GPU1 held render release while CPU evaluation proceeds; provisional30–45m, refine after actual capture. All767 source rows registered and76 prior native feature/PCM hashes verified at19:37. Supervised capture queued, waiting broker readiness after renderer release. GPU1 scope admitted and original assets loading at19:39. Early measured capture throughput gives approximately1h55 remaining at19:45. Revise the provisional estimate to match actual observation. Later measured capture accelerated;626/767 logical roster inspected by20:12, current actual worker remains active. Approximately 6–12m remaining from recent progress."
+    },
+    {
+      "id": "parity-native-hift-context-correction",
+      "title": "Learn native causal acoustic context correction with protected voice rehearsal",
+      "status": "done",
+      "estimate_minutes": 20,
+      "workflows": [
+        "phosphor-voice-native-hift-context-correction-register",
+        "phosphor-voice-native-hift-context-correction-fit",
+        "phosphor-voice-native-hift-context-correction-render",
+        "phosphor-voice-native-hift-context-correction-validate"
+      ],
+      "note": "Learn a small content-dependent causal mel correction at the original HiFT input, after unchanged original F0 and native E2 conditioning. 16 prior frames, original right-context API, output only the seven physically measured low mel bands. Train on original native decoder windows with authentic overlap targets; balanced same-voice and exact native rehearsals. First76 fitting-only examples CPU feature pilot, actual PCM quarter/half candidate validation to follow bounded GPU admission. Full767-source continuation uses expanded captured source supervision. CPU feature optimizer completed240 updates at19:51; same-voice cohort target MSE reductions provider .09475→.06840, human .05353→.04163, Expresso .09067→.05869, ESD .07872→.04939. Exact native rehearsal target remains zero, actual predicted residual MSE ~.001. Initial supervisor log-creation race corrected with original plan and supervised fit. GPU2 admitted4G at19:55, actual HiFT-only renderer with exact original seeded CPU construction, zero residual and original F0/PCM preflight passed; real candidate captures active. All76 exact original native PCM and F0 proofs,152 new candidates completed19:57, GPU2 released; peak torch reserved430 MiB. Initial CPU summary missed required target_mse after all76 cases, preserved failure and retried CPU only with correctly derived scaled target feature MSE and durable per-case records. All six fitting gates passed quarter-context at20:08: mean same-voice coherent 320ms residual4.4968→4.3555 dB, minimum paired speaker cosine .99303, all original words/F0 and default-code/history coherent bands retained. Half-context word gate failed. Small measured effect, full corpus queued; independent held qualification required."
+    },
+    {
+      "id": "parity-native-hift-context-full",
+      "title": "Train and qualify causal acoustic correction on the complete admitted fitting corpus",
+      "status": "waiting",
+      "estimate_minutes": 75,
+      "workflows": [
+        "phosphor-voice-native-hift-context-full-register",
+        "phosphor-voice-native-hift-context-full-fit",
+        "phosphor-voice-native-hift-context-full-validate-register",
+        "phosphor-voice-native-hift-context-full-render",
+        "phosphor-voice-native-hift-context-full-validate"
+      ],
+      "note": "Queue full native contextual correction after exact767-case expanded source feature capture. Native causal mel model predicts learned low seven feature corrections on original window spans, protects unchanged E2/F0 and native default rehearsal. 24 CPU epochs on all fitting sources; prospective quarter/half emitted native correction, 767 exact original PCM replays and1534 new candidate PCM. Bounded HiFT-only GPU capture with original CPU seeded construction. CPU training-only frozen recognizer, exact archive reuse, identity and phase checks. Provisional75m total estimate pending actual full fit and scoring. Full independent held qualification required before any promotion."
+    },
+    {
+      "id": "parity-ornith-paired-history-continuation",
+      "title": "Continue native Ornith with matched history preference and retained action behavior",
+      "status": "waiting",
+      "estimate_minutes": 240,
+      "workflows": [
+        "phosphor-voice-ornith-paired-history-plan",
+        "phosphor-voice-ornith-paired-history-offload",
+        "phosphor-voice-ornith-paired-history-reference",
+        "phosphor-voice-ornith-paired-history-fit",
+        "phosphor-voice-ornith-paired-history-validation"
+      ],
+      "note": "All108 admitted independent history families passed exact native template proof. Plan all36 fitting history pairs with tool visibility and tool-free, same prefix chosen/opposite response (same spoken words), joint supervised and normalized preference optimizer. Retain all196 original single-turn/action rehearsal updates in order. Separate calibration and original held histories; full independent frozen evaluation after fit. Exact deterministic resident/offload proof at completed preceding model before GPU fit. Completed exact native plan at20:00:268 optimizer groups,144 matched chosen/opposite history preferences,288 initial frozen parent target scores,358 fixed calibration targets (all held removed from optimizer validation),226 independent held contexts. Waiting for prior experimental adapter and its actual frozen generation. Earlier generation recoverable startup miss temporarily caused waiting unit to end. Rearmed against verified active preceding evaluation at20:11, all original registrations unchanged."
+    },
+    {
+      "id": "parity-ornith-history-frozen",
+      "title": "Qualify complete paired native Ornith history and original action retention",
+      "status": "waiting",
+      "estimate_minutes": 180,
+      "workflows": [
+        "phosphor-voice-ornith-history-frozen-register",
+        "phosphor-voice-ornith-history-frozen-generation"
+      ],
+      "note": "Prospective frozen canonical, preceding and continued native three-arm comparison on226 contexts including36 history families (144 tool/no-tool expressive/neutral cases) and16 original action contrasts. 726 logical generations,196 exact previous canonical/preceding original responses/action checks may be reused,530 actual new native generations. Separate family success in both contexts, full fixed word and original action gates, no subsequent held training. Actual emitted speech and live qualification follow. Prospective exact frozen registration completed after correcting initial repository Python import path. Dependent waiting unit rearmed after predecessor recovery, independent inputs unchanged."
     }
   ]
 }

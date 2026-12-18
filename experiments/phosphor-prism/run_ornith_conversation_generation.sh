@@ -5,13 +5,22 @@ umask 077
 cd /work/fine_tuning_suite
 q=$1
 fit=$2
-parent=$3
+parent=${3:-}
 exp="$PWD/experiments/phosphor-prism"
 owner=phosphor-voice-ornith-conversation-continuation-generation
 stage=parity-ornith-conversation-continuation
 obs(){ python3 -m training_suite.observatory push "$owner" curriculum=phosphor-voice stage="$stage" kind=eval "$@" >/dev/null 2>&1 || true; }
 trap 'obs status=failed "resources=path:$q" "log=Frozen native contextual/action continuation evaluation stopped line $LINENO; preserve actual partial generations."' ERR
 sha256sum --strict --status -c "$q/inputs.sha256"
+parent_plan_pin=$(jq -r '.parent_plan_sha256' "$q/registration.json")
+mapfile -t parent_plans < <(awk -v pin="$parent_plan_pin" '$1==pin {print substr($0,length($1)+3)}' "$q/inputs.sha256")
+[[ ${#parent_plans[@]} == 1 && "${parent_plans[0]}" == */plan/plan.json ]]
+resolved_parent=$(dirname "$(dirname "${parent_plans[0]}")")
+if [[ -n "$parent" && "$parent" != "$resolved_parent" ]];then
+    obs status=waiting "log=Resolved preceding actual fit from its pinned original plan; supplied parent path was $parent."
+fi
+parent=$resolved_parent
+sha256sum --strict --status -c "$parent/fit-evidence.sha256"
 reuse=$(jq '.reused_generations' "$q/registration.json")
 total=$(jq '.logical_generations' "$q/registration.json")
 fresh=$((total-reuse))

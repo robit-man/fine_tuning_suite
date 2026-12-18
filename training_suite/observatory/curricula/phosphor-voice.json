@@ -9842,9 +9842,10 @@
         "phosphor-voice-contextual-control-selection-frozen-eval",
         "phosphor-voice-contextual-control-selection-frozen-pcm",
         "phosphor-voice-contextual-control-selection-frozen-words",
-        "phosphor-voice-contextual-control-selection-frozen-listening"
+        "phosphor-voice-contextual-control-selection-frozen-listening",
+        "phosphor-voice-contextual-ornith-held-decision"
       ],
-      "note": "Independent lexical admission 220/274, 143 fit, 22 calibration, 55 held, all 18 styles and both grades plus neutral. Exact frozen-prefix native Prism fit active on GPU0 with unchanged 480 updates. Ornith canonical initial adapter and exact BF16 frozen host placement verified by actual logits, gradients and generation; longest registered 3987-token fit probe reserved 10940 MiB. Full unchanged 286 Ornith updates now resident on shared GPU2, actual reference loss validation active. Frozen Prism 330 native generations and 48 typed action executions, downstream actual speech rendering, independent clocks and blinded review queued. Ornith paired 110 held typed generations queued. Live approved checkpoint preserved. Ornith actual 286/286 optimizer and 93/93 final validation completed and verified broker release. Full resident frozen generation scope revised from oversized 33G floor to 22.5G broker floor based on the earlier actual 22G full-resident reference probe, all original BF16/adapters unchanged; 110 held native generations now admitted to GPU2 when available."
+      "note": "Independent lexical admission 220/274, 143 fit, 22 calibration, 55 held, all 18 styles and both grades plus neutral. Exact frozen-prefix native Prism fit active on GPU0 with unchanged 480 updates. Ornith canonical initial adapter and exact BF16 frozen host placement verified by actual logits, gradients and generation; longest registered 3987-token fit probe reserved 10940 MiB. Full unchanged 286 Ornith updates now resident on shared GPU2, actual reference loss validation active. Frozen Prism 330 native generations and 48 typed action executions, downstream actual speech rendering, independent clocks and blinded review queued. Ornith paired 110 held typed generations queued. Live approved checkpoint preserved. Ornith actual 286/286 optimizer and 93/93 final validation completed and verified broker release. Full resident frozen generation scope revised from oversized 33G floor to 22.5G broker floor based on the earlier actual 22G full-resident reference probe, all original BF16/adapters unchanged; 110 held native generations now admitted to GPU2 when available. Complete frozen Ornith typed55 paired reference/candidate: valid22→45, exact affect2→17, expressive0→17/52, neutral2→0/3, fixed word exact9→27/35, fixed joint word/cue 0→11/35. Strict contextual gate fails; actual training had only6 neutral rows, three families. Broader neutral training source expansion registered. Prism frozen evaluation remains active."
     },
     {
       "id": "parity-native-e2-broad-active-affect",
@@ -10251,26 +10252,27 @@
     {
       "id": "parity-native-fractional-acoustic-timing",
       "title": "Test fine-grained original native decoder timing with protected word boundaries",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 15,
       "workflows": [
         "phosphor-voice-native-fractional-acoustic-timing-register",
         "phosphor-voice-native-fractional-acoustic-timing-render",
         "phosphor-voice-native-fractional-acoustic-timing-words",
         "phosphor-voice-native-fractional-acoustic-timing-speaker",
-        "phosphor-voice-native-fractional-acoustic-timing-decision"
+        "phosphor-voice-native-fractional-acoustic-timing-decision",
+        "phosphor-voice-native-fractional-acoustic-timing-provider-relative"
       ],
-      "note": "All28 original fitting grades prospectively planned at native 20ms conditioning clock with the original 40ms protected word boundary margin. 28/28 representable versus19/28 prior whole native code/frame-grid target, nine previously unrepresentable. Mean per-word consensus allocation error 22.268→14.515 ms; actual decoded timing must independently pass. Exact causal neutral replay, interpolate original native conditioning only, unchanged approved E2 and HiFT/conditioning voice. Both independent word clocks, paired original speaker, peak and timing qualification; no live change. Queue GPU1 after earlier approved E2 phase fit and fixed held replay. All28 actual renders captured, original neutral replay exact for all14 registered source rows;42 logical PCM,36 unique,8 archived exact original PCM/reference reuses and28 distinct new per independent clock. Native acoustic qualification active."
+      "note": "All28 original fitting grades prospectively planned at native 20ms conditioning clock with the original 40ms protected word boundary margin. 28/28 representable versus19/28 prior whole native code/frame-grid target, nine previously unrepresentable. Mean per-word consensus allocation error 22.268→14.515 ms; actual decoded timing must independently pass. Exact causal neutral replay, interpolate original native conditioning only, unchanged approved E2 and HiFT/conditioning voice. Both independent word clocks, paired original speaker, peak and timing qualification; no live change. Queue GPU1 after earlier approved E2 phase fit and fixed held replay. All28 actual renders captured, original neutral replay exact for all14 registered source rows;42 logical PCM,36 unique,8 archived exact original PCM/reference reuses and28 distinct new per independent clock. Native acoustic qualification active. All28 actual PCM captured, 25/28 both exact,15/28 both-clock timing improvement, no lost supported final or peak breach. Strict paired identity all28 fail; CAM/ECAPA median .9544/.9139. On earlier19 captured matched subset words14→17, both timing9→11, CAM/ECAPA .9448/.8991→.9549/.9134. Separate authentic provider-relative 27/28 identity,11 all physical comparisons (three previously unrepresentable); direct diagnostic, no shared-model native frame admission."
     },
     {
       "id": "parity-protected-hidden-native-duration",
       "title": "Fit all admitted duration trajectories with protected native history constraints",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 20,
       "workflows": [
         "phosphor-voice-protected-hidden-native-duration"
       ],
-      "note": "Actual original11 + repaired3 + new archive5 independent fitting trajectories, all19 verified original source and retimed native code/latent targets. 380 planned actual optimizer exposures across 20 complete fitting epochs. Gradient project opposing original acoustic history guard; every epoch measured on all19 original histories, rollback both parameters and optimizer state and reduce learning rate if any baseline-correct original code lost, neutral changes or full objective fails to improve. Retain accepted and rejected optimizer counts. No held cases used or runtime deployment. Queue after phase, phase qualification render and fractional timing diagnostic on GPU1. First actual worker startup passed capture file instead of directory; failed attempt archived and broker release confirmed, corrected source capture argument and restarted exact 19-target scope."
+      "note": "Actual original11 + repaired3 + new archive5 independent fitting trajectories, all19 verified original source and retimed native code/latent targets. 380 planned actual optimizer exposures across 20 complete fitting epochs. Gradient project opposing original acoustic history guard; every epoch measured on all19 original histories, rollback both parameters and optimizer state and reduce learning rate if any baseline-correct original code lost, neutral changes or full objective fails to improve. Retain accepted and rejected optimizer counts. No held cases used or runtime deployment. Queue after phase, phase qualification render and fractional timing diagnostic on GPU1. First actual worker startup passed capture file instead of directory; failed attempt archived and broker release confirmed, corrected source capture argument and restarted exact 19-target scope. Actual380 attempted optimizer exposures and 20 complete original history epoch evaluations. All epochs rejected by strict source retention (best accepted original unchanged); zero accepted updates. No deployment."
     },
     {
       "id": "parity-native-e2-coherent-phase-audit",
@@ -10285,14 +10287,27 @@
     {
       "id": "parity-native-e2-coherent-phase-fit",
       "title": "Learn pooled coherent packet-phase correction with approved speech retention",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 25,
       "workflows": [
         "phosphor-voice-native-e2-coherent-phase-prepare",
         "phosphor-voice-native-e2-coherent-phase-fit",
         "phosphor-voice-native-e2-coherent-phase-validation"
       ],
-      "note": "Matched 19 optimizer groups and76 real original source/rehearsal examples, same approved base and seed. Target each original utterance phase minus measured common authentic-source residual, preserving the individual phase variation instead of forcing every source waveform to its exact phase. Protect current approved mel/level/speaker/phone gradient and native rehearsal. Require original approved PCM regenerated exactly, actual final pooled residual reduced on both bands and every approved-relative speaker teacher cosine >=.98, then independent held qualification. Queued after existing GPU1 protected hidden training. Initial pending lease aborted when upstream protected fit failed and audit receipt pointer was incorrect. No actual model loaded or optimizer updates; verified broker release. Correct audit pointer pinned and supervisor rearmed behind the corrected protected fit."
+      "note": "Matched 19 optimizer groups and76 real original source/rehearsal examples, same approved base and seed. Target each original utterance phase minus measured common authentic-source residual, preserving the individual phase variation instead of forcing every source waveform to its exact phase. Protect current approved mel/level/speaker/phone gradient and native rehearsal. Require original approved PCM regenerated exactly, actual final pooled residual reduced on both bands and every approved-relative speaker teacher cosine >=.98, then independent held qualification. Queued after existing GPU1 protected hidden training. Initial pending lease aborted when upstream protected fit failed and audit receipt pointer was incorrect. No actual model loaded or optimizer updates; verified broker release. Correct audit pointer pinned and supervisor rearmed behind the corrected protected fit. Full-resident Ornith released GPU2; broker admitted 15G GPU2 while fixed Voryn 57.344G and protected GPU1 remained. Original approved PCM regenerated exactly 76/76 on the second A100; optimizer active."
+    },
+    {
+      "id": "parity-contextual-neutral-extension",
+      "title": "Expand neutral reading and dialogue alignment across independent contexts",
+      "status": "running",
+      "estimate_minutes": 15,
+      "workflows": [
+        "phosphor-voice-contextual-neutral-extension-register",
+        "phosphor-voice-contextual-neutral-extension-capture",
+        "phosphor-voice-contextual-neutral-extension-words",
+        "phosphor-voice-contextual-neutral-extension-coverage"
+      ],
+      "note": "Actual frozen Ornith typed context result improved but neutral0/3; earlier admitted affect fit has only6 neutral typed rows and three distinct context families. Registered 72 new broad ordinary-delivery contexts with no exact overlap across prior source/held: 48 fit,12 internal calibration,12 separate validation, evenly reading and conversation. Original native Talker with prior fitting voice pools and distinct held caller, new72 source PCM recognition; all prior exact source recognizer results reused. Preserve original expressive, action and no-action examples."
     },
     {
       "id": "deploy",

@@ -1,0 +1,73 @@
+style	grade	partition	mode	user	assistant
+neutral	none	fit	conversation	What information usually goes on the spine of a library book?	The spine usually shows the title, the author, and a library call number.
+neutral	none	fit	conversation	What is a colander used for in a kitchen?	A colander drains water from food while keeping the food in the bowl.
+neutral	none	fit	conversation	Describe the difference between a sketch and a finished drawing.	A sketch is usually exploratory, while a finished drawing has more resolved details.
+neutral	none	fit	conversation	What does the word refundable mean on a ticket?	It means you may be able to get your money back under the stated conditions.
+neutral	none	fit	conversation	Explain why a pencil needs sharpening.	Sharpening exposes a fresh point of graphite for making thinner marks.
+neutral	none	fit	conversation	Give me the plain meaning of the term perimeter.	The perimeter is the total distance around the outside of a shape.
+neutral	none	fit	conversation	How do a table of contents and an index differ?	A table of contents lists sections in order, while an index lists topics and their locations.
+neutral	none	fit	conversation	What is the role of a receipt when I make a purchase?	A receipt records the purchase and usually shows what was paid.
+neutral	none	fit	conversation	I'm sorting small hardware. What is the difference between a bolt and a screw?	A bolt commonly works with a nut, while a screw often fastens directly into a material.
+neutral	none	fit	conversation	What does a legend do on a map?	A map legend explains the meanings of its symbols and colors.
+neutral	none	fit	conversation	Suggest a neutral title for a list of supplies we need to order.	You could call it Supplies to order.
+neutral	none	fit	conversation	How would you describe a hallway in a building plan?	A hallway is a passage that connects rooms or other spaces.
+neutral	none	fit	conversation	What is a pedestrian crossing sign intended to indicate?	It indicates a place where people may cross the road.
+neutral	none	fit	conversation	Explain the difference between a draft and a saved copy of a document.	A draft is a version still being worked on, while a saved copy is a stored version of the document.
+neutral	none	fit	conversation	What is a group of five items called if I arrange them together?	You can call it a set of five items.
+neutral	none	fit	conversation	My notes mention a sound check. What is that in a recording session?	A sound check is a test of the audio equipment and levels before recording.
+neutral	none	fit	conversation	Please explain the word surprise in the phrase surprise inspection without performing any feeling.	A surprise inspection is one conducted without advance notice.
+neutral	none	fit	conversation	For a classroom vocabulary exercise, what does the word anger describe?	Anger describes an emotion that may arise from frustration or perceived wrongdoing.
+neutral	none	fit	conversation	I am writing labels for a museum display. What does fragile mean?	Fragile means an object can be easily damaged or broken.
+neutral	none	fit	conversation	How should I arrange a short list of names so it is easy to scan?	Alphabetical order is one straightforward way to arrange the names.
+neutral	none	fit	conversation	What is a measuring tape designed to measure?	A measuring tape measures length or distance.
+neutral	none	fit	conversation	I need a factual sentence distinguishing a balcony from a terrace.	A balcony projects from a building, while a terrace is usually an open level area.
+neutral	none	fit	conversation	If a notice says temporary closure, what does that mean?	It means the place is closed for a limited period.
+neutral	none	fit	conversation	Give a short plain explanation of why an envelope has a flap.	The flap closes the envelope and helps keep its contents inside.
+neutral	none	fit	reading	Read the following as a standard inventory entry. The wooden cabinet contains three shallow drawers.	The wooden cabinet contains three shallow drawers.
+neutral	none	fit	reading	Say this sentence normally. The paper clips are on the second shelf.	The paper clips are on the second shelf.
+neutral	none	fit	reading	Please repeat these words. A clear glass jar stands beside the sink.	A clear glass jar stands beside the sink.
+neutral	none	fit	reading	Use an ordinary speaking voice for this line. The parcel weighs less than two kilograms.	The parcel weighs less than two kilograms.
+neutral	none	fit	reading	Read this announcement without dramatizing it. The side entrance is available during the morning.	The side entrance is available during the morning.
+neutral	none	fit	reading	Say exactly this statement. The window measures eighty centimeters across.	The window measures eighty centimeters across.
+neutral	none	fit	reading	Please read the caption. The map shows the river and the surrounding fields.	The map shows the river and the surrounding fields.
+neutral	none	fit	reading	In your regular speaking voice, read this. The printer has a new roll of paper.	The printer has a new roll of paper.
+neutral	none	fit	reading	Read the following log entry. The meeting ended shortly after lunch.	The meeting ended shortly after lunch.
+neutral	none	fit	reading	Repeat this line as ordinary narration. Each folder has a label on the front.	Each folder has a label on the front.
+neutral	none	fit	reading	Read the label aloud. Store this container in a dry place.	Store this container in a dry place.
+neutral	none	fit	reading	I am checking pronunciation. Say this sentence. The cloth is made from woven cotton.	The cloth is made from woven cotton.
+neutral	none	fit	reading	Read this quotation in the same everyday voice. The word fear appears twice in the paragraph.	The word fear appears twice in the paragraph.
+neutral	none	fit	reading	Say this as a factual report. The laughter was recorded in a separate room.	The laughter was recorded in a separate room.
+neutral	none	fit	reading	Read the note without emotional emphasis. The speaker used the word grief in the introduction.	The speaker used the word grief in the introduction.
+neutral	none	fit	reading	Read this plain sentence. The technician checked every cable before leaving.	The technician checked every cable before leaving.
+neutral	none	fit	reading	Please repeat the following. The wooden bench is next to the garden wall.	The wooden bench is next to the garden wall.
+neutral	none	fit	reading	Read at your usual level of expression. The instructions are printed on the reverse side.	The instructions are printed on the reverse side.
+neutral	none	fit	reading	Use your everyday delivery. The lights turn off when the switch is pressed.	The lights turn off when the switch is pressed.
+neutral	none	fit	reading	Read the following exactly. The drawer contains a small box and a key.	The drawer contains a small box and a key.
+neutral	none	fit	reading	Say this in a regular conversational voice. The curtain hangs just above the floor.	The curtain hangs just above the floor.
+neutral	none	fit	reading	For a pronunciation example, say this. The narrow path runs between two hedges.	The narrow path runs between two hedges.
+neutral	none	fit	reading	Read the ordinary information on this card. The package includes a spare handle.	The package includes a spare handle.
+neutral	none	fit	reading	Please repeat the following text. The survey results are arranged in four columns.	The survey results are arranged in four columns.
+neutral	none	internal-calibration	conversation	What does the word alphabetical specify about a sequence?	It specifies an order based on the letters of the alphabet.
+neutral	none	internal-calibration	conversation	Why is a funnel shaped with a narrow end?	The narrow end helps direct a liquid or other material into a small opening.
+neutral	none	internal-calibration	conversation	Give a concise definition of the word threshold when describing a doorway.	A threshold is the strip at the bottom of a doorway.
+neutral	none	internal-calibration	conversation	What does a mat do at the entrance of a room?	An entrance mat provides a place to wipe shoes before walking inside.
+neutral	none	internal-calibration	conversation	What is the difference between a diameter and a radius?	The diameter reaches across a circle through its center, and the radius reaches from the center to the edge.
+neutral	none	internal-calibration	conversation	What does a balance scale compare?	A balance scale compares the masses of objects placed on its sides.
+neutral	none	internal-calibration	reading	Read this as a plain factual line. The photo album has a brown cover.	The photo album has a brown cover.
+neutral	none	internal-calibration	reading	Please say the following in a standard speaking voice. The boxes are stacked along the far wall.	The boxes are stacked along the far wall.
+neutral	none	internal-calibration	reading	Repeat the text without adding expression. A blue marker is beside the whiteboard.	A blue marker is beside the whiteboard.
+neutral	none	internal-calibration	reading	Read the observation. The hallway connects the lobby with the courtyard.	The hallway connects the lobby with the courtyard.
+neutral	none	internal-calibration	reading	Say these words in their usual spoken form. The invoice was saved in the shared folder.	The invoice was saved in the shared folder.
+neutral	none	internal-calibration	reading	Speak the caption plainly. The drawing shows the front and rear views.	The drawing shows the front and rear views.
+neutral	none	separate-validation	conversation	What does an appendix contain in a written report?	An appendix contains supplementary material placed after the main body of a report.
+neutral	none	separate-validation	conversation	What is a sieve used for when preparing flour?	A sieve separates fine flour from larger pieces or lumps.
+neutral	none	separate-validation	conversation	What does the word unused mean on an item description?	It means the item has not been used.
+neutral	none	separate-validation	conversation	What is the purpose of an outline before writing a paragraph?	An outline organizes the main ideas before you put them into sentences.
+neutral	none	separate-validation	conversation	In ordinary terms, what is a hinge?	A hinge is a joint that allows two connected parts to swing or rotate.
+neutral	none	separate-validation	conversation	What should I call the place where clean towels are kept?	You could call it the linen cupboard.
+neutral	none	separate-validation	reading	Read the message as ordinary speech. The envelope has been left on the counter.	The envelope has been left on the counter.
+neutral	none	separate-validation	reading	Say this line exactly. The brown suitcase is under the chair.	The brown suitcase is under the chair.
+neutral	none	separate-validation	reading	Read this weather observation without changing your usual delivery. The clouds moved toward the hills.	The clouds moved toward the hills.
+neutral	none	separate-validation	reading	Please repeat the following in a normal voice. The bicycle has a basket above the front wheel.	The bicycle has a basket above the front wheel.
+neutral	none	separate-validation	reading	Read the factual notice. The gate is secured with a metal latch.	The gate is secured with a metal latch.
+neutral	none	separate-validation	reading	Use your everyday speaking voice to read this. The diagram labels the parts of a flower.	The diagram labels the parts of a flower.

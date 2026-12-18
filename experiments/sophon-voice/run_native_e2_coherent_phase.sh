@@ -12,11 +12,12 @@ obs(){ local name=$1;shift;python3 -m training_suite.observatory push "$owner-$n
 trap 'obs "$part" status=failed "log=Coherent native E2 fit stopped at line $LINENO; preserve actual source and candidate evidence."' ERR
 sha256sum --strict --status -c "$q/inputs.sha256"
 n=$(jq '.groups|length' "$q/registration.json");samples=$(jq '.rows|length' "$q/registration.json")
-while systemctl --user is-active --quiet phosphor-voice-protected-hidden-native-duration.service && [[ ! -s "$protected/released.json" ]];do
-    obs fit status=waiting done=0 "total=$n" "resources=path:$q" 'log=Exact original measured common phase target registered; wait for earlier protected native fitting scope.';sleep 20
-done
-while ! place=$(python3 -m training_suite.observatory fit --want 15000 --floor 12000 --gpus 1 --shell);do
-    obs fit status=waiting done=0 "total=$n" 'log=Wait for scoped native E2 budget while preserving live voice and peer leases.';sleep 20
+while true;do
+    if place=$(python3 -m training_suite.observatory fit --want 15000 --floor 12000 --gpus 2 --shell);then break;fi
+    if ! systemctl --user is-active --quiet phosphor-voice-protected-hidden-native-duration.service || [[ -s "$protected/released.json" ]];then
+        if place=$(python3 -m training_suite.observatory fit --want 15000 --floor 12000 --gpus 1 --shell);then break;fi
+    fi
+    obs fit status=waiting done=0 "total=$n" 'log=Wait for the released GPU2 budget or later GPU1 scope; preserve live voice and peer leases.';sleep 20
 done
 eval "$place"
 docker gpu discover > "$q/broker-before.json"

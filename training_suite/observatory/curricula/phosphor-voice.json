@@ -10287,14 +10287,14 @@
     {
       "id": "parity-native-e2-coherent-phase-fit",
       "title": "Learn pooled coherent packet-phase correction with approved speech retention",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 25,
       "workflows": [
         "phosphor-voice-native-e2-coherent-phase-prepare",
         "phosphor-voice-native-e2-coherent-phase-fit",
         "phosphor-voice-native-e2-coherent-phase-validation"
       ],
-      "note": "Matched 19 optimizer groups and76 real original source/rehearsal examples, same approved base and seed. Target each original utterance phase minus measured common authentic-source residual, preserving the individual phase variation instead of forcing every source waveform to its exact phase. Protect current approved mel/level/speaker/phone gradient and native rehearsal. Require original approved PCM regenerated exactly, actual final pooled residual reduced on both bands and every approved-relative speaker teacher cosine >=.98, then independent held qualification. Queued after existing GPU1 protected hidden training. Initial pending lease aborted when upstream protected fit failed and audit receipt pointer was incorrect. No actual model loaded or optimizer updates; verified broker release. Correct audit pointer pinned and supervisor rearmed behind the corrected protected fit. Full-resident Ornith released GPU2; broker admitted 15G GPU2 while fixed Voryn 57.344G and protected GPU1 remained. Original approved PCM regenerated exactly 76/76 on the second A100; optimizer active."
+      "note": "Matched 19 optimizer groups and76 real original source/rehearsal examples, same approved base and seed. Target each original utterance phase minus measured common authentic-source residual, preserving the individual phase variation instead of forcing every source waveform to its exact phase. Protect current approved mel/level/speaker/phone gradient and native rehearsal. Require original approved PCM regenerated exactly, actual final pooled residual reduced on both bands and every approved-relative speaker teacher cosine >=.98, then independent held qualification. Queued after existing GPU1 protected hidden training. Initial pending lease aborted when upstream protected fit failed and audit receipt pointer was incorrect. No actual model loaded or optimizer updates; verified broker release. Correct audit pointer pinned and supervisor rearmed behind the corrected protected fit. Full-resident Ornith released GPU2; broker admitted 15G GPU2 while fixed Voryn 57.344G and protected GPU1 remained. Original approved PCM regenerated exactly 76/76 on the second A100; optimizer active. All76 original approved PCM exact cross-card,19 actual optimizer groups and76 actual final fitting renders complete. Matched mean coherent residual low3.92263→3.94439 dB, upper5.17244→5.13899 dB. Original approved speaker teacher cosine≥.98 on69/76 (76/76 baseline). Both preregistered fitting guards fail; no deployment. Next investigate derivative through original native pitch/excitation because previous phase gradient detached pitch reference."
     },
     {
       "id": "parity-contextual-neutral-extension",
@@ -10307,7 +10307,7 @@
         "phosphor-voice-contextual-neutral-extension-words",
         "phosphor-voice-contextual-neutral-extension-coverage"
       ],
-      "note": "Actual frozen Ornith typed context result improved but neutral0/3; earlier admitted affect fit has only6 neutral typed rows and three distinct context families. Registered 72 new broad ordinary-delivery contexts with no exact overlap across prior source/held: 48 fit,12 internal calibration,12 separate validation, evenly reading and conversation. Original native Talker with prior fitting voice pools and distinct held caller, new72 source PCM recognition; all prior exact source recognizer results reused. Preserve original expressive, action and no-action examples."
+      "note": "Actual frozen Ornith typed context result improved but neutral0/3; earlier admitted affect fit has only6 neutral typed rows and three distinct context families. Registered 72 new broad ordinary-delivery contexts with no exact overlap across prior source/held: 48 fit,12 internal calibration,12 separate validation, evenly reading and conversation. Original native Talker with prior fitting voice pools and distinct held caller, new72 source PCM recognition; all prior exact source recognizer results reused. Preserve original expressive, action and no-action examples. All72 actual original Talker recordings captured and broker GPU1 release verified. Independent exact caller-word recognition of only72 new PCM inputs underway; earlier archived results retained."
     },
     {
       "id": "deploy",

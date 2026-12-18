@@ -10219,6 +10219,36 @@
       "note": "Prospective 19 actual fitting groups (all18 canonical provider styles plus neutral, paired with genuine narration and expressive-human source and approved native default-code/history rehearsal),76 original source targets and actual approved PCM teachers. Zero-initialized original E2 decoder LoRA, actual waveform phase vector matches real source, original mel/level/source and stock speaker+phonetic losses and source/rehearsal gradient protection. Actual original fitting PCM before/after, independent held qualification still required. Queue on GPU1 after archive target reconstruction to preserve other scoped jobs. Actual 19 groups and 76 cases registered, including all 18 styles plus neutral; original missing rehearsal sample counts verified from source WAV headers before the scoped queue."
     },
     {
+      "id": "parity-native-e2-approved-stock-packet-phase-analysis",
+      "title": "Measure stock and approved decoder packet phase on the original full panel",
+      "status": "running",
+      "estimate_minutes": 5,
+      "workflows": [
+        "phosphor-voice-native-e2-approved-stock-packet-phase-analysis"
+      ],
+      "note": "All280 original stock and approved waveform pairs from the existing actual verified runtime package replay; full and matched timed-word packet phase and authentic original source, direct paired speaker and lexical measurements. Existing independent clocks and exactly matching original voice comparisons reused; zero new ASR or native generations."
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-approved-packet-phase",
+      "title": "Qualify the phase-trained decoder against approved and original stock speech",
+      "status": "waiting",
+      "estimate_minutes": 50,
+      "workflows": [
+        "phosphor-voice-native-e2-approved-packet-phase-held-register",
+        "phosphor-voice-native-e2-acoustic-retention-approved-packet-phase-render",
+        "phosphor-voice-native-e2-acoustic-retention-approved-packet-phase-words",
+        "phosphor-voice-native-e2-acoustic-retention-approved-packet-phase-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-approved-packet-phase-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-approved-packet-phase-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-approved-packet-phase-quality",
+        "phosphor-voice-native-e2-acoustic-retention-approved-packet-phase-mel",
+        "phosphor-voice-native-e2-acoustic-retention-approved-packet-phase-approved-identity",
+        "phosphor-voice-native-e2-acoustic-retention-approved-packet-phase-decision",
+        "phosphor-voice-native-e2-acoustic-retention-approved-packet-phase-approved-phase"
+      ],
+      "note": "Prospective exact 280 registered original committed speech inputs: 249 disjoint internal calibration and 31 historical fitting-history diagnostics. Approved runtime package replay matched all 280 original PCM and mels. Exact archived stock and approved arms verified, 560 prior PCM controls, only 280 candidate renders; inherited exact word-clock reuse. Original strict component gates, direct deployed-case word/identity and full/inside/outside timed-word low-band packet-phase compared against original source. No runtime deployment from partial fitting evidence."
+    },
+    {
       "id": "deploy",
       "title": "Run blind listening and live voice tests, then deploy",
       "status": "planned"

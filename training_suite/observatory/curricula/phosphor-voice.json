@@ -10736,7 +10736,7 @@
     {
       "id": "parity-native-hift-waveform-balanced-fit",
       "title": "Continue native waveform training with independent phase, harmonicity and lexical gradients",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 90,
       "workflows": [
         "phosphor-voice-native-hift-waveform-balanced-register",
@@ -10747,7 +10747,7 @@
         "phosphor-voice-native-hift-waveform-balanced-interim-validate",
         "phosphor-voice-native-hift-waveform-balanced-interim-texture"
       ],
-      "note": "Full767 original fitting sources,95 balanced matched groups, previous actual full-band checkpoint as initialization. Separate source phase and voiced/unvoiced texture, stable voiced Fisher-transform periodicity, authentic true-transcript plus original HuBERT posterior and phonetic retention, original speech level/identity and native rehearsals. Normalize group objective gradients independently; constrain combined SGD descent against each actual first-order gradient. Keep unsupported true-transcript clocks visible and retain their original posterior. Exact original and prior full-strength PCM preflight passed21:03. Fixed earlier76-case fitting monitor captured group24 exactly. Broker refused live shrink; prior own pending paired history proof yielded until GPU2 preceding generation released;76 exact original and76 new actual PCM complete21:17, GPU release verified and paired-history proof resumed. All76 fixed fitting word checks retained, coherent phase4.4968→3.3233 dB, all three aggregate source texture checks improved. Four paired identity misses, including whisper .8917; no candidate selected for listening. Actual full95-group optimizer continues and full-corpus qualification waiting."
+      "note": "Full767 original fitting sources,95 balanced matched groups, previous actual full-band checkpoint as initialization. Separate source phase and voiced/unvoiced texture, stable voiced Fisher-transform periodicity, authentic true-transcript plus original HuBERT posterior and phonetic retention, original speech level/identity and native rehearsals. Normalize group objective gradients independently; constrain combined SGD descent against each actual first-order gradient. Keep unsupported true-transcript clocks visible and retain their original posterior. Exact original and prior full-strength PCM preflight passed21:03. Fixed earlier76-case fitting monitor captured group24 exactly. Broker refused live shrink; prior own pending paired history proof yielded until GPU2 preceding generation released;76 exact original and76 new actual PCM complete21:17, GPU release verified and paired-history proof resumed. All76 fixed fitting word checks retained, coherent phase4.4968→3.3233 dB, all three aggregate source texture checks improved. Four paired identity misses, including whisper .8917; no candidate selected for listening. Actual full95-group optimizer continues and full-corpus qualification waiting. All95 full corpus optimizer groups completed and accepted; peak torch reserve3336MiB, verified GPU release. Interim four paired identity misses remain recorded. Full767 three-strength actual PCM qualification underway."
     },
     {
       "id": "parity-native-hift-waveform-balanced-qualification",

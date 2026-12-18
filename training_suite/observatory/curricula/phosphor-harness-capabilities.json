@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 8,
+  "revision": 9,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -63,6 +63,20 @@
       "title": "Compare the proposed Ornith backbone against the deployed model",
       "status": "failed",
       "note": "The proposed checkpoint at revision 82df4702cc5e716cf7573a8942fee28ae8f65088 failed the promotion gate. The exact production baseline passed 16/17 native tool steps and 4/4 media probes. The candidate passed 2/17 tool steps or 4/17 using the original template. Both candidate configurations failed the recorded speech probe with the deployed audio/vision projector."
+    },
+    {
+      "id": "active-task-context-recovery",
+      "title": "Repair memory-aware context and compact long native tool tasks",
+      "status": "done",
+      "estimate_minutes": 8,
+      "workflows": [
+        "phosphor-context-0452-diagnosis",
+        "phosphor-context-0452-tests",
+        "phosphor-context-0452-publish",
+        "phosphor-context-0452-relay-deploy",
+        "phosphor-context-0452-live-context"
+      ],
+      "note": "Relay Egg actual context fixed at8192 by a persistent memory-recovery cap after prior pressure, actual requests8304–11186 tokens rejected. Temporarily restarted with explicit16384; verified live context and voice readiness, available memory8443MiB. Harness0.4.52 removes permanent recovery cap, downshifts only the last actual attempted context tier and recalculates memory. Proactive and backend-limit-triggered active-tool checkpointing archives complete call/result groups, retains original request and recent paired receipts. All236 tests passed, commit67fde04 verified main, npm publish accepted; public registry still temporary404. Exact GitHub commit source download on relay Egg verified six file hashes and standard upgrade started while public propagation continues. Public npm metadata and release tarball verified anonymously using a fresh cache key and SHA512; exact changed files equal source commit. Relay standard upgrade completed exit0; installed0.4.52 automatic65536 actual context and microphone listening ready, ~7GiB available. Existing updater already retries cached404 fresh URLs. Real backplane long-history component validation in progress. Actual live-backplane continuation component: 121821 estimated token synthetic history compressed and archived; valid native read report-19.txt after18 completed reads. Two earlier direct-answer probes also archived successfully but model proposed further tool use; recorded behavior misses. Public standard tarball URL now HTTP200 and integrity verified. Physical voice service ready; operator actual task completion pending personal confirmation."
     }
   ]
 }

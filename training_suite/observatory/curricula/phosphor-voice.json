@@ -10221,12 +10221,12 @@
     {
       "id": "parity-native-e2-approved-stock-packet-phase-analysis",
       "title": "Measure stock and approved decoder packet phase on the original full panel",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 5,
       "workflows": [
         "phosphor-voice-native-e2-approved-stock-packet-phase-analysis"
       ],
-      "note": "All280 original stock and approved waveform pairs from the existing actual verified runtime package replay; full and matched timed-word packet phase and authentic original source, direct paired speaker and lexical measurements. Existing independent clocks and exactly matching original voice comparisons reused; zero new ASR or native generations."
+      "note": "All280 original stock and approved waveform pairs from the existing actual verified runtime package replay; full and matched timed-word packet phase and authentic original source, direct paired speaker and lexical measurements. Existing independent clocks and exactly matching original voice comparisons reused; zero new ASR or native generations. Completed 280/280 actual matched cases, all280 prior voice pairs reused, all word clocks already verified. Independent human/provider same-voice low-band median amplitude 5.840→3.582 and 9.967→5.806 dB; corresponding source phase-vector distance 2.517→1.521 and 5.053→3.042 dB. Inside-word supported 157/161 and 41/41; outside all words only2 and1, respectively. Provider/default native source is original stock PCM; its source-vector distance is original-retention evidence. Earlier lexical and speaker failures retained."
     },
     {
       "id": "parity-native-e2-acoustic-retention-approved-packet-phase",

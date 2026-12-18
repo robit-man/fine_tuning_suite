@@ -9811,9 +9811,10 @@
         "phosphor-voice-native-e2-live-harness-compile",
         "phosphor-voice-native-e2-live-context-audio-audit",
         "phosphor-voice-native-e2-live-harness-recovery-release",
-        "phosphor-voice-native-e2-live-portable-profile-publication"
+        "phosphor-voice-native-e2-live-portable-profile-publication",
+        "phosphor-voice-workstation-approved-release-recheck"
       ],
-      "note": "Both public active bundles and npm 0.4.51 verified; normal local updater completed both installs, package/voice hashes checked. Managed backend and local standard client active; three sample PCM outputs exactly matched prior audited. Four recorded conversational turns completed playback, but learned affect selection failed (quiet misheard; whisper returned gasp twice despite refined general policy). All three original committed recordings independently transcribed correctly. The separate contextual alignment stage addresses language-model cue planning. User-approved active acoustic checkpoint stays published. Historical deployment runtime complete, four actual contextual attempts of six planned preserved; separate current model alignment addresses cue-selection miss."
+      "note": "Both public active bundles and npm 0.4.51 verified; normal local updater completed both installs, package/voice hashes checked. Managed backend and local standard client active; three sample PCM outputs exactly matched prior audited. Four recorded conversational turns completed playback, but learned affect selection failed (quiet misheard; whisper returned gasp twice despite refined general policy). All three original committed recordings independently transcribed correctly. The separate contextual alignment stage addresses language-model cue planning. User-approved active acoustic checkpoint stays published. Historical deployment runtime complete, four actual contextual attempts of six planned preserved; separate current model alignment addresses cue-selection miss. Reverified at 17:30 PST December 17: latest npm and active public heads, full E2/HiFT/profile digests match local shared and replicated paths, both service processes and portal running, microphone and speaker selected and unmuted, automatic update successful. The 15:18 physical-microphone turn reached playback acknowledgement at 15:18:47. Workstation ready for new operator review."
     },
     {
       "id": "parity-contextual-control-selection",
@@ -10299,7 +10300,7 @@
     {
       "id": "parity-contextual-neutral-extension",
       "title": "Expand neutral reading and dialogue alignment across independent contexts",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 15,
       "workflows": [
         "phosphor-voice-contextual-neutral-extension-register",
@@ -10307,7 +10308,57 @@
         "phosphor-voice-contextual-neutral-extension-words",
         "phosphor-voice-contextual-neutral-extension-coverage"
       ],
-      "note": "Actual frozen Ornith typed context result improved but neutral0/3; earlier admitted affect fit has only6 neutral typed rows and three distinct context families. Registered 72 new broad ordinary-delivery contexts with no exact overlap across prior source/held: 48 fit,12 internal calibration,12 separate validation, evenly reading and conversation. Original native Talker with prior fitting voice pools and distinct held caller, new72 source PCM recognition; all prior exact source recognizer results reused. Preserve original expressive, action and no-action examples. All72 actual original Talker recordings captured and broker GPU1 release verified. Independent exact caller-word recognition of only72 new PCM inputs underway; earlier archived results retained."
+      "note": "Actual frozen Ornith typed context result improved but neutral0/3; earlier admitted affect fit has only6 neutral typed rows and three distinct context families. Registered 72 new broad ordinary-delivery contexts with no exact overlap across prior source/held: 48 fit,12 internal calibration,12 separate validation, evenly reading and conversation. Original native Talker with prior fitting voice pools and distinct held caller, new72 source PCM recognition; all prior exact source recognizer results reused. Preserve original expressive, action and no-action examples. All72 actual original Talker recordings captured and broker GPU1 release verified. Independent exact caller-word recognition of only72 new PCM inputs underway; earlier archived results retained. Actual completed all72 new caller recordings and independent word checks. Combined 273/346 admitted (73 preserved misses): fit179 with39 neutral, calibration29 with7 neutral, held65 with13 neutral. Original archived caller-word receipts reused. New exact-word neutral fitting families36 in addition to original3."
+    },
+    {
+      "id": "parity-native-e2-phase-source-gradient",
+      "title": "Measure matched native E2 pitch and HiFT output phase sensitivity",
+      "status": "done",
+      "estimate_minutes": 20,
+      "workflows": [
+        "phosphor-voice-native-e2-phase-source-gradient-register",
+        "phosphor-voice-native-e2-phase-source-gradient-probe"
+      ],
+      "note": "All19 original genuine fitting provider styles and neutral, prospectively registered 57 matched local one-step actual interventions: E2 detached source pitch, E2 own-source pitch derivative, direct native HiFT existing spectral output convolution. Exact same approved PCM before each optimizer, common measured phase residual target, same optimizer scale and complete original parameter restoration after every route. Actual source phase residual and paired original speaker/phone evidence. Fitting-only diagnostic, no held selection or deployment. Actual57/57 local matched interventions. Detached pitch target improved12/19, paired teacher threshold17/19; own pitch12/19,16/19, median derivative norm35.98 versus1.26, max1267 versus11.15. Direct native HiFT existing output convolution improved19/19, paired identity19/19, negligible single-step residual gain. This supports a guarded shared native HiFT fit, independent full held qualification required."
+    },
+    {
+      "id": "parity-ornith-neutral-expanded-fit",
+      "title": "Fit neutral-expanded native Ornith with evenly distributed cue exposure",
+      "status": "running",
+      "estimate_minutes": 130,
+      "workflows": [
+        "phosphor-voice-ornith-neutral-expanded-plan",
+        "phosphor-voice-ornith-neutral-expanded-offload",
+        "phosphor-voice-ornith-neutral-expanded-fit",
+        "phosphor-voice-ornith-neutral-expanded-validation",
+        "phosphor-voice-ornith-neutral-expanded-generation"
+      ],
+      "note": "Actual 179 independent fitting caller contexts,39 distinct neutral families vs3 earlier,358 native optimizer updates incl78 neutral variants and all original expressive, matched action/no-action rehearsal batches preserved. 110 fixed native validation targets (all original93 exact). Proportional category interleaving; no new held inputs used for optimization. Exact original BF16 source and canonical initial adapter, verify full-resident/frozen host equivalence on new plan and longest3987-token backward. Then actual native 358-update fit, frozen typed65 held generation separate. Exact BF16 resident/offload probe passed all native logits, gradients, generation and loss checks; longest3987 tokens peak10940 MiB, initial tensor SHA identical prior. Actual 358-update native fit running. Frozen typed65 holdout prospectively registered with all55 exact original unchanged inputs and10 new admitted neutral cases. Exact55 deterministic references reused from same canonical model/template;75 fresh actual generations (10 reference+65 candidate), per-case receipts preserve progress. 130 logical paired results, strict all valid/expected affect and fixed-word gates."
+    },
+    {
+      "id": "parity-native-hift-coherent-phase",
+      "title": "Train native HiFT spectral output to remove common packet-phase residual",
+      "status": "done",
+      "estimate_minutes": 25,
+      "workflows": [
+        "phosphor-voice-native-hift-coherent-phase-prepare",
+        "phosphor-voice-native-hift-coherent-phase-fit",
+        "phosphor-voice-native-hift-coherent-phase-validation"
+      ],
+      "note": "Based on actual 57 route interventions, direct existing HiFT output derivative improved all19 tested provider sources and preserved all19 paired teacher identities. Actual shared fit on 76 original approved source/rehearsal waveforms, frozen approved E2 mel and original pitch/excitation clock, exact original waveform and cached mel/RNG replay. 95 optimizer groups across five epochs, 532 complete fitting waveform validations including reference/final. Coherent component primary gradient protected by original voice/phone/level and >300Hz spectral loss. All95 actual updates accepted, both pooled coherent bands decreased (25–110 Hz 3.922630→3.911146 dB, 110–300 Hz 5.172445→5.171911 dB), all76 retain approved-relative speaker cosine >=.98. Small fitting improvement only; actual independent held qualification required. GPU1 released."
+    },
+    {
+      "id": "parity-contextual-conversation-extension",
+      "title": "Expand expressive conversational delivery contexts across all grades",
+      "status": "running",
+      "estimate_minutes": 20,
+      "workflows": [
+        "phosphor-voice-contextual-conversation-extension-register",
+        "phosphor-voice-contextual-conversation-extension-capture",
+        "phosphor-voice-contextual-conversation-extension-words",
+        "phosphor-voice-contextual-conversation-extension-coverage"
+      ],
+      "note": "144 independently authored conversational requests registered across all18 expressive styles at both grades, 72 fit,36 internal calibration,36 separately held. All normalized requests, reply texts, IDs and families disjoint from all346 earlier registrations, including misses. Two fitting caller voice presets and distinct held caller, native original Talker capture and exact independent caller-word screen. Preserve original recognition receipts, expressive, ordinary and action contexts. Separate currently frozen Ornith and Prism panels remain unchanged."
     },
     {
       "id": "deploy",

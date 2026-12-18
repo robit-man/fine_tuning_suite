@@ -10375,10 +10375,11 @@
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-coherent-phase-speaker",
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-coherent-phase-mel",
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-coherent-phase-approved-identity",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-coherent-phase-coherent-physical",
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-coherent-phase-approved-phase",
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-coherent-phase-decision"
       ],
-      "note": "Verified original 280-case frozen panel, 249 independent calibration and31 historical native-fit diagnostics, no fit overlap with protected source IDs, families, text or PCM. Exact prior stock and approved production PCM and mels reused, 280 actual new native HiFT projection waveforms. First registration exclusive-write failure preserved; second immutable contract completed before GPU work. GPU1 admitted at17:48 PST after source capture release. First approved native PCM reproduced exactly and initial17 actual candidate renders retained exact original E2 mel tensors/codes, vocoder geometry and emitted sample count. Both original strict dual-ASR, final anchors, voice, peaks and direct approved-relative packet phase retained; transitive exact ASR cache. Live installed voice retained."
+      "note": "Verified original 280-case frozen panel, 249 independent calibration and31 historical native-fit diagnostics, no fit overlap with protected source IDs, families, text or PCM. Exact prior stock and approved production PCM and mels reused, 280 actual new native HiFT projection waveforms. First registration exclusive-write failure preserved; second immutable contract completed before GPU work. GPU1 admitted at17:48 PST after source capture release. All280 actual candidate PCM rendered and scope released17:52. First approved native PCM exactly reproduced, every candidate E2 mel tensor/code, vocoder geometry and emitted sample clock identical to the earlier approved production path. Every candidate PCM changed. 840 logical members,560 inherited exact original control pairs,280 distinct new PCM/reference pairs per external recognizer through seven pinned archives. Full physical pooled source residual 25–110 Hz human2.48807→2.48696 dB, provider same5.09054→5.08027 dB, provider-default .55162→.55466 dB, native held .47129→.48348 dB. 110–300 Hz changes similarly small. Median relative waveform delta -44.75 to -43.23 dB. Actual held effect negligible; no promotion. Original strict dual-ASR, final anchors, voice, peaks and direct approved-relative phase scoring continues. Live installed voice retained."
     },
     {
       "id": "parity-native-e2-transcript-teacher",
@@ -10394,7 +10395,7 @@
     {
       "id": "parity-native-e2-true-transcript",
       "title": "Train native E2 on authentic written source transcripts with original speech guards",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 30,
       "workflows": [
         "phosphor-voice-native-e2-true-transcript-register",
@@ -10402,7 +10403,18 @@
         "phosphor-voice-native-e2-true-transcript-fit",
         "phosphor-voice-native-e2-true-transcript-validation"
       ],
-      "note": "Preserve all76 exact original approved fitting rows and19 matched source/rehearsal groups. Directed true text waveform CTC gradient on47 genuine independent teacher exact source transcripts, with 10 unsupported same-voice and19 native rehearsal still protected. Actual original approved PCM verified before fitting; new teacher independent of held recognition. Three whole epochs,57 actual optimizer updates and380 fitting validations. Match native teacher gradient on emitted PCM clock, retain original paired speaker identity, mel, level, phone distribution and coherent phase. Roll back any fitting epoch with any original clip transcript edit regression or voice/phase guard failure. Full original independent lexical, speaker, physical and listener gates required before deployment. Queue after existing GPU1 HiFT frozen render and source collection."
+      "note": "Preserve all76 exact original approved fitting rows and19 matched source/rehearsal groups. Directed true text waveform CTC gradient on47 genuine independent teacher exact source transcripts, with 10 unsupported same-voice and19 native rehearsal still protected. Actual original approved PCM verified before fitting; new teacher independent of held recognition. Three whole epochs,57 actual optimizer updates and380 fitting validations. Match native teacher gradient on emitted PCM clock, retain original paired speaker identity, mel, level, phone distribution and coherent phase. Roll back any fitting epoch with any original clip transcript edit regression or voice/phase guard failure. Full original independent lexical, speaker, physical and listener gates required before deployment. GPU1 scope admitted17:52 after HiFT render release; native E2 and frozen transcript teacher resident17:53. Actual all76 original approved fitting PCM reproduced and zero-initialized candidate bound, fitting baseline validation in progress."
+    },
+    {
+      "id": "parity-native-e2-overlap-context",
+      "title": "Measure fixed-context overlap-save E2 against the original packet geometry",
+      "status": "waiting",
+      "estimate_minutes": 25,
+      "workflows": [
+        "phosphor-voice-native-e2-overlap-context-register",
+        "phosphor-voice-native-e2-overlap-context-capture"
+      ],
+      "note": "Previous native phase intervention moved pulse with packet origin, and approved HiFT-only fitting/held effect is negligible. Prospectively compare actual original approved 16-frame native E2 solver to 8-frame commit plus8-frame preview and4-frame commit plus12-frame preview, same total16-frame per-solve conditioning span, exact source/noise timeline, fixed192-frame past context. Original native HiFT emitted clock and own pitch unchanged. All76 original fitting source and rehearsal rows, three arms each; verify actual approved PCM and exact zero-preview mel. Measure original true-transcript training teacher, paired speaker/phone retention, physical coherent envelope at320,160 and80ms to detect phase transfer, and offline full-render clocks. Save actual mel tensors for future shared decoder training if warranted. No held sources used or runtime deployment. Queue after current native true-transcript fit GPU1 release."
     },
     {
       "id": "deploy",

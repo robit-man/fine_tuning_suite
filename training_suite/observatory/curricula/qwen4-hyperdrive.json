@@ -1,6 +1,6 @@
 {
   "id": "qwen4-hyperdrive",
-  "revision": 3,
+  "revision": 4,
   "title": "Qwen4 Hyperdrive \u2014 native i3 inference",
   "goal": "Deliver at least 30 committed decode tokens per second on Shuttle's four-core i3 using the original full Qwen4-35B-A3B Q4_K_M target, full expert routing, fitted 1,048,576-token context and autonomous long-horizon tasks with preserved fidelity.",
   "stages": [
@@ -27,9 +27,14 @@
         "qwen4-adaptive-neural-screen",
         "qwen4-threadpool-screen",
         "qwen4-corpus-ngram-screen",
-        "qwen4-indexer-reuse-screen"
+        "qwen4-indexer-reuse-screen",
+        "qwen4-adaptive-sampled-screen",
+        "qwen4-native-adaptive-build",
+        "qwen4-shuttle-sampled-native",
+        "qwen4-native-prefill-crash",
+        "qwen4-certified-head-screen"
       ],
-      "note": "V7 native exact 1,920 target verifier rows, 36.48 evaluated TPS batch64. Full-context hybrid 17.01 committed TPS, all five trajectories exact. V5 suffix isolated peak 29.08. Fused layout and static corpus proposals screened. Sparse indexer optimization is being tested on long prefixes."
+      "note": "Native fixed hybrid 12.70 TPS in normal sampling, exact output across six cached-turn cases. Earlier V7 keys-only MTP catch-up crashes on long prefill and was removed; safe native long-prefix qualification active. Certified 4-bit output head + exact shortlist passes 48/48 and improves i3 component throughput 21.8%; full model impact pending."
     },
     {
       "id": "proposal-alignment",
@@ -47,25 +52,41 @@
       "note": "268 exact-target traces, 53,142 train and 6,093 held-out rows. Quantized rank32 pilot improved 69.87 to 69.97 percent; generation slower, so the published proposal head was retained."
     },
     {
+      "id": "cache-resident-proposal",
+      "title": "Distill a small target-conditioned proposal for the i3 cache",
+      "status": "running",
+      "estimate_minutes": 25,
+      "workflows": [
+        "qwen4-tiny-latent-traces",
+        "qwen4-tiny-latent-fit",
+        "qwen4-tiny-latent-screen"
+      ],
+      "note": "Collecting hidden states on the existing 268 immutable exact-target trajectories, then train a compact proposal-only network sized for the i3 6 MiB L3. Frozen target verifies every committed token. Overall 30 TPS ETA remains unknown."
+    },
+    {
       "id": "autonomous-task",
       "title": "Independently verify autonomous software engineering tasks",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 45,
       "workflows": [
         "qwen4-freehand-shell-environment",
         "qwen4-freehand-swebench",
-        "qwen4-clean-autonomous-task"
+        "qwen4-clean-autonomous-task",
+        "qwen4-clean-autonomous-retry"
       ],
-      "note": "First fresh task completed at 8.97 decode TPS over 41m16s, 60/60 independent final logging tests. Agent inspected adjacent upstream checkout containing fix. Separate clean requests issue prepared, 2 hidden failures and 201 existing passing tests, 11 skipped. Awaiting latest runtime and candidate qualification."
+      "note": "Prior task 60/60 tests with adjacent source consulted. Clean requests attempt failed during initial keys-only prefill without edits; generic crash reproduced and unsafe feature removed. Safe native long prompt gate precedes separate retry."
     },
     {
       "id": "delivery",
       "title": "Qualify automatic selection and deliver reproducible changes",
       "status": "running",
-      "note": "Generic context and updater startup-race repairs, healthy endpoint reuse and normal-sampling qualification pushed. 27 tests passed. Verify latest automatic activation and full-context service after native V7 maintenance.",
+      "note": "Automatic V4 activation retained validated plain fallback after installed n-gram sampled mismatch and optional search timeout. Latest 29-test change persists mandatory baseline before optional search. Activate after independent task.",
       "estimate_minutes": 15,
       "workflows": [
-        "qwen4-hyperdrive-updater-startup-race"
+        "qwen4-hyperdrive-updater-startup-race",
+        "qwen4-normal-sampling-qualification",
+        "qwen4-normal-sampling-revalidation",
+        "qwen4-hyperdrive-sampling-revalidation-delivery"
       ]
     }
   ]

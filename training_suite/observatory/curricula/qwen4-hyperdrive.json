@@ -1,6 +1,6 @@
 {
   "id": "qwen4-hyperdrive",
-  "revision": 5,
+  "revision": 6,
   "title": "Qwen4 Hyperdrive \u2014 native i3 inference",
   "goal": "Deliver at least 30 committed decode tokens per second on Shuttle's four-core i3 using the original full Qwen4-35B-A3B Q4_K_M target, full expert routing, fitted 1,048,576-token context and autonomous long-horizon tasks with preserved fidelity.",
   "stages": [
@@ -32,9 +32,13 @@
         "qwen4-native-adaptive-build",
         "qwen4-shuttle-sampled-native",
         "qwen4-native-prefill-crash",
-        "qwen4-certified-head-screen"
+        "qwen4-certified-head-screen",
+        "qwen4-dflash-payload-normal",
+        "qwen4-mtp-input-ownership",
+        "qwen4-lazy-cpu-kv-screen",
+        "qwen4-native-memory-screen"
       ],
-      "note": "Native fixed hybrid 12.70 committed TPS in normal sampling, six of six seeded cached-turn outputs identical. Repaired native 2,200-token prompt passed at full 1,048,576 context; wall time 132.25s vs 109.40s plain. Certified head 21.8% component gain; full-model impact unmeasured. Sustained 30 TPS convergence ETA unknown."
+      "note": "Native fixed hybrid 12.70 TPS at normal sampling, six of six seeded trajectories identical. DFlash2 exact-payload candidates rejected for lower workstation throughput. Updated MTP cache-write graph passed 2200/3123/4382-token exact replies, ~4% workstation request wall gain. Lazy CPU clearing saved 13.28 GiB anonymous PSS at full context and passed six outputs. Native i3 four-arm memory and repair trial waits behind independent task. Sustained 30 TPS convergence ETA unknown."
     },
     {
       "id": "proposal-alignment",
@@ -54,8 +58,7 @@
     {
       "id": "cache-resident-proposal",
       "title": "Distill a small target-conditioned proposal for the i3 cache",
-      "status": "running",
-      "estimate_minutes": 5,
+      "status": "done",
       "workflows": [
         "qwen4-tiny-latent-traces",
         "qwen4-tiny-latent-fit",
@@ -63,7 +66,7 @@
         "qwen4-teacher-projection",
         "qwen4-tiny-native-screen"
       ],
-      "note": "268 frozen traces complete. 128-dimensional Q8_0 proposal 16.49% held-out target argmax; 256-dimensional 4.67 MB distilled proposal 30.56%, mean verified chain 0.474 over 1427 held-out starts. Native screen tests whether eliminating detached catch-up improves wall time. No promotion, 30 TPS ETA unknown."
+      "note": "268 traces. 128-dimensional proposal 16.49% target argmax; 4.67 MB teacher-distilled 256-dimensional proposal 30.56%, mean verified chain 0.474. Workstation native plain 15.65, fixed 24.05, compact hybrid 18.09 TPS and 12/12 candidate trajectories exact. Low acceptance and lower throughput rejected compact proposal."
     },
     {
       "id": "autonomous-task",
@@ -76,13 +79,13 @@
         "qwen4-clean-autonomous-task",
         "qwen4-clean-autonomous-retry"
       ],
-      "note": "First task passed 60 tests with adjacent newer source consulted. Clean requests retry passed long prefill, is active without intervention on the isolated original issue, and independent held-out tests remain pending. Prior initial-prefill failure retained."
+      "note": "First task 60 tests passed with adjacent newer source consulted. Clean requests retry passed long prefill and remains autonomous, approximately 45m elapsed with untouched checkout. Prompt reuse high, zero KV preemptions. Independent held-out tests pending."
     },
     {
       "id": "delivery",
       "title": "Qualify automatic selection and deliver reproducible changes",
       "status": "running",
-      "note": "Automatic V4 activation retained validated plain fallback after installed n-gram sampled mismatch and optional search timeout. Latest 29-test change persists mandatory baseline before optional search. Activate after independent task.",
+      "note": "Automatic V4 plain fallback validated. Runtime-bearing mandatory-baseline persistence fix and newer research receipts are pushed; automatic activation verification follows the independent task and native memory trial.",
       "estimate_minutes": 15,
       "workflows": [
         "qwen4-hyperdrive-updater-startup-race",

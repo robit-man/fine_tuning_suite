@@ -1,6 +1,6 @@
 {
   "id": "qwen4-hyperdrive",
-  "revision": 9,
+  "revision": 10,
   "title": "Qwen4 Hyperdrive \u2014 native i3 inference",
   "goal": "Deliver at least 30 committed decode tokens per second on Shuttle's four-core i3 using the original full Qwen4-35B-A3B Q4_K_M target, full expert routing, fitted 1,048,576-token context and autonomous long-horizon tasks with preserved fidelity.",
   "stages": [
@@ -74,8 +74,7 @@
     {
       "id": "autonomous-task",
       "title": "Independently verify autonomous software engineering tasks",
-      "status": "running",
-      "estimate_minutes": 40,
+      "status": "failed",
       "workflows": [
         "qwen4-freehand-shell-environment",
         "qwen4-freehand-swebench",
@@ -85,14 +84,13 @@
         "qwen4-freehand-history-recovery",
         "qwen4-autonomous-receipt-audit-retry"
       ],
-      "note": "Receipt audit failed at 11.33 TPS after truncation and malformed historical arguments. FreeHand 0.1.24 published and installed on Shuttle, 34 provider tests, clean npm install and runtime import checks passed. Continue the identical saved session without another operator instruction after launcher deployment."
+      "note": "Receipt-audit original session failed at 11.33 TPS with malformed historical call. FreeHand 0.1.24 repaired and resumed the same saved task without new message, completed one turn 465 tokens at 13.04 TPS and a tool, then generated 13,152 tokens at 10.59 TPS in interrupted second turn, beyond old 8192 cap. 30-minute untouched checkout timeout, original archive identical and independent evaluator failed. No remaining qualified autonomous task or 30 TPS convergence ETA."
     },
     {
       "id": "delivery",
       "title": "Qualify automatic selection and deliver reproducible changes",
-      "status": "running",
-      "note": "Automatic timer installed 2340f48 healthy with 1048576 context and 32768 completion budget. Old Node-global FreeHand shadowed new user-prefix package; general launcher fix 3a71f9d pushed, 29 tests pass; triggering the updater for verification.",
-      "estimate_minutes": 5,
+      "status": "done",
+      "note": "FreeHand 0.1.24 publicly released and clean-installed with verified integrity. 29 Hyperdrive tests, 34 FreeHand provider tests. Automatic budget update and managed-prefix launcher repair verified on actual Shuttle. Ordinary service restored, actual 1048576 context, idle and healthy, 32768 completion budget, active updater timer. Private research candidate not promoted.",
       "workflows": [
         "qwen4-hyperdrive-updater-startup-race",
         "qwen4-normal-sampling-qualification",

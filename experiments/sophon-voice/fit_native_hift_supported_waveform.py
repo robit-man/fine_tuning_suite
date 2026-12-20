@@ -16,6 +16,7 @@ from fit_native_hift_waveform_balanced import combined_descent
 from fit_native_hift_waveform_texture import BANDS, feature_metrics, speech_spectrum
 from score_e2_word_progress import verify_manifest
 from training_suite.evals.transcription import word_error_counts
+from training_suite.training.sophon_voice.native_band_harmonicity import band_harmonicity
 from training_suite.training.sophon_voice.native_hift_context import NativeHiFTContextCorrection, NativeHiFTContextInput
 from training_suite.training.sophon_voice.native_packet_phase_loss import packet_phase_vector
 from training_suite.training.sophon_voice.native_supported_texture import supported_texture_losses
@@ -61,6 +62,44 @@ def register(args):
                     'strengths': {'quarter-supported': .25, 'half-supported': .5, 'full-supported': 1.},
                     'gradient_weights': {'phase': 2., 'texture': 1.4, 'harmonicity': .9, 'lexical': 1.5,
                                          'speaker': 1.2, 'retention': 1., 'native': 2., 'risk': .7}}
+    if args.band_targets:
+        verify_manifest(args.band_targets / 'evidence.sha256')
+        bands = read_pinned(args.band_targets / 'targets.json', digest(args.band_targets / 'targets.json'))
+        if (bands['texture_evidence_sha256'] != prior['texture_evidence_sha256']
+                or bands['bandwidth_evidence_sha256'] != digest(args.supported / 'evidence.sha256')
+                or {row['id'] for row in bands['rows']} != {row['id'] for row in prior['rows']}):
+            raise ValueError('Band-specific authentic fitting targets changed')
+        rendered = {row['id']: row for row in capture['rows']}
+        risk = defaultdict(list)
+        for arm, candidate in decision['candidates'].items():
+            for row in candidate['rows']:
+                name = row['id']
+                path = args.qualification / 'scored-cases' / f'{name}.json'
+                record = read_pinned(path, digest(path))
+                original = record['arms']['approved']
+                if (record['identity']['registration_sha256'] != decision['registration_sha256']
+                        or record['identity']['capture_sha256'] != decision['capture_sha256']
+                        or original['sha256'] != rendered[name]['approved']['sha256']
+                        or record['arms'][arm]['sha256'] != row['sha256']
+                        or record['arms'][arm]['edits'] != row['edits']
+                        or record['arms'][arm]['approved_identity'] != row['approved_identity']):
+                    raise ValueError('Prior exact fitting word or voice evidence changed')
+                if row['edits'] > original['edits'] or row['approved_identity'] < .98:
+                    risk[name].append({'arm': arm, 'original_edits': original['edits'], 'edits': row['edits'],
+                                       'identity': row['approved_identity'], 'case_sha256': digest(path)})
+        names = sorted(risk)
+        groups = []
+        for index, group in enumerate(prior['groups']):
+            replay = [names[(2 * index + offset) % len(names)] for offset in range(min(2, len(names)))]
+            groups.append({**group, 'guard_replay': replay})
+        registration.update(scope=registration['scope'] + ' Direct source-supported band-wise periodicity targets on stable voiced frames; '
+                            'rotating additional rehearsal from actual prior fitting-only word/voice misses, strengthened lexical and identity retention.',
+                            band_targets=str(args.band_targets), band_evidence_sha256=digest(args.band_targets / 'evidence.sha256'),
+                            band_targets_sha256=digest(args.band_targets / 'targets.json'), prior_fitting_risk=dict(risk),
+                            groups=groups, learning_rate=.04, identity_risk_floor=.997, identity_guard_floor=.99,
+                            strengths={'quarter-band': .25, 'half-band': .5, 'full-band': 1.},
+                            gradient_weights={**registration['gradient_weights'], 'band': 2.2, 'lexical': 1.9,
+                                              'speaker': 1.6, 'native': 2.5, 'risk': 1.0})
     args.out.mkdir(parents=True, exist_ok=True)
     write_json(args.out / 'registration.json', registration)
     print({'cases': len(prior['rows']), 'groups': len(prior['groups']), 'source_bandwidth': support['groups']}, flush=True)
@@ -89,6 +128,17 @@ def phase_and_harmonicity(audio, data, desired):
     harmonicity = (F.smooth_l1_loss(current, reference) + .25 *
                    F.smooth_l1_loss(torch.atanh(current.clamp(-.98, .98)), torch.atanh(reference.clamp(-.98, .98))))
     return phase, harmonicity
+
+
+def band_loss(audio, pitch, cutoff, reference, mask):
+    observed, _ = band_harmonicity(audio, pitch, cutoff)
+    terms = []
+    for current, target, active in zip(observed, reference, mask, strict=True):
+        if active.any():
+            current, target = current[active], target[active]
+            terms.append(F.smooth_l1_loss(current, target) + .25 * F.smooth_l1_loss(
+                torch.atanh(current.clamp(-.98, .98)), torch.atanh(target.clamp(-.98, .98))))
+    return torch.stack(terms).mean() if terms else audio.sum() * 0.
 
 
 def lexical_margin(logits, reference, blank):
@@ -133,6 +183,14 @@ def fit(args):
         raise ValueError('Pinned authentic supported texture changed')
     support = read_pinned(supported_root / 'targets.json', plan['supported_targets_sha256'])
     support_rows = {row['id']: row for row in support['rows']}
+    band_rows = {}
+    if plan.get('band_targets'):
+        band_root = Path(plan['band_targets'])
+        verify_manifest(band_root / 'evidence.sha256')
+        if digest(band_root / 'evidence.sha256') != plan['band_evidence_sha256']:
+            raise ValueError('Pinned band harmonicity evidence changed')
+        band_rows = {row['id']: row for row in read_pinned(
+            band_root / 'targets.json', plan['band_targets_sha256'])['rows']}
     capture = Path(plan['previous_capture'])
     verify_manifest(capture / 'render-evidence.sha256')
     if digest(capture / 'render-evidence.sha256') != plan['previous_render_evidence_sha256']:
@@ -196,7 +254,7 @@ def fit(args):
         records = []
         retained = []
         risks = {}
-        for name in [*group['directed'], group['native']]:
+        for name in dict.fromkeys([*group['directed'], group['native'], *group.get('guard_replay', [])]):
             row, target = rows[name], targets[name]
             original = row['approved_pcm']
             mel_path, target_path = Path(row['mel_file']), Path(target['feature_file'])
@@ -266,6 +324,19 @@ def fit(args):
             audio = emitted_pcm(render_with_excitation(hift, mel, fixed, recompute=True))
             phase, harmonicity = phase_and_harmonicity(audio, data, desired)
             texture_loss, preserve_band = supported_texture_losses(audio, cutoff, data)
+            band = None
+            if band_rows:
+                measure = band_rows[name]
+                path = Path(measure['feature_file'])
+                if (measure['members']['approved'] != original['sha256']
+                        or measure['members']['reference'] != target['reference_sha256']
+                        or measure['cutoff_hz'] != cutoff or digest(path) != measure['feature_sha256']):
+                    raise ValueError('Original band-harmonicity target changed')
+                band_data = load_file(str(path), device='cuda')
+                if band_data['band_voiced_mask'].any():
+                    band = checkpoint(band_loss, audio, data['original_pitch'], cutoff,
+                                      band_data['reference_band_correlation'], band_data['band_voiced_mask'],
+                                      use_reentrant=False)
             paired = checkpoint(identity, speaker, audio, use_reentrant=False) @ reference_identity
             phone = checkpoint(posterior, phones, audio, use_reentrant=False)
             logits = checkpoint(teacher.logits, audio, use_reentrant=False)
@@ -284,6 +355,11 @@ def fit(args):
             else:
                 losses = {'native': phase + texture_loss + harmonicity + lexical + retention + 3.*speaker_loss
                           + 4. * F.l1_loss(audio, original_quantized)}
+            if band is not None:
+                if row['mode'] == 'same-voice':
+                    losses[f'band:{row["kind"]}'] = band
+                else:
+                    losses['native'] = losses['native'] + 2. * band
             for index, (task, loss) in enumerate(losses.items(), 1):
                 gradient = vector(loss, parameters, retain=index < len(losses))
                 if not torch.isfinite(gradient).all():
@@ -295,7 +371,8 @@ def fit(args):
                              'reference_identity': reference_identity, 'original_edits': original_edits,
                              'before_edits': current_edits, 'before_identity': float(paired.detach())})
             records.append({'id': name, 'phase': float(phase.detach()), 'texture': float(texture_loss.detach()),
-                            'harmonicity': float(harmonicity.detach()), 'lexical': float(lexical.detach()),
+                            'harmonicity': float(harmonicity.detach()), 'band_harmonicity': float(band.detach()) if band is not None else None,
+                            'lexical': float(lexical.detach()),
                             'identity': float(paired.detach()), 'transcript_support': transcript_support,
                             'cutoff_hz': cutoff, 'margin_loss': float(margin.detach()), 'original_gpu_teacher_edits': original_edits,
                             'before_gpu_teacher_edits': current_edits, 'risk_lexical': risk_lexical, 'risk_speaker': risk_speaker})
@@ -355,7 +432,7 @@ def fit(args):
 if __name__ == '__main__':
     cli = ArgumentParser(description=__doc__)
     cli.add_argument('mode', choices=('register', 'fit'))
-    for name in ('previous', 'supported', 'qualification', 'audit', 'teacher', 'out', 'upstream', 'speaker-teacher', 'speaker-manifest', 'phones'):
+    for name in ('previous', 'supported', 'qualification', 'audit', 'teacher', 'band-targets', 'out', 'upstream', 'speaker-teacher', 'speaker-manifest', 'phones'):
         cli.add_argument('--' + name, type=Path, required=name == 'out')
     cli.add_argument('--plan-sha256')
     cli.add_argument('--gpu')

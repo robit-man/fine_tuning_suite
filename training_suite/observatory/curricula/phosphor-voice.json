@@ -10791,7 +10791,7 @@
     {
       "id": "parity-native-hift-supported-waveform-fit",
       "title": "Train source-supported waveform correction with per-case lexical and identity guards",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 110,
       "workflows": [
         "phosphor-voice-native-hift-supported-targets",
@@ -10809,12 +10809,12 @@
         "phosphor-voice-native-hift-supported-interim-objective",
         "phosphor-voice-native-band-harmonicity-targets"
       ],
-      "note": "Actual all767 source bandwidth measured; all112 ESD sources exhibit sharp stopbands at8500–9500Hz, all other genuine sources and95 native controls retain full supported bandwidth. Fit from previous learned contextual trunk with zero native output, source-supported spectral targets plus original unsupported spectral preserve, per-cohort periodicity, individual at-risk voice/lexical margins, actual quantized PCM line search per group. All95 matched groups on original767 fitting sources. GPU1 bounded10G provisional45–75m, no peer eviction. Preserve all previous exact independent qualification gates. Earlier fixed76 fitting monitor prospectively at group24. Actual GPU1 scope ready at19:49 Dec19; initial8 updates accepted (one at half step). Earlier fixed monitor, full qualification and original frozen independent panel supervisors armed. Current estimated full duration approximately55m, adapt from measured per-group clock. Operator requested fresh checkpoint, so exact group10 snapshot prospectively selects11 fixed fitting excerpts spanning all six source cohorts and seven expressive/ordinary modes, with actual native original PCM/F0 and independent word/identity/texture checks. Separate fixed group24 monitor unchanged. All10 group updates accepted, measured fit ETA varies with long audio and backtracking. Actual group10 early audition rendered and scored all11 original and11 new PCM, 11 exact old recognition records reused, 11 newly recognized, 11/11 original word retention, 10/11 paired identity >=.98 (whisper .97059), phase 5.083890→4.838454 dB; stable periodicity .01169706→.01156114, texture .21529459→.21492034, HNR source error 1.55943→1.56802 dB. Overall gate missed; early audition only. Original-level system speaker playback completed all11 at20:01, operator ratings pending. Full fit and group24 monitor continue. Group24 actual frozen76-case monitor rendered all76 at20:09 Dec19. Operator asked about grain: independently audit actual emitted low/upper-band coherent phase, voiced/unvoiced multiresolution power and stable-periodicity errors across each fitting cohort. Group10 spectral texture and periodicity improved slightly; independent HNR source error increased .0086 dB. Continue training until complete joint metrics; no release. Complete group24 actual76/76 source waveform analysis (76 reused original recognitions,76 fresh). Original word retention75/76, identity74/76; coherent residual4.49678→4.06717dB, spectrum .21567249→.21541389, periodicity .00973600→.00962991, independent HNR error1.92609→1.95123dB. High-band voiced spectral flatness source errors improved slightly across genuine cohorts, but grain changes are small. Build new band-resolved authentic pitch-period correlation targets from the full767 fitting-only corpus, fixed76 actual group24 measured first; use accurate fractional delay and supported source-frequency mask to diagnose residual aperiodic energy in each band. Mathematical high-band periodic signal/noise discrimination verified, no protected sources. Current fit continues. Band-specific actual interim diagnostic completed all76 with jointly active stable voiced source-supported regions. 3–6kHz original minus genuine periodic correlation averaged -0.0958 narration,-0.0692 provider,-0.1481 ESD,-0.0474 Expresso; group24 -0.0982,-0.0694,-0.1476,-0.0494. High-band native rehearsal deviations also observed. This indicates persisting lower periodicity in the 3–6kHz band despite global improvements. All767 source targets continue to provide direct band supervision for the next correction."
+      "note": "Actual all767 source bandwidth measured; all112 ESD sources exhibit sharp stopbands at8500–9500Hz, all other genuine sources and95 native controls retain full supported bandwidth. Fit from previous learned contextual trunk with zero native output, source-supported spectral targets plus original unsupported spectral preserve, per-cohort periodicity, individual at-risk voice/lexical margins, actual quantized PCM line search per group. All95 matched groups on original767 fitting sources. GPU1 bounded10G provisional45–75m, no peer eviction. Preserve all previous exact independent qualification gates. Earlier fixed76 fitting monitor prospectively at group24. Actual GPU1 scope ready at19:49 Dec19; initial8 updates accepted (one at half step). Earlier fixed monitor, full qualification and original frozen independent panel supervisors armed. Current estimated full duration approximately55m, adapt from measured per-group clock. Operator requested fresh checkpoint, so exact group10 snapshot prospectively selects11 fixed fitting excerpts spanning all six source cohorts and seven expressive/ordinary modes, with actual native original PCM/F0 and independent word/identity/texture checks. Separate fixed group24 monitor unchanged. All10 group updates accepted, measured fit ETA varies with long audio and backtracking. Actual group10 early audition rendered and scored all11 original and11 new PCM, 11 exact old recognition records reused, 11 newly recognized, 11/11 original word retention, 10/11 paired identity >=.98 (whisper .97059), phase 5.083890→4.838454 dB; stable periodicity .01169706→.01156114, texture .21529459→.21492034, HNR source error 1.55943→1.56802 dB. Overall gate missed; early audition only. Original-level system speaker playback completed all11 at20:01, operator ratings pending. Full fit and group24 monitor continue. Group24 actual frozen76-case monitor rendered all76 at20:09 Dec19. Operator asked about grain: independently audit actual emitted low/upper-band coherent phase, voiced/unvoiced multiresolution power and stable-periodicity errors across each fitting cohort. Group10 spectral texture and periodicity improved slightly; independent HNR source error increased .0086 dB. Continue training until complete joint metrics; no release. Complete group24 actual76/76 source waveform analysis (76 reused original recognitions,76 fresh). Original word retention75/76, identity74/76; coherent residual4.49678→4.06717dB, spectrum .21567249→.21541389, periodicity .00973600→.00962991, independent HNR error1.92609→1.95123dB. High-band voiced spectral flatness source errors improved slightly across genuine cohorts, but grain changes are small. Build new band-resolved authentic pitch-period correlation targets from the full767 fitting-only corpus, fixed76 actual group24 measured first; use accurate fractional delay and supported source-frequency mask to diagnose residual aperiodic energy in each band. Mathematical high-band periodic signal/noise discrimination verified, no protected sources. Current fit continues. Band-specific actual interim diagnostic completed all76 with jointly active stable voiced source-supported regions. 3–6kHz original minus genuine periodic correlation averaged -0.0958 narration,-0.0692 provider,-0.1481 ESD,-0.0474 Expresso; group24 -0.0982,-0.0694,-0.1476,-0.0494. High-band native rehearsal deviations also observed. This indicates persisting lower periodicity in the 3–6kHz band despite global improvements. All767 source targets continue to provide direct band supervision for the next correction. Actual95/95 accepted updates completed Dec19 20:34; peak Torch reserve3342 MiB, broker release confirmed. All767 band-specific source targets completed as well."
     },
     {
       "id": "parity-native-hift-supported-waveform-qualification",
       "title": "Qualify source-supported native PCM and complete fitting gates",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 40,
       "workflows": [
         "phosphor-voice-native-hift-supported-qualification-register",
@@ -10824,12 +10824,12 @@
         "phosphor-voice-native-hift-supported-qualification-validate",
         "phosphor-voice-native-hift-supported-qualification-texture"
       ],
-      "note": "Prospective quarter, half and full strengths on all767 exact original and2301 actual candidate PCM. Original independent per-case lexical/identity/phase/F0/rehearsal and matched spectrum/periodicity/HNR gates unchanged. Exact all earlier original recognition reused, three disjoint CPU tail shards accelerate full parent aggregation. Independent held separate."
+      "note": "Prospective quarter, half and full strengths on all767 exact original and2301 actual candidate PCM. Original independent per-case lexical/identity/phase/F0/rehearsal and matched spectrum/periodicity/HNR gates unchanged. Exact all earlier original recognition reused, three disjoint CPU tail shards accelerate full parent aggregation. Independent held separate. Full767×3 actual PCM completed. Original coherent residual4.262665→4.053440/3.847988/3.446354dB; original word losses6/8/10, paired identity failures0/6/11. Quarter matched all independent texture/periodicity/HNR gates but six word regression cases remain; no eligible arm. All2301 new recognition results and767 original reused. Direct band targets and stronger fitting-only retention follow."
     },
     {
       "id": "parity-native-e2-acoustic-retention-approved-hift-supported-waveform",
       "title": "Qualify source-supported waveform candidate on frozen independent production PCM",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 40,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-supported-waveform-register",
@@ -10847,7 +10847,60 @@
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-supported-waveform-approved-phase",
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-supported-waveform-decision"
       ],
-      "note": "Prospective original249 independent plus31 historical diagnostic production cases; all767 fitting IDs/families/text/PCM disjoint from protected held. Bind only actual full fitting-qualified candidate; original stock/approved PCM, fixed native F0, actual independent recognition and voice quality unchanged."
+      "note": "Prospective original249 independent plus31 historical diagnostic production cases; all767 fitting IDs/families/text/PCM disjoint from protected held. Bind only actual full fitting-qualified candidate; original stock/approved PCM, fixed native F0, actual independent recognition and voice quality unchanged. No actual fitting-qualified candidate; held panel remains sealed."
+    },
+    {
+      "id": "parity-native-hift-band-waveform-fit",
+      "title": "Train direct band-resolved grain correction with protected fitting replay",
+      "status": "running",
+      "estimate_minutes": 100,
+      "workflows": [
+        "phosphor-voice-native-hift-band-register",
+        "phosphor-voice-native-hift-band-waveform-fit",
+        "phosphor-voice-native-hift-band-interim-register",
+        "phosphor-voice-native-hift-band-interim-render",
+        "phosphor-voice-native-hift-band-interim-validate",
+        "phosphor-voice-native-hift-band-interim-texture"
+      ],
+      "note": "Full767 original fitting cases plus rotating rehearsal of actual prior fitting word/identity failures. Direct source-supported band-wise pitch-period correlation on stable jointly voiced regions, per-cohort broadband harmonicity, source spectrum and coherent packet phase. Stronger true CTC/paired identity gradients and actual quantized PCM backtracking, exact original zero-output start. No held data. Group24 fixed76 monitoring; full original gate unchanged. Actual source targets and prior risk evidence verified for 27 fitting cases; two rotating distinct replay cases per group. GPU1 bounded12000MiB ready21:16 with exact zero original PCM proof. First group accepted. Interim full and held supervisors armed."
+    },
+    {
+      "id": "parity-native-hift-band-waveform-qualification",
+      "title": "Qualify band-resolved waveform correction on full fitting PCM",
+      "status": "waiting",
+      "estimate_minutes": 40,
+      "workflows": [
+        "phosphor-voice-native-hift-band-qualification-register",
+        "phosphor-voice-native-hift-band-qualification-render",
+        "phosphor-voice-native-hift-band-qualification-objective",
+        "phosphor-voice-native-hift-band-qualification-parallel-score",
+        "phosphor-voice-native-hift-band-qualification-validate",
+        "phosphor-voice-native-hift-band-qualification-texture"
+      ],
+      "note": "Full fixed roster and prospective quarter, half and full candidate strengths. Original strict word, voice, phase, F0, periodicity and HNR checks; reuse exact existing recognition archive."
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-approved-hift-band-waveform",
+      "title": "Independent production native band correction qualification",
+      "status": "waiting",
+      "estimate_minutes": 40,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-band-waveform-register",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-band-waveform-bind",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-band-waveform-render",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-band-waveform-words",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-band-waveform-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-band-waveform-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-band-waveform-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-band-waveform-quality",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-band-waveform-mel",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-band-waveform-physical",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-band-waveform-texture",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-band-waveform-approved-identity",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-band-waveform-approved-phase",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-band-waveform-decision"
+      ],
+      "note": "Original independent280 production PCM panel sealed prospectively. Bind only actual complete fitting-qualified candidate. No protected-source input to training."
     }
   ]
 }

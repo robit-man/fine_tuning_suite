@@ -1,6 +1,6 @@
 {
   "id": "qwen4-hyperdrive",
-  "revision": 4,
+  "revision": 5,
   "title": "Qwen4 Hyperdrive \u2014 native i3 inference",
   "goal": "Deliver at least 30 committed decode tokens per second on Shuttle's four-core i3 using the original full Qwen4-35B-A3B Q4_K_M target, full expert routing, fitted 1,048,576-token context and autonomous long-horizon tasks with preserved fidelity.",
   "stages": [
@@ -34,7 +34,7 @@
         "qwen4-native-prefill-crash",
         "qwen4-certified-head-screen"
       ],
-      "note": "Native fixed hybrid 12.70 TPS in normal sampling, exact output across six cached-turn cases. Earlier V7 keys-only MTP catch-up crashes on long prefill and was removed; safe native long-prefix qualification active. Certified 4-bit output head + exact shortlist passes 48/48 and improves i3 component throughput 21.8%; full model impact pending."
+      "note": "Native fixed hybrid 12.70 committed TPS in normal sampling, six of six seeded cached-turn outputs identical. Repaired native 2,200-token prompt passed at full 1,048,576 context; wall time 132.25s vs 109.40s plain. Certified head 21.8% component gain; full-model impact unmeasured. Sustained 30 TPS convergence ETA unknown."
     },
     {
       "id": "proposal-alignment",
@@ -55,13 +55,15 @@
       "id": "cache-resident-proposal",
       "title": "Distill a small target-conditioned proposal for the i3 cache",
       "status": "running",
-      "estimate_minutes": 25,
+      "estimate_minutes": 5,
       "workflows": [
         "qwen4-tiny-latent-traces",
         "qwen4-tiny-latent-fit",
-        "qwen4-tiny-latent-screen"
+        "qwen4-tiny-latent-screen",
+        "qwen4-teacher-projection",
+        "qwen4-tiny-native-screen"
       ],
-      "note": "Collecting hidden states on the existing 268 immutable exact-target trajectories, then train a compact proposal-only network sized for the i3 6 MiB L3. Frozen target verifies every committed token. Overall 30 TPS ETA remains unknown."
+      "note": "268 frozen traces complete. 128-dimensional Q8_0 proposal 16.49% held-out target argmax; 256-dimensional 4.67 MB distilled proposal 30.56%, mean verified chain 0.474 over 1427 held-out starts. Native screen tests whether eliminating detached catch-up improves wall time. No promotion, 30 TPS ETA unknown."
     },
     {
       "id": "autonomous-task",
@@ -74,7 +76,7 @@
         "qwen4-clean-autonomous-task",
         "qwen4-clean-autonomous-retry"
       ],
-      "note": "Prior task 60/60 tests with adjacent source consulted. Clean requests attempt failed during initial keys-only prefill without edits; generic crash reproduced and unsafe feature removed. Safe native long prompt gate precedes separate retry."
+      "note": "First task passed 60 tests with adjacent newer source consulted. Clean requests retry passed long prefill, is active without intervention on the isolated original issue, and independent held-out tests remain pending. Prior initial-prefill failure retained."
     },
     {
       "id": "delivery",

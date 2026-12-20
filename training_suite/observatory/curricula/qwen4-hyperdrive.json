@@ -1,7 +1,7 @@
 {
   "id": "qwen4-hyperdrive",
-  "revision": 1,
-  "title": "Qwen4 Hyperdrive — native i3 inference",
+  "revision": 2,
+  "title": "Qwen4 Hyperdrive \u2014 native i3 inference",
   "goal": "Deliver at least 30 committed decode tokens per second on Shuttle's four-core i3 using the original full Qwen4-35B-A3B Q4_K_M target, full expert routing, fitted 1,048,576-token context and autonomous long-horizon tasks with preserved fidelity.",
   "stages": [
     {
@@ -14,31 +14,56 @@
       "id": "cpu-exact-verification",
       "title": "Optimize exact CPU verification and proposal scheduling",
       "status": "running",
-      "estimate_minutes": 25,
-      "workflows": ["qwen4-avx2-shared-weight-kernels", "qwen4-local-proposal-screen", "qwen4-compact-draft-screen", "qwen4-shuttle-scoped-native", "qwen4-shuttle-native-v2"],
-      "note": "V1 native i3 verifier matched all logits across 1,280 batched rows; raw batch-16 evaluation 29.45 TPS. Real generated panel 14.36 TPS; code-edit suffix arm 23.22 TPS. V2 checks exact kernel changes and full 1M-context generation."
+      "estimate_minutes": 45,
+      "workflows": [
+        "qwen4-avx2-shared-weight-kernels",
+        "qwen4-local-proposal-screen",
+        "qwen4-compact-draft-screen",
+        "qwen4-shuttle-scoped-native",
+        "qwen4-shuttle-native-v2",
+        "qwen4-shuttle-native-v5",
+        "qwen4-shuttle-native-v7",
+        "qwen4-fused-expert-layout",
+        "qwen4-adaptive-neural-screen",
+        "qwen4-threadpool-screen"
+      ],
+      "note": "Native V5 matched every logit in 1,920 verifier rows, with 36.68 evaluated TPS at batch 64. Full 1,048,576-context committed panel: baseline 10.54, hybrid 16.86, suffix code edit 29.08 TPS (exact tokens throughout). V7 native trial is queued after the real task; lossless expert projection fusion is being screened. Overall 30 TPS ETA remains unknown."
     },
     {
       "id": "proposal-alignment",
       "title": "Align draft-only proposals to the exact installed target",
-      "status": "running",
-      "estimate_minutes": 60,
-      "workflows": ["qwen4-aligned-draft-data", "qwen4-aligned-draft-fit", "qwen4-aligned-draft-fit-mixed", "qwen4-aligned-draft-chat-data", "qwen4-aligned-draft-fit-chat", "qwen4-shuttle-exact-teacher", "qwen4-exact-mtp-alignment"],
-      "note": "Initial pilot used a different local tensor payload and is proposal research only. Collect teacher features from the pinned installed-weight artifact; no target or evaluation prompt changes. Timing is a planning estimate for the current collection and fit."
+      "status": "done",
+      "workflows": [
+        "qwen4-aligned-draft-data",
+        "qwen4-aligned-draft-fit",
+        "qwen4-aligned-draft-fit-mixed",
+        "qwen4-aligned-draft-chat-data",
+        "qwen4-aligned-draft-fit-chat",
+        "qwen4-shuttle-exact-teacher",
+        "qwen4-exact-mtp-alignment"
+      ],
+      "note": "268 exact-target traces, 53,142 train and 6,093 held-out rows. Quantized rank32 pilot improved 69.87 to 69.97 percent; generation slower, so the published proposal head was retained."
     },
     {
       "id": "autonomous-task",
       "title": "Independently verify autonomous software engineering tasks",
       "status": "running",
-      "estimate_minutes": 60,
-      "workflows": ["qwen4-freehand-shell-environment", "qwen4-freehand-swebench"],
-      "note": "First SWE-bench task stopped after repeated environment failures. The agent's 12,388 committed tokens and 8.96 TPS are retained. FreeHand 0.1.23 fixes the generic activated-venv PATH issue and is installed on Shuttle. Fresh task follows native comparison."
+      "estimate_minutes": 45,
+      "workflows": [
+        "qwen4-freehand-shell-environment",
+        "qwen4-freehand-swebench"
+      ],
+      "note": "First SWE-bench task stopped after repeated environment failures (12,388 committed tokens, 8.96 TPS). FreeHand 0.1.23 fixed activated-venv PATH. Second task is running independently with actual full context, approximately 8.3 committed TPS; initial agent-authored change appeared at 28 minutes. Independent regression evaluation is pending."
     },
     {
       "id": "delivery",
       "title": "Qualify automatic selection and deliver reproducible changes",
-      "status": "pending",
-      "note": "Require the exact target and full fitted context; no speed claim until actual committed tokens and independent task outcome are measured. Overall time to 30 TPS remains unknown."
+      "status": "running",
+      "note": "Automatic context recovery and updater startup-race fixes are pushed. Live updater activation awaits the end of the independent task. Sustained 30 TPS remains unqualified.",
+      "estimate_minutes": 15,
+      "workflows": [
+        "qwen4-hyperdrive-updater-startup-race"
+      ]
     }
   ]
 }

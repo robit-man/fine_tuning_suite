@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 11,
+  "revision": 12,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -86,6 +86,15 @@
         "phosphor-egg-context-rootcause"
       ],
       "note": "0.4.54 public npm latest and exact SHA512 + tarball verified, GitHub main 599d719. Actual Egg 192.168.1.28 standard upgrade completed; five changed runtime files match exact release hashes, actual context 65536 vs old 4096, voice.ready true and live microphone commits plus first non-silent PCM. During monitored live interaction zero context rejections or pressure stops, two NoIntelligibleSpeech events and user/barge-in cancellations remained. Candidate 4096-context real model-native Bash task returned independently verified hostname and 12 online processors in 16.07s; full menu 4348 vs fitted 2276 actual tokens. 262 tests pass including linked evidence graph and sustained guard/idle expansion. No independent long-horizon graph benchmark claimed."
+    },
+    {
+      "id": "egg-performance-assessment",
+      "title": "Measure deployed Egg backplane and voice latency",
+      "status": "done",
+      "workflows": [
+        "phosphor-egg-performance-assessment"
+      ],
+      "note": "Actual 0.4.54 AGX Orin 32GB, MAXN, GPU 1.3005 GHz and EMC 3.199 GHz at configured maximum during sample, GPU 97\u201398% active. 20 completed decode records: 2071 committed tokens at 18.03 TPS; 18152 processed prompt tokens at 563.10 TPS. Three live commit-to-first-speaker-PCM events 27.731/21.606/22.565s; completed generation 22 had four backplane requests totaling 335 output tokens, ~20s decode+prefill. 900ms output prebuffer adds ~1s. 5.629GB dense qwen35 GGUF, no MTP/nextn tensors. Actual profile balanced; ngram/batch optional profile locally supported but not yet qualified. Device software optimization headroom remains; no hardware frequency changes or deployment changes."
     }
   ]
 }

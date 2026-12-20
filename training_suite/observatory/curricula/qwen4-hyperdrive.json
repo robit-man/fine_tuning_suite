@@ -1,0 +1,44 @@
+{
+  "id": "qwen4-hyperdrive",
+  "revision": 1,
+  "title": "Qwen4 Hyperdrive — native i3 inference",
+  "goal": "Deliver at least 30 committed decode tokens per second on Shuttle's four-core i3 using the original full Qwen4-35B-A3B Q4_K_M target, full expert routing, fitted 1,048,576-token context and autonomous long-horizon tasks with preserved fidelity.",
+  "stages": [
+    {
+      "id": "baseline",
+      "title": "Measure installed target and preserve fidelity",
+      "status": "done",
+      "note": "Full target baseline measured 10.69 TPS across five real prompts. An earlier 12.57 TPS candidate failed token equality. The original profile and target remain available."
+    },
+    {
+      "id": "cpu-exact-verification",
+      "title": "Optimize exact CPU verification and proposal scheduling",
+      "status": "running",
+      "estimate_minutes": 25,
+      "workflows": ["qwen4-avx2-shared-weight-kernels", "qwen4-local-proposal-screen", "qwen4-compact-draft-screen", "qwen4-shuttle-scoped-native", "qwen4-shuttle-native-v2"],
+      "note": "V1 native i3 verifier matched all logits across 1,280 batched rows; raw batch-16 evaluation 29.45 TPS. Real generated panel 14.36 TPS; code-edit suffix arm 23.22 TPS. V2 checks exact kernel changes and full 1M-context generation."
+    },
+    {
+      "id": "proposal-alignment",
+      "title": "Align draft-only proposals to the exact installed target",
+      "status": "running",
+      "estimate_minutes": 60,
+      "workflows": ["qwen4-aligned-draft-data", "qwen4-aligned-draft-fit", "qwen4-aligned-draft-fit-mixed", "qwen4-aligned-draft-chat-data", "qwen4-aligned-draft-fit-chat", "qwen4-shuttle-exact-teacher", "qwen4-exact-mtp-alignment"],
+      "note": "Initial pilot used a different local tensor payload and is proposal research only. Collect teacher features from the pinned installed-weight artifact; no target or evaluation prompt changes. Timing is a planning estimate for the current collection and fit."
+    },
+    {
+      "id": "autonomous-task",
+      "title": "Independently verify autonomous software engineering tasks",
+      "status": "running",
+      "estimate_minutes": 60,
+      "workflows": ["qwen4-freehand-shell-environment", "qwen4-freehand-swebench"],
+      "note": "First SWE-bench task stopped after repeated environment failures. The agent's 12,388 committed tokens and 8.96 TPS are retained. FreeHand 0.1.23 fixes the generic activated-venv PATH issue and is installed on Shuttle. Fresh task follows native comparison."
+    },
+    {
+      "id": "delivery",
+      "title": "Qualify automatic selection and deliver reproducible changes",
+      "status": "pending",
+      "note": "Require the exact target and full fitted context; no speed claim until actual committed tokens and independent task outcome are measured. Overall time to 30 TPS remains unknown."
+    }
+  ]
+}

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 12,
+  "revision": 14,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -95,6 +95,18 @@
         "phosphor-egg-performance-assessment"
       ],
       "note": "Actual 0.4.54 AGX Orin 32GB, MAXN, GPU 1.3005 GHz and EMC 3.199 GHz at configured maximum during sample, GPU 97\u201398% active. 20 completed decode records: 2071 committed tokens at 18.03 TPS; 18152 processed prompt tokens at 563.10 TPS. Three live commit-to-first-speaker-PCM events 27.731/21.606/22.565s; completed generation 22 had four backplane requests totaling 335 output tokens, ~20s decode+prefill. 900ms output prebuffer adds ~1s. 5.629GB dense qwen35 GGUF, no MTP/nextn tensors. Actual profile balanced; ngram/batch optional profile locally supported but not yet qualified. Device software optimization headroom remains; no hardware frequency changes or deployment changes."
+    },
+    {
+      "id": "egg-latency-qualification",
+      "title": "Qualify lower-latency Egg speech orchestration",
+      "status": "done",
+      "estimate_minutes": 45,
+      "workflows": [
+        "phosphor-egg-latency-pipeline",
+        "phosphor-egg-latency-ab",
+        "phosphor-egg-latency-release"
+      ],
+      "note": "Phosphor Harness 0.4.55 commit 23564d7 verified on main and anonymous npm latest; public tarball identical to exact standard updater canary. Original Sophon speech weights, cue guidance, pinned sources and playback settings retained. Deferred unrelated observation planning until model selects a relevant native capability; actual first proposal reused when valid. 264 tests passed. Component experiment on actual Egg 192.168.1.28 Jetson AGX Orin 32GB at 32768 context used four identical Sophon-rendered PCM fixtures per arm; all eight settled, three of four task-correct in each arm. Baseline\u2192candidate first generated PCM: conversation 14.171\u21926.356s, affect 5.881\u219211.947s (live activity confound), verified clock 6.958\u21926.173s, failed hardware inspection 8.848\u21927.668s. Both inspection arms misrecognized hostname as handstand and proposed an irrelevant camera observation; task failed. Conversation, affect and clock reply text matched; total requests 14\u219211. Deployed recorded-input through normal capture/VAD/Ornith/native tools/Sophon Talker/physical speaker at 65536 context: balanced first speaker PCM conversation 16.041s cold, affect 7.919s, clock 7.372s; accelerated conversation 20.354s, clock 7.522s. All five playback turns completed; affect transcript acquired extra word and speech validation retry, so affect parity unconfirmed. Cold native request 6626 prompt tokens in 11.398s; warm native requests 1.036/1.308s. Raw same-context two 160-token greedy prompts: balanced 19.404/19.257 TPS, accelerated 19.222/19.430 TPS; exact output hashes matched. N-gram profile produced no material speed gain and slower cold voice, so retain balanced. First qualification driver journal grep failed despite available events, intentional repeated restarts hit systemd start-limit; corrected direct event parser, reset planned restart counter, reran all gates successfully. Final service active/listening, original profile path, context auto (actual65536), original adaptive dreaming restored, replay off, 7908872 kB available, two changed runtime file hashes match public package. Fresh human-spoken latency remains unmeasured; recorded-input path evidence retained."
     }
   ]
 }

@@ -10483,7 +10483,7 @@
     {
       "id": "parity-prism-contextual-continuation",
       "title": "Train native Prism on complete admitted delivery exposure and paired histories",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 300,
       "workflows": [
         "phosphor-voice-prism-contextual-continuation-register",
@@ -10491,18 +10491,18 @@
         "phosphor-voice-prism-contextual-continuation-fit",
         "phosphor-voice-prism-contextual-continuation-validation"
       ],
-      "note": "Warm-start experimental prior480-update native contextual adapter, independently frozen ongoing. Prior fit exposed93/143 unique fitting sources and160 delivery updates; expand actual coverage to all220 admitted single-turn contexts and72 paired history targets, each in acoustic free/tools and exact caller text. History pair shares actual final PCM and spoken words, native final-only labels. Supervise changed native affect tokens and shared-prefix preference for correct over opposite delivery, ordinary reply grammar and no unwanted tool starts on authored no-action speech. 320 original native typed action, acoustic tool, silence and ordinary speech rehearsal updates. 1088 optimizer groups,876 delivery exposures; 54 single/72 paired logical internal calibration. Actual pinned Qwen4 codec preflight passed1710 target/context combinations,1533 explicit contrasts, longest prefix7789. Queue GPU0 after preceding native evaluation; independently qualify held actual native generation, action checks, emitted PCM and listening. First broker admission failed before model load because the archived environment changed the current directory; release confirmed, launcher corrected and rearmed with original plan and source assets. Contextual PCM completed at19:36; await broker capacity. GPU0 admitted30G at19:36 and actual initial432-item validation started after original native context packing."
+      "note": "Warm-start experimental prior480-update native contextual adapter, independently frozen ongoing. Prior fit exposed93/143 unique fitting sources and160 delivery updates; expand actual coverage to all220 admitted single-turn contexts and72 paired history targets, each in acoustic free/tools and exact caller text. History pair shares actual final PCM and spoken words, native final-only labels. Supervise changed native affect tokens and shared-prefix preference for correct over opposite delivery, ordinary reply grammar and no unwanted tool starts on authored no-action speech. 320 original native typed action, acoustic tool, silence and ordinary speech rehearsal updates. 1088 optimizer groups,876 delivery exposures; 54 single/72 paired logical internal calibration. Actual pinned Qwen4 codec preflight passed1710 target/context combinations,1533 explicit contrasts, longest prefix7789. Queue GPU0 after preceding native evaluation; independently qualify held actual native generation, action checks, emitted PCM and listening. First broker admission failed before model load because the archived environment changed the current directory; release confirmed, launcher corrected and rearmed with original plan and source assets. Contextual PCM completed at19:36; await broker capacity. GPU0 admitted30G at19:36 and actual initial432-item validation started after original native context packing. Full1088 optimizer groups completed Dec18 00:46; selected experimental checkpoint 455cfcf70e07336bb302025abd68febcd3872245c2ee2ebcdd12932f009e691a. Actual frozen qualification follows."
     },
     {
       "id": "parity-prism-contextual-continuation-held",
       "title": "Compare complete independent native delivery and original action behavior",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 600,
       "workflows": [
         "phosphor-voice-prism-contextual-continuation-held-register",
         "phosphor-voice-prism-contextual-continuation-held-generation"
       ],
-      "note": "Prospective expanded frozen canonical, previous experimental and continued adapters across82 single-turn held examples and72 paired history variants (36 families), in acoustic free/tools and exact caller-text diagnostics. 1386 native response attempts plus72 original typed action checks,330 exact prior native generations and48 action records reused,1080 actual new generations. All earlier152 contexts and seeds retained exactly, two newly admitted strong-sigh variants appended before continuation fitting. Provisional600m from earlier measured throughput. No held inputs enter fitting; emitted PCM and independent word/listening gates follow."
+      "note": "Prospective expanded frozen canonical, previous experimental and continued adapters across82 single-turn held examples and72 paired history variants (36 families), in acoustic free/tools and exact caller-text diagnostics. 1386 native response attempts plus72 original typed action checks,330 exact prior native generations and48 action records reused,1080 actual new generations. All earlier152 contexts and seeds retained exactly, two newly admitted strong-sigh variants appended before continuation fitting. Provisional600m from earlier measured throughput. No held inputs enter fitting; emitted PCM and independent word/listening gates follow. Complete Dec18 04:38 with 1,458 logical attempts: 1,386 response attempts (1,056 fresh,330 reused) plus72 typed action checks (24 new,48 reused). Continued acoustic free expressive42/105 vs38 parent; neutral31/49 vs6 parent; tools expressive36/105 vs34, neutral32/49 vs14; paired families both correct10/36 free,8/36 tools,6/36 exact text vs2/5/2 parent. Continued typed actions22/24 vs23/24 parent, one lost original action and one undesired tool start. No deployment; preserve frozen result."
     },
     {
       "id": "parity-native-source-pitch-retention",
@@ -10628,7 +10628,7 @@
     {
       "id": "parity-ornith-paired-history-continuation",
       "title": "Continue native Ornith with matched history preference and retained action behavior",
-      "status": "waiting",
+      "status": "done",
       "estimate_minutes": 240,
       "workflows": [
         "phosphor-voice-ornith-paired-history-plan",
@@ -10637,7 +10637,7 @@
         "phosphor-voice-ornith-paired-history-fit",
         "phosphor-voice-ornith-paired-history-validation"
       ],
-      "note": "All108 admitted independent history families passed exact native template proof. Plan all36 fitting history pairs with tool visibility and tool-free, same prefix chosen/opposite response (same spoken words), joint supervised and normalized preference optimizer. Retain all196 original single-turn/action rehearsal updates in order. Separate calibration and original held histories; full independent frozen evaluation after fit. Exact deterministic resident/offload proof at completed preceding model before GPU fit. Completed exact native plan at20:00:268 optimizer groups,144 matched chosen/opposite history preferences,288 initial frozen parent target scores,358 fixed calibration targets (all held removed from optimizer validation),226 independent held contexts. Waiting for prior experimental adapter and its actual frozen generation. Earlier generation recoverable startup miss temporarily caused waiting unit to end. Rearmed against verified active preceding evaluation at20:11, all original registrations unchanged."
+      "note": "All108 admitted independent history families passed exact native template proof. Plan all36 fitting history pairs with tool visibility and tool-free, same prefix chosen/opposite response (same spoken words), joint supervised and normalized preference optimizer. Retain all196 original single-turn/action rehearsal updates in order. Separate calibration and original held histories; full independent frozen evaluation after fit. Exact deterministic resident/offload proof at completed preceding model before GPU fit. Completed exact native plan at20:00:268 optimizer groups,144 matched chosen/opposite history preferences,288 initial frozen parent target scores,358 fixed calibration targets (all held removed from optimizer validation),226 independent held contexts. Waiting for prior experimental adapter and its actual frozen generation. Earlier generation recoverable startup miss temporarily caused waiting unit to end. Rearmed against verified active preceding evaluation at20:11, all original registrations unchanged. Completed 268 groups Dec17 23:02 and all358 calibration targets: teacher forced mean loss1.70281→1.54672,300/358 improved. Actual independent generation pending."
     },
     {
       "id": "parity-ornith-history-frozen",
@@ -10648,7 +10648,7 @@
         "phosphor-voice-ornith-history-frozen-register",
         "phosphor-voice-ornith-history-frozen-generation"
       ],
-      "note": "Prospective frozen canonical, preceding and continued native three-arm comparison on226 contexts including36 history families (144 tool/no-tool expressive/neutral cases) and16 original action contrasts. 726 logical generations,196 exact previous canonical/preceding original responses/action checks may be reused,530 actual new native generations. Separate family success in both contexts, full fixed word and original action gates, no subsequent held training. Actual emitted speech and live qualification follow. Prospective exact frozen registration completed after correcting initial repository Python import path. Dependent waiting unit rearmed after predecessor recovery, independent inputs unchanged."
+      "note": "Prospective frozen canonical, preceding and continued native three-arm comparison on226 contexts including36 history families (144 tool/no-tool expressive/neutral cases) and16 original action contrasts. 726 logical generations,196 exact previous canonical/preceding original responses/action checks may be reused,530 actual new native generations. Separate family success in both contexts, full fixed word and original action gates, no subsequent held training. Actual emitted speech and live qualification follow. Prospective exact frozen registration completed after correcting initial repository Python import path. Dependent waiting unit rearmed after predecessor recovery, independent inputs unchanged. Prior initial generation stopped before readiness because live harness ornith.py changed with the context recovery release. Recovered all three original exact harness file pins from commit19621c9 in separate retry receipt; original failure preserved. Queue same22.5GB scope on GPU2 without peer eviction and reuse same frozen registration; no held outputs generated on failed attempt."
     },
     {
       "id": "parity-native-waveform-texture-targets",
@@ -10675,7 +10675,7 @@
     {
       "id": "parity-native-hift-waveform-qualification",
       "title": "Qualify actual full-band waveform correction against source texture and content",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 85,
       "workflows": [
         "phosphor-voice-native-hift-waveform-qualification-register",
@@ -10685,7 +10685,7 @@
         "phosphor-voice-native-hift-waveform-qualification-validate",
         "phosphor-voice-native-hift-waveform-qualification-texture"
       ],
-      "note": "Prospective three strengths, quarter/half/full, actual767 exact original PCM/F0 replays and2301 new candidate waveform comparisons. CPU content/identity and coherent packet phase, match measured original-source spectral texture, stable periodicity and independent HNR source error. Reuse all exact available previous original/candidate CPU recognition records under identical original PCM, text, teacher and settings. No actual held input used in candidate choice. Perceptual audition after meaningful actual improvement and independent held qualification. All actual native PCM capture completed20:56, peak reserve432 MiB and GPU1 released. Complete767-case phase/texture attribution found 1–2dB coherent source-residual reduction for full strength across actual authentic cohorts, with stable voiced periodicity MSE worsening in all four genuine cohorts. Four operator comparison cases showed residual thump/grain, worsened whisper low-band clock, listening readiness missed. Independent full true-word, identity, phase and HNR evaluations continue."
+      "note": "Prospective three strengths, quarter/half/full, actual767 exact original PCM/F0 replays and2301 new candidate waveform comparisons. CPU content/identity and coherent packet phase, match measured original-source spectral texture, stable periodicity and independent HNR source error. Reuse all exact available previous original/candidate CPU recognition records under identical original PCM, text, teacher and settings. No actual held input used in candidate choice. Perceptual audition after meaningful actual improvement and independent held qualification. All actual native PCM capture completed20:56, peak reserve432 MiB and GPU1 released. Complete767-case phase/texture attribution found 1–2dB coherent source-residual reduction for full strength across actual authentic cohorts, with stable voiced periodicity MSE worsening in all four genuine cohorts. Four operator comparison cases showed residual thump/grain, worsened whisper low-band clock, listening readiness missed. Independent full true-word, identity, phase and HNR evaluations continue. Complete767 actual comparisons: original phase4.2627→3.9325/3.6137/3.0119, word losses7/11/13, identity misses4/14/32. All three texture periodicity and HNR gates miss, no held bind."
     },
     {
       "id": "parity-native-e2-acoustic-retention-approved-hift-context-full",
@@ -10713,7 +10713,7 @@
     {
       "id": "parity-native-e2-acoustic-retention-approved-hift-waveform-texture",
       "title": "Qualify full-band waveform texture correction on independent production PCM",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 40,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-waveform-texture-register",
@@ -10731,7 +10731,7 @@
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-waveform-texture-approved-phase",
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-waveform-texture-decision"
       ],
-      "note": "Prospective unchanged original249 independent calibration and31 labeled historical fitting diagnostic cases. All767 fitting IDs, families, text and PCM hashes disjoint from protected held. Bind only a candidate passing actual fitting words, voice, pitch, phase and source texture qualification. 560 original stock/approved production PCM controls reused,280 actual native production HiFT candidate replays on exact original E2 mel/code schedule, F0 outputs, and sample clock. Full strict stock-relative and direct approved-relative lexical/identity/phase and independent texture gate; perceptual and deployed end-to-end still require evidence. No held training or held candidate selection. Full original independent registration completed20:40, explicitly disjoint in ID, family, normalized text and source PCM from all767 fitting sources. Supervised held pipeline awaiting eligible fitting/texture decision."
+      "note": "Prospective unchanged original249 independent calibration and31 labeled historical fitting diagnostic cases. All767 fitting IDs, families, text and PCM hashes disjoint from protected held. Bind only a candidate passing actual fitting words, voice, pitch, phase and source texture qualification. 560 original stock/approved production PCM controls reused,280 actual native production HiFT candidate replays on exact original E2 mel/code schedule, F0 outputs, and sample clock. Full strict stock-relative and direct approved-relative lexical/identity/phase and independent texture gate; perceptual and deployed end-to-end still require evidence. No held training or held candidate selection. Full original independent registration completed20:40, explicitly disjoint in ID, family, normalized text and source PCM from all767 fitting sources. Supervised held pipeline awaiting eligible fitting/texture decision. Full fitting selection rejected; prospective held panel preserved unopened."
     },
     {
       "id": "parity-native-hift-waveform-balanced-fit",
@@ -10752,20 +10752,23 @@
     {
       "id": "parity-native-hift-waveform-balanced-qualification",
       "title": "Qualify multiobjective trained native PCM and source texture",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 85,
       "workflows": [
         "phosphor-voice-native-hift-waveform-balanced-qualification-register",
         "phosphor-voice-native-hift-waveform-balanced-qualification-render",
+        "phosphor-voice-native-hift-waveform-balanced-objective-audit",
         "phosphor-voice-native-hift-waveform-balanced-qualification-validate",
-        "phosphor-voice-native-hift-waveform-balanced-qualification-texture"
+        "phosphor-voice-native-hift-waveform-balanced-qualification-texture",
+        "phosphor-voice-native-hift-waveform-balanced-parallel-score",
+        "phosphor-voice-balanced-operator-audition"
       ],
-      "note": "Prospectively fixed three strengths on all767 original exact PCM/F0 replays and2301 newly emitted candidate PCM. Exact prior original waveform recognition reuse, actual fitting content/identity/phase and independent HNR/texture gates. Independent held and operator audible confirmation remain pending."
+      "note": "Prospectively fixed three strengths on all767 original exact PCM/F0 replays and2301 newly emitted candidate PCM. Exact prior original waveform recognition reuse, actual fitting content/identity/phase and independent HNR/texture gates. Full emitted objective audit runs concurrently with lexical evaluation after exact capture, to measure phase, voiced periodicity and source-relative texture by frequency and cohort. Independent held and operator audible confirmation remain pending. Complete767 original and2301 new actual waveform comparisons; all767 exact original recognition reused. Three auxiliary CPU shards scored517 disjoint cases and rebound all517 without overlapping parent. Full phase4.2627→3.9894/3.7214/3.2152 dB, word losses5/13/15, paired identity misses4/14/25; all strengths improve spectral/HNR target errors but stable periodicity misses. Ten actual original-level latest candidate clips played on operator request. No candidate eligible or held render."
     },
     {
       "id": "parity-native-e2-acoustic-retention-approved-hift-waveform-balanced",
       "title": "Qualify multiobjective waveform checkpoint on independent production PCM",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 40,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-waveform-balanced-register",
@@ -10783,7 +10786,61 @@
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-waveform-balanced-approved-phase",
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-waveform-balanced-decision"
       ],
-      "note": "Prospective exact same249 independent calibration plus31 explicitly historical fitting diagnostic production cases. All767 training IDs, families, normalized transcripts and source waveform hashes disjoint. Bind only after full actual fitting words, voice, phase and texture gates pass. Reuse560 verified stock/approved control PCM; render the selected native HiFT candidate on the original frozen E2 mel/code and production batch schedule. Original F0 and sample clock exact; strict independent word/voice/phase/texture checks and operator listening separate."
+      "note": "Prospective exact same249 independent calibration plus31 explicitly historical fitting diagnostic production cases. All767 training IDs, families, normalized transcripts and source waveform hashes disjoint. Bind only after full actual fitting words, voice, phase and texture gates pass. Reuse560 verified stock/approved control PCM; render the selected native HiFT candidate on the original frozen E2 mel/code and production batch schedule. Original F0 and sample clock exact; strict independent word/voice/phase/texture checks and operator listening separate. Full fitting selection rejected; prospective held panel preserved unopened."
+    },
+    {
+      "id": "parity-native-hift-supported-waveform-fit",
+      "title": "Train source-supported waveform correction with per-case lexical and identity guards",
+      "status": "running",
+      "estimate_minutes": 60,
+      "workflows": [
+        "phosphor-voice-native-hift-supported-targets",
+        "phosphor-voice-native-hift-supported-register",
+        "phosphor-voice-native-hift-supported-waveform-fit",
+        "phosphor-voice-native-hift-supported-interim-register",
+        "phosphor-voice-native-hift-supported-interim-render",
+        "phosphor-voice-native-hift-supported-interim-validate",
+        "phosphor-voice-native-hift-supported-interim-texture"
+      ],
+      "note": "Actual all767 source bandwidth measured; all112 ESD sources exhibit sharp stopbands at8500–9500Hz, all other genuine sources and95 native controls retain full supported bandwidth. Fit from previous learned contextual trunk with zero native output, source-supported spectral targets plus original unsupported spectral preserve, per-cohort periodicity, individual at-risk voice/lexical margins, actual quantized PCM line search per group. All95 matched groups on original767 fitting sources. GPU1 bounded10G provisional45–75m, no peer eviction. Preserve all previous exact independent qualification gates. Earlier fixed76 fitting monitor prospectively at group24. Actual GPU1 scope ready at19:49 Dec19; initial8 updates accepted (one at half step). Earlier fixed monitor, full qualification and original frozen independent panel supervisors armed. Current estimated full duration approximately55m, adapt from measured per-group clock."
+    },
+    {
+      "id": "parity-native-hift-supported-waveform-qualification",
+      "title": "Qualify source-supported native PCM and complete fitting gates",
+      "status": "waiting",
+      "estimate_minutes": 40,
+      "workflows": [
+        "phosphor-voice-native-hift-supported-qualification-register",
+        "phosphor-voice-native-hift-supported-qualification-render",
+        "phosphor-voice-native-hift-supported-qualification-objective",
+        "phosphor-voice-native-hift-supported-qualification-parallel-score",
+        "phosphor-voice-native-hift-supported-qualification-validate",
+        "phosphor-voice-native-hift-supported-qualification-texture"
+      ],
+      "note": "Prospective quarter, half and full strengths on all767 exact original and2301 actual candidate PCM. Original independent per-case lexical/identity/phase/F0/rehearsal and matched spectrum/periodicity/HNR gates unchanged. Exact all earlier original recognition reused, three disjoint CPU tail shards accelerate full parent aggregation. Independent held separate."
+    },
+    {
+      "id": "parity-native-e2-acoustic-retention-approved-hift-supported-waveform",
+      "title": "Qualify source-supported waveform candidate on frozen independent production PCM",
+      "status": "waiting",
+      "estimate_minutes": 40,
+      "workflows": [
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-supported-waveform-register",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-supported-waveform-bind",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-supported-waveform-render",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-supported-waveform-words",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-supported-waveform-ctc",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-supported-waveform-whisper",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-supported-waveform-speaker",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-supported-waveform-quality",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-supported-waveform-mel",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-supported-waveform-physical",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-supported-waveform-texture",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-supported-waveform-approved-identity",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-supported-waveform-approved-phase",
+        "phosphor-voice-native-e2-acoustic-retention-approved-hift-supported-waveform-decision"
+      ],
+      "note": "Prospective original249 independent plus31 historical diagnostic production cases; all767 fitting IDs/families/text/PCM disjoint from protected held. Bind only actual full fitting-qualified candidate; original stock/approved PCM, fixed native F0, actual independent recognition and voice quality unchanged."
     }
   ]
 }

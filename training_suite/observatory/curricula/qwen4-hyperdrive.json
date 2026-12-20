@@ -1,6 +1,6 @@
 {
   "id": "qwen4-hyperdrive",
-  "revision": 13,
+  "revision": 14,
   "title": "Qwen4 Hyperdrive \u2014 native i3 inference",
   "goal": "Deliver at least 30 committed decode tokens per second on Shuttle's four-core i3 using the original full Qwen4-35B-A3B Q4_K_M target, full expert routing, fitted 1,048,576-token context and autonomous long-horizon tasks with preserved fidelity.",
   "stages": [
@@ -110,6 +110,15 @@
         "qwen4-deployed-acceleration-panel"
       ],
       "note": "3d4f933 installed on Shuttle, exact-hybrid selected after full-context greedy and sampled parity. Actual full-context normal 10.71\u219212.90 TPS, short greedy 10.66\u219215.66, novel served request 10.13 TPS. Optional search timed out at 720s, verified winner retained, service healthy, actual context 1048576, plan 55464 MiB, 3206 MiB reserve. Clean native source build and 33 tests passed; default auto build and per-device verified selection. No 30 TPS or autonomous-task pass claimed."
+    },
+    {
+      "id": "opencode-client-repair",
+      "title": "Repair OpenCode native executable installation and launcher recovery",
+      "status": "done",
+      "workflows": [
+        "hyperdrive-opencode-repair"
+      ],
+      "note": "Published d9304fb on main; anonymous source SHA-256 matches local setup.sh. Actual upstream @opencode/cli 2.6.5 initial 229-byte executable placeholder has no shebang and reproduced OSError 8 on verified Shuttle 04a8 in a temporary user prefix. Native npm rebuild returned success, ELF signature, opencode v2.6.5, valid help and repeated launcher reuse; system inference PID 66707 and active state unchanged. Explicit install scripts and optional dependencies, validated direct execution, isolated managed prefix fallback, 34 unit tests and staged runtime syntax passed. Reported failing hostname Shuttle 04e8 is distinct from authorized 04a8 and no established address located, so its device-specific repair is pending connection."
     }
   ]
 }

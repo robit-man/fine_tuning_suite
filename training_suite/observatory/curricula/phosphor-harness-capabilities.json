@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 9,
+  "revision": 11,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -76,7 +76,16 @@
         "phosphor-context-0452-relay-deploy",
         "phosphor-context-0452-live-context"
       ],
-      "note": "Relay Egg actual context fixed at8192 by a persistent memory-recovery cap after prior pressure, actual requests8304–11186 tokens rejected. Temporarily restarted with explicit16384; verified live context and voice readiness, available memory8443MiB. Harness0.4.52 removes permanent recovery cap, downshifts only the last actual attempted context tier and recalculates memory. Proactive and backend-limit-triggered active-tool checkpointing archives complete call/result groups, retains original request and recent paired receipts. All236 tests passed, commit67fde04 verified main, npm publish accepted; public registry still temporary404. Exact GitHub commit source download on relay Egg verified six file hashes and standard upgrade started while public propagation continues. Public npm metadata and release tarball verified anonymously using a fresh cache key and SHA512; exact changed files equal source commit. Relay standard upgrade completed exit0; installed0.4.52 automatic65536 actual context and microphone listening ready, ~7GiB available. Existing updater already retries cached404 fresh URLs. Real backplane long-history component validation in progress. Actual live-backplane continuation component: 121821 estimated token synthetic history compressed and archived; valid native read report-19.txt after18 completed reads. Two earlier direct-answer probes also archived successfully but model proposed further tool use; recorded behavior misses. Public standard tarball URL now HTTP200 and integrity verified. Physical voice service ready; operator actual task completion pending personal confirmation."
+      "note": "Relay Egg actual context fixed at8192 by a persistent memory-recovery cap after prior pressure, actual requests8304\u201311186 tokens rejected. Temporarily restarted with explicit16384; verified live context and voice readiness, available memory8443MiB. Harness0.4.52 removes permanent recovery cap, downshifts only the last actual attempted context tier and recalculates memory. Proactive and backend-limit-triggered active-tool checkpointing archives complete call/result groups, retains original request and recent paired receipts. All236 tests passed, commit67fde04 verified main, npm publish accepted; public registry still temporary404. Exact GitHub commit source download on relay Egg verified six file hashes and standard upgrade started while public propagation continues. Public npm metadata and release tarball verified anonymously using a fresh cache key and SHA512; exact changed files equal source commit. Relay standard upgrade completed exit0; installed0.4.52 automatic65536 actual context and microphone listening ready, ~7GiB available. Existing updater already retries cached404 fresh URLs. Real backplane long-history component validation in progress. Actual live-backplane continuation component: 121821 estimated token synthetic history compressed and archived; valid native read report-19.txt after18 completed reads. Two earlier direct-answer probes also archived successfully but model proposed further tool use; recorded behavior misses. Public standard tarball URL now HTTP200 and integrity verified. Physical voice service ready; operator actual task completion pending personal confirmation."
+    },
+    {
+      "id": "egg-peer-context-growth",
+      "title": "Recover low-context Egg and retain linked task evidence",
+      "status": "done",
+      "workflows": [
+        "phosphor-egg-context-rootcause"
+      ],
+      "note": "0.4.54 public npm latest and exact SHA512 + tarball verified, GitHub main 599d719. Actual Egg 192.168.1.28 standard upgrade completed; five changed runtime files match exact release hashes, actual context 65536 vs old 4096, voice.ready true and live microphone commits plus first non-silent PCM. During monitored live interaction zero context rejections or pressure stops, two NoIntelligibleSpeech events and user/barge-in cancellations remained. Candidate 4096-context real model-native Bash task returned independently verified hostname and 12 online processors in 16.07s; full menu 4348 vs fitted 2276 actual tokens. 262 tests pass including linked evidence graph and sustained guard/idle expansion. No independent long-horizon graph benchmark claimed."
     }
   ]
 }

@@ -1,6 +1,6 @@
 {
   "id": "qwen4-hyperdrive",
-  "revision": 6,
+  "revision": 9,
   "title": "Qwen4 Hyperdrive \u2014 native i3 inference",
   "goal": "Deliver at least 30 committed decode tokens per second on Shuttle's four-core i3 using the original full Qwen4-35B-A3B Q4_K_M target, full expert routing, fitted 1,048,576-token context and autonomous long-horizon tasks with preserved fidelity.",
   "stages": [
@@ -13,8 +13,7 @@
     {
       "id": "cpu-exact-verification",
       "title": "Optimize exact CPU verification and proposal scheduling",
-      "status": "running",
-      "estimate_minutes": 45,
+      "status": "failed",
       "workflows": [
         "qwen4-avx2-shared-weight-kernels",
         "qwen4-local-proposal-screen",
@@ -36,9 +35,10 @@
         "qwen4-dflash-payload-normal",
         "qwen4-mtp-input-ownership",
         "qwen4-lazy-cpu-kv-screen",
-        "qwen4-native-memory-screen"
+        "qwen4-native-memory-screen",
+        "qwen4-coupled-sampler-screen"
       ],
-      "note": "Native fixed hybrid 12.70 TPS at normal sampling, six of six seeded trajectories identical. DFlash2 exact-payload candidates rejected for lower workstation throughput. Updated MTP cache-write graph passed 2200/3123/4382-token exact replies, ~4% workstation request wall gain. Lazy CPU clearing saved 13.28 GiB anonymous PSS at full context and passed six outputs. Native i3 four-arm memory and repair trial waits behind independent task. Sustained 30 TPS convergence ETA unknown."
+      "note": "Native i3 four-arm test: best exact normal-sampling lazy repaired hybrid 12.91 committed TPS, all 18 short and 3 long candidate sequences match, 14.61 GiB less ready anonymous memory. 30 TPS gate remains unmet. Wide raw verifier ceiling 36.68 evaluated TPS; actual proposal agreement consumes much of it. No reliable convergence ETA."
     },
     {
       "id": "proposal-alignment",
@@ -51,9 +51,12 @@
         "qwen4-aligned-draft-chat-data",
         "qwen4-aligned-draft-fit-chat",
         "qwen4-shuttle-exact-teacher",
-        "qwen4-exact-mtp-alignment"
+        "qwen4-exact-mtp-alignment",
+        "qwen4-target-sampler-traces",
+        "qwen4-sampler-distribution-fit",
+        "qwen4-sampler-aligned-native-screen"
       ],
-      "note": "268 exact-target traces, 53,142 train and 6,093 held-out rows. Quantized rank32 pilot improved 69.87 to 69.97 percent; generation slower, so the published proposal head was retained."
+      "note": "All 59,235 original teacher argmax labels matched after correcting graph capture. Native calibration and full-prefix exports match 30 candidate sequences but lose throughput; rejected. Frozen target unchanged."
     },
     {
       "id": "cache-resident-proposal",
@@ -72,26 +75,31 @@
       "id": "autonomous-task",
       "title": "Independently verify autonomous software engineering tasks",
       "status": "running",
-      "estimate_minutes": 45,
+      "estimate_minutes": 40,
       "workflows": [
         "qwen4-freehand-shell-environment",
         "qwen4-freehand-swebench",
         "qwen4-clean-autonomous-task",
-        "qwen4-clean-autonomous-retry"
+        "qwen4-clean-autonomous-retry",
+        "qwen4-autonomous-receipt-audit",
+        "qwen4-freehand-history-recovery",
+        "qwen4-autonomous-receipt-audit-retry"
       ],
-      "note": "First task 60 tests passed with adjacent newer source consulted. Clean requests retry passed long prefill and remains autonomous, approximately 45m elapsed with untouched checkout. Prompt reuse high, zero KV preemptions. Independent held-out tests pending."
+      "note": "Receipt audit failed at 11.33 TPS after truncation and malformed historical arguments. FreeHand 0.1.24 published and installed on Shuttle, 34 provider tests, clean npm install and runtime import checks passed. Continue the identical saved session without another operator instruction after launcher deployment."
     },
     {
       "id": "delivery",
       "title": "Qualify automatic selection and deliver reproducible changes",
       "status": "running",
-      "note": "Automatic V4 plain fallback validated. Runtime-bearing mandatory-baseline persistence fix and newer research receipts are pushed; automatic activation verification follows the independent task and native memory trial.",
-      "estimate_minutes": 15,
+      "note": "Automatic timer installed 2340f48 healthy with 1048576 context and 32768 completion budget. Old Node-global FreeHand shadowed new user-prefix package; general launcher fix 3a71f9d pushed, 29 tests pass; triggering the updater for verification.",
+      "estimate_minutes": 5,
       "workflows": [
         "qwen4-hyperdrive-updater-startup-race",
         "qwen4-normal-sampling-qualification",
         "qwen4-normal-sampling-revalidation",
-        "qwen4-hyperdrive-sampling-revalidation-delivery"
+        "qwen4-hyperdrive-sampling-revalidation-delivery",
+        "qwen4-final-service-health",
+        "qwen4-client-output-budget"
       ]
     }
   ]

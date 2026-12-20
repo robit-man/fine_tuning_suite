@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1739,
+  "revision": 1740,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -10852,7 +10852,7 @@
     {
       "id": "parity-native-hift-band-waveform-fit",
       "title": "Train direct band-resolved grain correction with protected fitting replay",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 100,
       "workflows": [
         "phosphor-voice-native-hift-band-register",
@@ -10862,12 +10862,12 @@
         "phosphor-voice-native-hift-band-interim-validate",
         "phosphor-voice-native-hift-band-interim-texture"
       ],
-      "note": "Full767 original fitting cases plus rotating rehearsal of actual prior fitting word/identity failures. Direct source-supported band-wise pitch-period correlation on stable jointly voiced regions, per-cohort broadband harmonicity, source spectrum and coherent packet phase. Stronger true CTC/paired identity gradients and actual quantized PCM backtracking, exact original zero-output start. No held data. Group24 fixed76 monitoring; full original gate unchanged. Actual source targets and prior risk evidence verified for 27 fitting cases; two rotating distinct replay cases per group. GPU1 bounded12000MiB ready21:16 with exact zero original PCM proof. First group accepted. Interim full and held supervisors armed."
+      "note": "Full767 original fitting cases plus rotating rehearsal of actual prior fitting word/identity failures. Direct source-supported band-wise pitch-period correlation on stable jointly voiced regions, per-cohort broadband harmonicity, source spectrum and coherent packet phase. Stronger true CTC/paired identity gradients and actual quantized PCM backtracking, exact original zero-output start. No held data. Group24 fixed76 monitoring; full original gate unchanged. Actual source targets and prior risk evidence verified for 27 fitting cases; two rotating distinct replay cases per group. GPU1 bounded12000MiB ready21:16 with exact zero original PCM proof. First group accepted. Interim full and held supervisors armed. Actual 95/95 updates complete and GPU lease released Dec19 21:56 PST. Final evaluation finished."
     },
     {
       "id": "parity-native-hift-band-waveform-qualification",
       "title": "Qualify band-resolved waveform correction on full fitting PCM",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 40,
       "workflows": [
         "phosphor-voice-native-hift-band-qualification-register",
@@ -10877,12 +10877,12 @@
         "phosphor-voice-native-hift-band-qualification-validate",
         "phosphor-voice-native-hift-band-qualification-texture"
       ],
-      "note": "Full fixed roster and prospective quarter, half and full candidate strengths. Original strict word, voice, phase, F0, periodicity and HNR checks; reuse exact existing recognition archive."
+      "note": "Full fixed roster and prospective quarter, half and full candidate strengths. Original strict word, voice, phase, F0, periodicity and HNR checks; reuse exact existing recognition archive. All 767 cases at three strengths rendered and scored; 3068 logical recognition members, 767 exact reuses and 2301 new. Coherent score 4.262665 stock to 4.163464/4.065037/3.872152 quarter/half/full. All three improved texture, periodicity and HNR error but failed word retention; full also failed paired identity. No selected candidate."
     },
     {
       "id": "parity-native-e2-acoustic-retention-approved-hift-band-waveform",
       "title": "Independent production native band correction qualification",
-      "status": "waiting",
+      "status": "failed",
       "estimate_minutes": 40,
       "workflows": [
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-band-waveform-register",
@@ -10900,7 +10900,7 @@
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-band-waveform-approved-phase",
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-band-waveform-decision"
       ],
-      "note": "Original independent280 production PCM panel sealed prospectively. Bind only actual complete fitting-qualified candidate. No protected-source input to training."
+      "note": "Original independent280 production PCM panel sealed prospectively. Bind only actual complete fitting-qualified candidate. No protected-source input to training. Binding failed: no fitting-qualified candidate. Independent 280-case panel remains sealed; no fresh training worker is active."
     }
   ]
 }

@@ -10792,7 +10792,7 @@
       "id": "parity-native-hift-supported-waveform-fit",
       "title": "Train source-supported waveform correction with per-case lexical and identity guards",
       "status": "running",
-      "estimate_minutes": 60,
+      "estimate_minutes": 110,
       "workflows": [
         "phosphor-voice-native-hift-supported-targets",
         "phosphor-voice-native-hift-supported-register",
@@ -10800,9 +10800,14 @@
         "phosphor-voice-native-hift-supported-interim-register",
         "phosphor-voice-native-hift-supported-interim-render",
         "phosphor-voice-native-hift-supported-interim-validate",
-        "phosphor-voice-native-hift-supported-interim-texture"
+        "phosphor-voice-native-hift-supported-interim-texture",
+        "phosphor-voice-native-hift-supported-early-audition-register",
+        "phosphor-voice-native-hift-supported-early-audition-render",
+        "phosphor-voice-native-hift-supported-early-audition-validate",
+        "phosphor-voice-native-hift-supported-early-audition-texture",
+        "phosphor-voice-native-hift-supported-early-audition-playback"
       ],
-      "note": "Actual all767 source bandwidth measured; all112 ESD sources exhibit sharp stopbands at8500–9500Hz, all other genuine sources and95 native controls retain full supported bandwidth. Fit from previous learned contextual trunk with zero native output, source-supported spectral targets plus original unsupported spectral preserve, per-cohort periodicity, individual at-risk voice/lexical margins, actual quantized PCM line search per group. All95 matched groups on original767 fitting sources. GPU1 bounded10G provisional45–75m, no peer eviction. Preserve all previous exact independent qualification gates. Earlier fixed76 fitting monitor prospectively at group24. Actual GPU1 scope ready at19:49 Dec19; initial8 updates accepted (one at half step). Earlier fixed monitor, full qualification and original frozen independent panel supervisors armed. Current estimated full duration approximately55m, adapt from measured per-group clock."
+      "note": "Actual all767 source bandwidth measured; all112 ESD sources exhibit sharp stopbands at8500–9500Hz, all other genuine sources and95 native controls retain full supported bandwidth. Fit from previous learned contextual trunk with zero native output, source-supported spectral targets plus original unsupported spectral preserve, per-cohort periodicity, individual at-risk voice/lexical margins, actual quantized PCM line search per group. All95 matched groups on original767 fitting sources. GPU1 bounded10G provisional45–75m, no peer eviction. Preserve all previous exact independent qualification gates. Earlier fixed76 fitting monitor prospectively at group24. Actual GPU1 scope ready at19:49 Dec19; initial8 updates accepted (one at half step). Earlier fixed monitor, full qualification and original frozen independent panel supervisors armed. Current estimated full duration approximately55m, adapt from measured per-group clock. Operator requested fresh checkpoint, so exact group10 snapshot prospectively selects11 fixed fitting excerpts spanning all six source cohorts and seven expressive/ordinary modes, with actual native original PCM/F0 and independent word/identity/texture checks. Separate fixed group24 monitor unchanged. All10 group updates accepted, measured fit ETA varies with long audio and backtracking. Actual group10 early audition rendered and scored all11 original and11 new PCM, 11 exact old recognition records reused, 11 newly recognized, 11/11 original word retention, 10/11 paired identity >=.98 (whisper .97059), phase 5.083890→4.838454 dB; stable periodicity .01169706→.01156114, texture .21529459→.21492034, HNR source error 1.55943→1.56802 dB. Overall gate missed; early audition only. Original-level system speaker playback completed all11 at20:01, operator ratings pending. Full fit and group24 monitor continue."
     },
     {
       "id": "parity-native-hift-supported-waveform-qualification",

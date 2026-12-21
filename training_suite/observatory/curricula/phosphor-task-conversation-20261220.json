@@ -1,8 +1,8 @@
 {
   "id": "phosphor-task-conversation-20261220",
-  "revision": 1,
+  "revision": 4,
   "title": "Phosphor natural task speech and active context",
-  "goal": "Make native task acknowledgments and updates audible during work, and repair stale conversational context and repeated failed tool calls.",
+  "goal": "Make model-owned task acknowledgments and progress audible during work, preserve the latest acoustic request, prevent copied caller and perception instructions, and end ordinary conversations in the selected personality without stock service-desk solicitation.",
   "stages": [
     {
       "id": "diagnose",
@@ -12,34 +12,52 @@
       "workflows": [
         "phosphor-task-speech-diagnosis"
       ],
-      "note": "Managed Prism used --no-tool-prefaces. Egg could hold short prefaces until tool results; current Prism recognition was only retained for earlier turns. Recent SeaTac transcript repeats failed web fetch and stale answer."
+      "note": "Managed Prism tool prefaces disabled; latest recognition absent from current context; scoped terminal inventory misinterpreted. Later replays exposed a 5s CPU recognizer startup limit, copied Ornith perception instructions, and duplicated progress/final speech."
     },
     {
       "id": "implement",
       "title": "Native task speech and latest-request context",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 5,
       "workflows": [
         "phosphor-task-speech-implementation"
-      ]
+      ],
+      "note": "Native admission and task update speech, evidence-preserving acoustic history, scoped receipts, retryable recognition, prompt echo recovery, conditional internal conversation controls, and native semantic closing review with genuine follow-ups and quotations preserved."
     },
     {
       "id": "qualify",
       "title": "Recorded-input native speech and task continuation qualification",
-      "status": "pending",
-      "estimate_minutes": 7,
+      "status": "done",
+      "estimate_minutes": 5,
       "workflows": [
-        "phosphor-task-speech-qualification"
-      ]
+        "phosphor-task-speech-qualification",
+        "phosphor-task-speech-qualification-077",
+        "phosphor-task-speech-qualification-078",
+        "phosphor-task-speech-exact-release",
+        "phosphor-task-speech-qualification-081",
+        "phosphor-task-speech-qualification-082",
+        "phosphor-task-speech-qualification-083",
+        "phosphor-task-speech-qualification-084",
+        "phosphor-task-speech-voice-084",
+        "phosphor-task-speech-qualification-085",
+        "phosphor-task-speech-voice-085",
+        "phosphor-task-speech-qualification-085",
+        "phosphor-task-speech-voice-085"
+      ],
+      "note": "Final 0.4.85: 15/15 resident semantic judgments, 102 targeted tests, 8/8 exact recorded production turns and target closure criterion. Two real Egg drafts were revised before speech. Requested repetition preserved on both devices. One local greeting was slow and partial; one actual task omitted an early acknowledgment and used an unnecessary screenshot. Prior quality misses retained."
     },
     {
       "id": "release",
       "title": "Publish and restore live services",
-      "status": "pending",
+      "status": "done",
       "estimate_minutes": 3,
       "workflows": [
-        "phosphor-task-speech-release"
-      ]
+        "phosphor-task-speech-release-083",
+        "phosphor-task-speech-release-084",
+        "phosphor-task-speech-release-085",
+        "phosphor-task-speech-release-085"
+      ],
+      "note": "0.4.85 published and public latest verified. Exact public tarball matched the candidate after retrying CDN 404s. Workstation and Egg run 0.4.85 and pinned suite 16b52d9; both normal microphone services and tray indicators active, original selected personalities restored."
     }
   ]
 }

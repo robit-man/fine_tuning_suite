@@ -550,7 +550,7 @@ class NativeTurnRuntime:
 
         def assess(draft=None, *, acoustic=False, evidence_only=False):
             nonlocal acknowledgment
-            if not isinstance(caller, str) or not caller.strip() or cancel.is_set():
+            if cancel.is_set() or (not acoustic and (not isinstance(caller, str) or not caller.strip())):
                 return None
             messages, choices = intent_messages(
                 history, audio_index, caller, draft, recent_room_speech=recent_room_speech,
@@ -620,8 +620,7 @@ class NativeTurnRuntime:
 
         def finish_speech(turn, intent):
             review_style = getattr(self.backplane, "review_public_speech", None)
-            if (not callable(review_style) or not turn.text or turn.calls or intent == "repeat"
-                    or turn.disposition == "intentional_repeat" or cancel.is_set()):
+            if (not callable(review_style) or not turn.text or turn.calls or intent == "repeat" or cancel.is_set()):
                 return turn
             instructions = (
                 "Classify the speech act of the quoted closing sentence. Choose solicit_work if the speaker invites "
@@ -668,6 +667,8 @@ class NativeTurnRuntime:
             return turn
 
         text_intent = "respond" if continued_task else assess()
+        if text_intent is None and callable(classify_audio) and not continued_task:
+            text_intent = assess(acoustic=True)
         intent = text_intent
         if intent in {"ignore", "uncertain"} and callable(classify_audio):
             # ASR is supporting evidence. Resolve unclear addressees or proposed
@@ -763,6 +764,11 @@ class NativeTurnRuntime:
             repeated_failure = False
             try:
                 turn = resolve_disposition(turn)
+                unconfirmed_repeat = turn.disposition == "intentional_repeat" and intent != "repeat"
+                if unconfirmed_repeat:
+                    # A control call does not itself establish that the operator
+                    # asked to hear their own words. Review it as an ordinary reply.
+                    turn = replace(turn, disposition=None)
                 public_text = _public_task_text(turn)
                 validate_visible_turn(replace(turn, text=public_text))
             except NativeAssistantFormatError as error:
@@ -779,16 +785,16 @@ class NativeTurnRuntime:
                 elif not turn.text.strip() and not turn.calls:
                     reason = "empty conversational draft"
                 else:
-                    copied = (turn.disposition == "intentional_repeat" or copied_caller_reply(public_text, caller)
+                    copied = (unconfirmed_repeat or copied_caller_reply(public_text, caller)
                               or accumulated_reply(public_text, caller, previous)
                               or repeated_reply_span(public_text)
                               or any(copied_previous_reply(public_text, old_reply) for old_reply in previous_replies))
                     review_required = (copied or intent == "uncertain" or attempt > 0
                                        or (bool(turn.calls) and bool(recent_room_speech)))
-                    accepted = not review_required or (intent is None and not caller)
+                    accepted = not review_required
                     if not accepted:
                         draft = {"speech": public_text, "actions": [call.as_message_call() for call in turn.calls]}
-                        audio_review = text_intent == "ignore" and intent != "ignore" and callable(classify_audio)
+                        audio_review = callable(classify_audio) and (not caller or (text_intent == "ignore" and intent != "ignore"))
                         review = assess(draft, acoustic=audio_review)
                         if cancel.is_set():
                             return None

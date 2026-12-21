@@ -20,6 +20,7 @@ from training_suite.models.native_turn import NativeAssistantFormatError, Native
 QWEN4_REASONING_EFFORTS = ("off", "low", "high", "xhigh")
 # A client-selected reasoning level for the turn being decoded, or None to use the profile's level.
 TURN_REASONING: contextvars.ContextVar[str | None] = contextvars.ContextVar("qwen4_turn_reasoning", default=None)
+_CONVERSATION_REASONING_BUDGET: contextvars.ContextVar[int | None] = contextvars.ContextVar("qwen4_conversation_reasoning_budget", default=None)
 # Keep the split aligned to the pinned Qwen4 recurrent prefill chunk size.
 _PREFILL_CHUNK_SIZE = 64
 _MIN_SYSTEM_PREFIX_TOKENS = 1_024
@@ -587,18 +588,21 @@ class Qwen4AudioBackplane:
                 self._prefill_with_system_cache(packed, system_prefix_cache)
                 if system_prefix_cache is not None else (self.prefill(packed), 0, 0)
             )
-            generator = sampling_generator(self.sampling, logits.logits.device)
+            decision_budget = _CONVERSATION_REASONING_BUDGET.get()
+            sampling = self.sampling if decision_budget is None else None
+            generator = sampling_generator(sampling, logits.logits.device)
             thinking = self.think
+            thinking_budget = self.thinking_budget if decision_budget is None else decision_budget
             for step in range(max_new_tokens):
                 if cancelled.is_set():
                     finish("cancelled")
                     return None
                 scores = logits.logits[:, -1]
-                if (thinking and self.thinking_budget is not None
-                        and len(tokens) - seeded >= self.thinking_budget):
+                if (thinking and thinking_budget is not None and self.think_end_id is not None
+                        and len(tokens) - seeded >= thinking_budget):
                     token = torch.tensor([[self.think_end_id]], device=scores.device)
                 else:
-                    token = choose_token(scores, tokens[seeded:], self.sampling, generator)
+                    token = choose_token(scores, tokens[seeded:], sampling, generator)
                 token_id = token.item()
                 if token_id == self.think_end_id:
                     thinking = False
@@ -610,7 +614,7 @@ class Qwen4AudioBackplane:
                         return tokens, True
                     scores = scores.clone()
                     scores[:, list(stop_ids)] = -torch.inf
-                    token = choose_token(scores, tokens[seeded:], self.sampling, generator)
+                    token = choose_token(scores, tokens[seeded:], sampling, generator)
                     token_id = token.item()
                     if token_id == self.think_end_id:
                         thinking = False
@@ -641,10 +645,12 @@ class Qwen4AudioBackplane:
         # The intent decision has a tiny text-only output space. Use the
         # resident backbone without consuming the main turn's reasoning budget.
         reasoning = TURN_REASONING.set("low" if deliberate else "off")
+        budget = _CONVERSATION_REASONING_BUDGET.set(32 if deliberate else 0)
         try:
             turn = self.complete_turn(messages, media=media, audio_index=len(messages) - 1 if media is not None else None,
-                                      max_new_tokens=192 if deliberate else 32, cancelled=cancelled)
+                                      max_new_tokens=64 if deliberate else 32, cancelled=cancelled)
         finally:
+            _CONVERSATION_REASONING_BUDGET.reset(budget)
             TURN_REASONING.reset(reasoning)
         if turn is None or turn.calls:
             return None
@@ -713,7 +719,8 @@ class Qwen4AudioBackplane:
             raw = f"[decode failed: {exc}]"
         live_transcript.record("model_output", raw=raw, tokens=len(tokens), finished=bool(finished),
                                max_new_tokens=max_new_tokens, thinking_budget=self.thinking_budget,
-                               sampling=self.sampling, history_messages=len(messages),
+                               sampling=self.sampling if _CONVERSATION_REASONING_BUDGET.get() is None else None,
+                               history_messages=len(messages),
                                history_tail=live_transcript.history_tail(messages))
         live_transcript.training_round(messages, tools=tools, audio_index=audio_index, raw=raw, finished=bool(finished))
         if not finished:

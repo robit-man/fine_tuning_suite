@@ -458,6 +458,8 @@ class NativeTurnRuntime:
         # ongoing side conversations from a new request. It is never passed to
         # the main response or tool prompt and never becomes episodic memory.
         recent_room_speech = [text for when, text in self._recent_room_speech if time.monotonic() - when < 120]
+        engaged_context = not recent_room_speech and any(
+            message.get("role") == "assistant" and message.get("content") for message in history[:audio_index])
 
         classify_audio = getattr(self.backplane, "classify_conversation_audio", None)
 
@@ -468,7 +470,7 @@ class NativeTurnRuntime:
                 history, audio_index, caller, draft, recent_room_speech=recent_room_speech,
                 structured=getattr(self.backplane, "structured_conversation_intent", False),
             )
-            deliberate = bool(recent_room_speech)
+            deliberate = bool(recent_room_speech) and not acoustic
             structured_options = ({"room_context": bool(recent_room_speech), "engaged_context": engaged_context,
                                    "action_review": bool(isinstance(draft, dict) and draft.get("actions"))}
                                   if getattr(self.backplane, "structured_conversation_intent", False) else {})

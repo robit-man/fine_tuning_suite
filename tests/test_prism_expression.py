@@ -619,7 +619,8 @@ def test_contextual_affect_loader_requires_pinned_words_and_complete_control_cov
     splits = load_affect_selection_examples(tmp_path, digest(evidence))
     assert {name: len(rows) for name, rows in splits.items()} == {"train": 37, "validation": 1, "holdout": 37}
     expressive = splits["train"][0]
-    assert expressive.affect_enabled and "[affect=STYLE:GRADE]" in expressive.messages("Speak naturally.")[0]["content"]
+    assert expressive.affect_enabled and "[affect=joy:light]" in expressive.messages("Speak naturally.")[0]["content"]
+    assert "[affect=STYLE:GRADE]" not in expressive.messages("Speak naturally.")[0]["content"]
     assert split_affect(expressive.response)[0].style == "anger"
     assert split_affect(splits["holdout"][-1].response)[0] is None
     # A missed style in the held-out split must be retained and repaired before fitting.

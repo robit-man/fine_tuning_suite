@@ -22,10 +22,10 @@ POINT_CUE_GUIDANCE = (
     "Keep the content, requested words and verified facts intact."
 )
 AFFECT_GUIDANCE = (
-    "You can optionally begin the spoken response with one delivery control [affect=STYLE:GRADE]. "
-    "Allowed STYLE values: " + ", ".join(STYLES) + ". GRADE is light or strong. "
+    "You can optionally begin the spoken response with one valid delivery control, for example [affect=joy:light]. "
+    "Allowed lower-case styles: " + ", ".join(STYLES) + ". Use a grade of light or strong. "
     "Choose the affect and strength from the conversation's intent, circumstances and the speaker's tone. "
-    "Omit the control for ordinary neutral speech. The control is spoken delivery metadata, not spoken words."
+    "Place it before the words and all point cues; omit it for neutral speech. Keep the example and instructions unspoken."
 )
 _DIRECTIVE = re.compile(r"\[affect=([a-z_]+):([a-z]+)\]")
 

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 21,
+  "revision": 23,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -132,6 +132,26 @@
         "phosphor-prism-live-voice-repair"
       ],
       "note": "Exact 0.4.61 canary installed, source main 1c10c1b, anonymous npm latest and updater endpoint confirmed 0.4.61, exact 473131-byte public tarball matched. GNOME X11 shell was stuck and left even Xmessage/independent GTK clients unmapped. Actual shell restarted PID7534→1375582; original native preview mapped, installed tray mapped actual 0.4.61 and direct CLI/repeated tray activations reused one process. Native mapping logged and actual screenshot captured. Managed Prism wrong-language failures were model-authored Vietnamese sent to English Talker; AEC route suppressed measured quiet input by 19.7 dB. Direct USB mic and 48 kHz A2DP adopted, configured language guidance added. Real recorded-input response 7.72s with 160ms Bluetooth buffer matched digital monitor .999991 global correlation and constant relative lag; original 40ms path had 32ms gap. Stock/Male/Female actual 2.96s PCM each selected-vs-explicit bit-identical and distinct voices, stock return bit-identical. Native affect equivalent wrapper and canonical valid cue exact 2.48s PCM; unknown wrapper neutral exact. Actual tray voice parent enabled and operator selected Omni Male. Exact managed model and worker ready, original broker scopes, physical turn 7.24s English generated and drained, operator confirmed audible reply was clear and complete. 276 tests passed."
+    },
+    {
+      "id": "prism-runtime-sanity",
+      "title": "Qualify live Prism conversational latency, acoustic grounding and wireless onset",
+      "status": "done",
+      "estimate_minutes": 0,
+      "workflows": [
+        "phosphor-prism-runtime-sanity"
+      ],
+      "note": "Actual .61 six recorded-input fresh sessions: three correct, two native mishearings, one 90s timeout; 5 replied, median first PCM 18.01s. Independent CPU ASR recognized all six inputs and all five generated opening words from 0.0s. Physical A2DP transport suspended between replies; .62 now prepares silent transport at commit. Managed tool portal was stale receipt checkout and migrated to installed current, actual physical camera availability false; typed discovery preserved. Optional local CPU ASR evidence corrects acoustic confusion while retaining original projected audio. First candidate six-case median 26.78s, recorded qualitative gains but installed-Playwright timeout and verbosity remained. Final balanced deployed recorded-input: canyon correct 25.81s cold; Playwright definition correct 20.44s warm; elevator joke correct 7.67s warm; all three full speaker drains with physical Bluetooth transport RUNNING before first PCM. One availability test timed out >104s, five shell inspections plus discovery, cancelled own test only after 216.77s without reply. Accelerated host expert profile regressed cold prefill 22.78s versus balanced 8.22s, restored. Display markup normalization retained actual approved words and byte-identical 2.96s original PCM. Exact release 281 tests; source main efd0690 and anonymous npm latest and updater 0.4.62, exact 478406-byte tarball verified; final managed service and physical capture restored. Headset physical audible assessment remains open."
+    },
+    {
+      "id": "prism-native-closure",
+      "title": "Qualify native tool closure and short conversational latency",
+      "status": "failed",
+      "estimate_minutes": 0,
+      "workflows": [
+        "phosphor-prism-native-closure-failure"
+      ],
+      "note": "New actual five-shell-inspection Playwright capability check failed to answer within 216.77s despite successful tool receipts. Preserve test and misses; native decoder about 4.4–4.5 tokens/s, avoid claiming realistic latency or complete model parity. Further qualification required; no fit is running."
     }
   ]
 }

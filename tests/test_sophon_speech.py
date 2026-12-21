@@ -661,3 +661,22 @@ def test_acoustic_features_are_reused_only_with_matching_audio_and_extractor(tmp
     source.write_bytes(b"changed fixture")
     with pytest.raises(ValueError, match="frozen source hash"):
         cache.get(source, audio_sha256=clip_identity, encode=lambda _path: pytest.fail("invalid audio was encoded"))
+
+
+def test_continuous_live_speech_can_exceed_the_default_aggregate_pcm_limit():
+    from training_suite.sophon_speech import MAX_AUDIO_BYTES
+
+    pcm = bytes(MAX_AUDIO_BYTES)
+    tail = b"\x00\x10"
+    default = LocalWorker()
+    default.frames_to_return = [pcm, tail, '{"type":"done"}']
+    frames = default.frames("A long reply.", "en")
+    assert next(frames) == pcm
+    with pytest.raises(SophonSpeechError, match="configured utterance duration"):
+        next(frames)
+    assert default.sockets[0].sent[-1] == {"type": "cancel"}
+    live = LocalWorker(max_audio_seconds=300, refresh_on_pcm=True, exclude_consumer_wait=True)
+    live.frames_to_return = [pcm, tail, '{"type":"done"}']
+    assert list(live.frames("A long reply.", "en")) == [pcm, tail]
+    assert len(live.sockets) == 1
+    assert live.sockets[0].sent[-1] == {"type": "end"}

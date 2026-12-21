@@ -275,7 +275,7 @@ class SophonSpeech:
     def __init__(self, url: str, *, timeout_s: float = 45.0, voice: str | None = None,
                  allow_expression: bool = True, refresh_on_pcm: bool = False, end_fade_ms: int = 0,
                  exclude_consumer_wait: bool = False, segment_pacing: SegmentPacing | None = None,
-                 allow_affect: bool = False):
+                 allow_affect: bool = False, max_audio_seconds: float = 60.0):
         endpoint = urlsplit(url)
         if (
             endpoint.scheme != "ws"
@@ -286,6 +286,8 @@ class SophonSpeech:
             raise ValueError("Sophon worker must be a loopback ws:// URL ending in /tts")
         if not math.isfinite(timeout_s) or timeout_s <= 0:
             raise ValueError("timeout must be positive")
+        if not math.isfinite(max_audio_seconds) or max_audio_seconds * SAMPLE_RATE < 1:
+            raise ValueError("Sophon utterance duration must allow at least one PCM sample")
         if voice is not None and (not isinstance(voice, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", voice)):
             raise ValueError("invalid configured Sophon voice name")
         if type(end_fade_ms) is not int or not 0 <= end_fade_ms <= 20:
@@ -299,6 +301,7 @@ class SophonSpeech:
         self.end_fade_bytes = end_fade_ms * SAMPLE_RATE // 1_000 * 2
         self.exclude_consumer_wait = exclude_consumer_wait
         self.segment_pacing = segment_pacing
+        self.max_audio_bytes = int(max_audio_seconds * SAMPLE_RATE) * 2
 
     @contextmanager
     def connect(self):
@@ -372,7 +375,7 @@ class SophonSpeech:
     ) -> Iterator[bytes | None]:
         affect, text = split_affect(text)
         deadline = time.monotonic() + self.timeout_s
-        utterance_deadline = deadline + MAX_AUDIO_BYTES / (2 * SAMPLE_RATE)
+        utterance_deadline = deadline + self.max_audio_bytes / (2 * SAMPLE_RATE)
         total = 0
         finished = False
         ended = False
@@ -480,8 +483,10 @@ class SophonSpeech:
                             yield fade_pcm16_endpoint(tail)
                         return
                     total += len(frame)
-                    if not frame or len(frame) % 2 or total > MAX_AUDIO_BYTES:
-                        raise SophonSpeechError("invalid or oversized Sophon PCM stream")
+                    if not frame or len(frame) % 2:
+                        raise SophonSpeechError("invalid Sophon PCM stream")
+                    if total > self.max_audio_bytes:
+                        raise SophonSpeechError("Sophon PCM stream exceeded the configured utterance duration")
                     if self.refresh_on_pcm:
                         deadline = min(utterance_deadline, time.monotonic() + self.timeout_s)
                     delivered_at = time.monotonic() if self.exclude_consumer_wait else None

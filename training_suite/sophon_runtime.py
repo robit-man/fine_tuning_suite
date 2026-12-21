@@ -517,10 +517,15 @@ class NativeTurnRuntime:
                                    acoustic=acoustic, elapsed_s=time.monotonic() - started)
             return decision
 
+        suppression_evidence = None
+
         def can_suppress():
+            nonlocal suppression_evidence
             if not callable(getattr(self.backplane, "classify_address_evidence", None)):
                 return True
-            return assess(acoustic=True, evidence_only=True) == "elsewhere"
+            if suppression_evidence is None:
+                suppression_evidence = assess(acoustic=True, evidence_only=True) == "elsewhere"
+            return suppression_evidence
 
         text_intent = assess()
         intent = text_intent
@@ -539,7 +544,7 @@ class NativeTurnRuntime:
         if intent == "ignore":
             if can_suppress():
                 return NativeAssistantTurn("", (), disposition="ignored")
-            intent = "uncertain"
+            intent = "uncertain" if recent_room_speech else "respond"
 
         tools = [*definitions, CONTROL_TOOL]
         prompt, index = _with_system_notice(history, audio_index, CONTROL_GUIDANCE)
@@ -560,7 +565,7 @@ class NativeTurnRuntime:
                 reason = str(error)
             else:
                 if turn.disposition == "ignored":
-                    if intent in (None, "uncertain"):
+                    if intent in (None, "uncertain") and (not caller or can_suppress()):
                         return turn
                     reason = "native silence conflicted with an addressed request"
                 elif not turn.text.strip() and not turn.calls:
@@ -569,9 +574,8 @@ class NativeTurnRuntime:
                     copied = (turn.disposition == "intentional_repeat" or copied_caller_reply(turn.text, caller)
                               or accumulated_reply(turn.text, caller, previous)
                               or copied_previous_reply(turn.text, previous))
-                    review_required = (copied or (intent == "uncertain" and bool(recent_room_speech))
-                                       or (bool(turn.calls) and (intent == "uncertain" or bool(recent_room_speech)
-                                                                 or attempt > 0)))
+                    review_required = (copied or intent == "uncertain" or attempt > 0
+                                       or (bool(turn.calls) and bool(recent_room_speech)))
                     if not review_required or (intent is None and not caller):
                         return turn
                     draft = {"speech": turn.text, "actions": [call.as_message_call() for call in turn.calls]}

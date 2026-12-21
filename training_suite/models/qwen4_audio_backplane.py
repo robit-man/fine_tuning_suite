@@ -641,20 +641,24 @@ class Qwen4AudioBackplane:
             finish("budget")
             return tokens, False
 
-    def classify_conversation(self, messages, choices, *, cancelled, media=None, deliberate=False):
+    def _conversation_assessment(self, messages, *, cancelled, media=None, deliberate=False, output_tokens=32):
         # The intent decision has a tiny text-only output space. Use the
         # resident backbone without consuming the main turn's reasoning budget.
         reasoning = TURN_REASONING.set("low" if deliberate else "off")
         budget = _CONVERSATION_REASONING_BUDGET.set(32 if deliberate else 0)
         try:
             turn = self.complete_turn(messages, media=media, audio_index=len(messages) - 1 if media is not None else None,
-                                      max_new_tokens=64 if deliberate else 32, cancelled=cancelled)
+                                      max_new_tokens=output_tokens + (32 if deliberate else 0), cancelled=cancelled)
         finally:
             _CONVERSATION_REASONING_BUDGET.reset(budget)
             TURN_REASONING.reset(reasoning)
         if turn is None or turn.calls:
             return None
-        decision = turn.text.strip().casefold()
+        return turn.text.strip()
+
+    def classify_conversation(self, messages, choices, *, cancelled, media=None, deliberate=False):
+        text = self._conversation_assessment(messages, cancelled=cancelled, media=media, deliberate=deliberate)
+        decision = text.casefold() if text is not None else None
         return decision if decision in choices else None
 
     def classify_conversation_audio(self, messages, choices, *, media, cancelled, deliberate=False):
@@ -669,15 +673,26 @@ class Qwen4AudioBackplane:
         # A missing name or question is not evidence of background speech.
         # Check affirmative addressee evidence before suppressing an isolated
         # conversational statement, using the original audio again.
+        from sophon_harness.conversation_recovery import grounded_addressee_evidence
+
         _, user = messages
+        data = json.loads(user["content"])
         prompt = [{"role": "system", "content": (
-            "Is there positive evidence that the latest room speech is addressed to someone other than Phosphor, "
-            "or is part of a separate ongoing conversation between people? A normal personal statement, change "
-            "of subject, request without a wake word, or absence of a named addressee is ambiguous, not evidence "
-            "of unrelated speech. Use the attached audio, recognition hypothesis and recent context. "
-            "Return exactly ELSEWHERE or AMBIGUOUS."
+            "Find positive evidence of a different addressee in the latest utterance. Use the original audio, "
+            "recognized words and conversation history. An ordinary statement or request may be addressed to "
+            "Phosphor without its name. Do not treat the absence of a question, a wake word, or a change of topic "
+            "as proof of another addressee. Return OTHER_ADDRESS followed by | and a short verbatim quote from "
+            "latest_room_speech that explicitly addresses another person. Return SIDE_EXCHANGE followed by | "
+            "and a verbatim quote only if recent_unaddressed_room_speech establishes an ongoing separate exchange "
+            "and the current quote continues it. Otherwise return AMBIGUOUS."
         )}, user]
-        return self.classify_conversation(prompt, ("elsewhere", "ambiguous"), media=media, cancelled=cancelled)
+        text = self._conversation_assessment(prompt, media=media, cancelled=cancelled, deliberate=True, output_tokens=48)
+        if text is None:
+            return None
+        category, _, quote = text.partition("|")
+        grounded = grounded_addressee_evidence(category.strip().casefold(), quote, data["latest_room_speech"],
+                                               room_context=bool(data["recent_unaddressed_room_speech"]))
+        return "elsewhere" if grounded else "ambiguous"
 
     def complete_turn(
         self, messages, *, media=None, tools=None, audio_index=None, max_new_tokens: int, cancelled: Event,

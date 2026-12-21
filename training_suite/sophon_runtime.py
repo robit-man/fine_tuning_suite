@@ -448,14 +448,22 @@ class NativeTurnRuntime:
         def assess(draft=None, *, acoustic=False):
             if not isinstance(caller, str) or not caller.strip() or cancel.is_set():
                 return None
-            messages, choices = intent_messages(history, audio_index, caller, draft, recent_room_speech=recent_room_speech)
+            messages, choices = intent_messages(
+                history, audio_index, caller, draft, recent_room_speech=recent_room_speech,
+                structured=getattr(self.backplane, "structured_conversation_intent", False),
+            )
+            deliberate = bool(recent_room_speech) or draft is not None
+            structured_options = ({"room_context": bool(recent_room_speech),
+                                   "action_review": bool(isinstance(draft, dict) and draft.get("actions"))}
+                                  if getattr(self.backplane, "structured_conversation_intent", False) else {})
             started = time.monotonic()
             try:
                 classify = getattr(self.backplane, "classify_conversation", None)
                 if acoustic and callable(classify_audio):
-                    decision = classify_audio(messages, choices, media=media, cancelled=cancel)
+                    decision = classify_audio(messages, choices, media=media, cancelled=cancel, deliberate=deliberate,
+                                              **structured_options)
                 elif callable(classify):
-                    decision = classify(messages, choices, cancelled=cancel)
+                    decision = classify(messages, choices, cancelled=cancel, deliberate=deliberate, **structured_options)
                 else:
                     # The miniature text-only native turn avoids the acoustic
                     # decoder's tendency to reproduce the caller's waveform.
@@ -475,7 +483,8 @@ class NativeTurnRuntime:
         if intent == "ignore" and callable(classify_audio):
             # ASR is supporting evidence. Confirm suppression against the
             # original projected audio before discarding a potential request.
-            intent = assess(acoustic=True) or "uncertain"
+            confirmation = assess(acoustic=True)
+            intent = confirmation if confirmation in {"ignore", "repeat"} else "uncertain"
         if cancel.is_set():
             return None
         if intent == "ignore":
@@ -509,14 +518,15 @@ class NativeTurnRuntime:
                     copied = (turn.disposition == "intentional_repeat" or copied_caller_reply(turn.text, caller)
                               or accumulated_reply(turn.text, caller, previous)
                               or copied_previous_reply(turn.text, previous))
-                    review_required = copied or intent == "uncertain" or (attempt > 0 and bool(turn.calls))
+                    review_required = (copied or intent == "uncertain" or bool(recent_room_speech)
+                                       or (attempt > 0 and bool(turn.calls)))
                     if not review_required or (intent is None and not caller):
                         return turn
                     draft = {"speech": turn.text, "actions": [call.as_message_call() for call in turn.calls]}
                     review = assess(draft)
                     if cancel.is_set():
                         return None
-                    if review == "ignore" and intent in {"respond", "repeat"} and callable(classify_audio):
+                    if review == "ignore" and intent in {"respond", "repeat", "uncertain"} and callable(classify_audio):
                         review = assess(draft, acoustic=True)
                     if review == "ignore":
                         return NativeAssistantTurn("", (), disposition="ignored")

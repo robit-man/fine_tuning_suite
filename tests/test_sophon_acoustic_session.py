@@ -100,7 +100,7 @@ def test_trace_digests_only_the_committed_audio_snapshot(caplog):
     caplog.set_level(logging.INFO, logger="training_suite.sophon_acoustic_session.input_digest")
     messages = [{"role": "user", "content": ""}]
     frame, trailing = bytes(INPUT_FRAME_BYTES), b"\x12" * INPUT_FRAME_BYTES
-    with AcousticTurnSession(lambda *_a, **_k: iter(()), lambda *_: None, trace_input_digests=True) as session:
+    with AcousticTurnSession(lambda *_a, **_k: iter(()), lambda *_: object(), trace_input_digests=True) as session:
         session.append_audio(0, frame)
         discarded = session.speech_stopped(messages, through_seq=0)
         session.speech_started()

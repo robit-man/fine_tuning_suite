@@ -535,7 +535,7 @@ class NativeTurnRuntime:
                                     acknowledge=False, release=None, language="en", public_speech_rendered=None):
         """Resolve conversational intent before committing speech or any device action."""
         from sophon_harness.conversation_recovery import (
-            CONTROL_GUIDANCE, CONTROL_TOOL, COPY_REPAIR, accumulated_reply, copied_caller_reply,
+            CONTROL_GUIDANCE, CONTROL_NAME, CONTROL_TOOL, COPY_REPAIR, accumulated_reply, copied_caller_reply,
             copied_previous_reply, intent_messages, repeated_reply_span, resolve_disposition,
         )
 
@@ -638,7 +638,8 @@ class NativeTurnRuntime:
                 "explanation, or invites the caller to ask for assistance. This includes conditional offers even when "
                 "they sound polite or relate broadly to the current subject. "
                 "new_agenda: asks or demands that the caller introduce an unspecified desire, purpose, need, task, "
-                "question, or new topic. This includes curt or friendly invitations. "
+                "question, or new topic. This includes curt or friendly invitations, and content-free prompts for more "
+                "when a substantive answer has already been given. "
                 "conversational: directly answers or develops the actual subject, expresses emotion, returns a greeting "
                 "with a genuine question about the other person's state, or asks for missing information needed to "
                 "answer the current request. A completed thought can end without soliciting another exchange. "
@@ -763,10 +764,17 @@ class NativeTurnRuntime:
         available = definitions if allow_update else [
             tool for tool in definitions if tool["function"]["name"] != _UPDATE_NAME
         ]
-        tools = available if continued_task else [*available, CONTROL_TOOL]
-        guidance = ("Continue the current addressed request using its actual tool receipts. "
-                    "Earlier tasks are historical context; return to them only when the latest caller asks."
-                    if continued_task else CONTROL_GUIDANCE)
+        allow_disposition = not continued_task and intent in {None, "uncertain", "repeat"}
+        tools = [*available, CONTROL_TOOL] if allow_disposition else available
+        if continued_task:
+            guidance = ("Continue the current addressed request using its actual tool receipts. "
+                        "Earlier tasks are historical context; return to them only when the latest caller asks.")
+        elif allow_disposition:
+            guidance = CONTROL_GUIDANCE
+        else:
+            guidance = ("Admission has established this speech is addressed to you. Give your own natural answer "
+                        "to the latest caller, or use the needed native device tools. Do not transcribe the caller "
+                        "or repeat earlier replies or internal instructions.")
         if not allow_update:
             guidance += (" Give a direct conversational reply as final speech, once. For work requiring a tool, "
                          "you can speak a brief preface with the actual native call; progress updates become available during work.")
@@ -786,7 +794,11 @@ class NativeTurnRuntime:
                 return None
             repeated_failure = False
             premature_update = False
+            unavailable_disposition = False
             try:
+                unavailable_disposition = not allow_disposition and any(call.name == CONTROL_NAME for call in turn.calls)
+                if unavailable_disposition:
+                    raise NativeAssistantFormatError("conversation disposition was not offered for an admitted response")
                 turn = resolve_disposition(turn)
                 unconfirmed_repeat = turn.disposition == "intentional_repeat" and intent != "repeat"
                 if unconfirmed_repeat:
@@ -841,7 +853,10 @@ class NativeTurnRuntime:
             logger.warning("Native conversation retry %d: %s", attempt + 1, reason)
             if attempt == 2:
                 raise NativeAssistantFormatError(reason)
-            repair = ("Give an ordinary conversational answer once as final speech, or make an actual tool call if work is needed."
+            repair = ("Answer the admitted caller in ordinary speech or with the necessary device tools. "
+                      "Do not use a conversation disposition control for this answer."
+                      if unavailable_disposition else
+                      "Give an ordinary conversational answer once as final speech, or make an actual tool call if work is needed."
                       if premature_update else
                       "The last proposal repeated an unchanged tool call whose receipt called for a different approach. "
                       "Use its actual error to choose appropriate new arguments or another available method."

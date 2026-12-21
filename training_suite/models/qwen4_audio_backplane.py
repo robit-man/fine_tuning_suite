@@ -682,6 +682,10 @@ class Qwen4AudioBackplane:
             category, _, speech = text.partition("|")
             if category.strip().casefold() == "task":
                 return "task", speech.strip()
+        category, separator, _ = text.partition(":")
+        if separator and category.strip().casefold() in choices:
+            decision = category.strip().casefold()
+            return ("task", "") if decision == "task" else decision
         decision = text.casefold()
         return decision if decision in choices else None
 

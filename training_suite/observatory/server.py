@@ -20,7 +20,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qsl, urlsplit
 
-from training_suite.observatory import paths
+from training_suite.observatory import audition, paths
 from training_suite.observatory.dashboard import dashboard_view
 from training_suite.observatory.resources import Probe
 from training_suite.observatory.sources import Watcher
@@ -137,6 +137,13 @@ def handler(observatory: Observatory):
                 return self._json(observatory.state())
             if route == "/api/dashboard":
                 return self._json(dashboard_view(observatory.state(), dict(parse_qsl(urlsplit(self.path).query))))
+            if route == "/api/audition":
+                return self._json(audition.state())
+            if route.startswith("/api/audition/audio/"):
+                try:
+                    return self._audio(audition.audio_file(route.removeprefix("/api/audition/audio/")))
+                except (OSError, ValueError, KeyError):
+                    return self._json({"error": "Audition audio unavailable"}, 404)
             if route == "/api/stream":
                 return self._stream()
             name = "index.html" if route in ("/", "/index.html") else route.removeprefix("/static/")
@@ -150,6 +157,34 @@ def handler(observatory: Observatory):
             self.send_header("Cache-Control", "no-store")
             self.end_headers()
             self.wfile.write(data)
+
+        def _audio(self, target):
+            # The browser can seek within the exact original PCM WAV.
+            data = target.read_bytes()
+            start, end = 0, len(data) - 1
+            status = 200
+            range_header = self.headers.get("Range")
+            if range_header:
+                match = re.fullmatch(r"bytes=(\d+)-(\d*)", range_header)
+                if match:
+                    start = int(match[1])
+                    end = min(end, int(match[2])) if match[2] else end
+                    if start > end:
+                        self.send_response(416)
+                        self.send_header("Content-Range", f"bytes */{len(data)}")
+                        self.send_header("Content-Length", "0")
+                        self.end_headers()
+                        return
+                    status = 206
+            self.send_response(status)
+            self.send_header("Content-Type", "audio/wav")
+            self.send_header("Accept-Ranges", "bytes")
+            if status == 206:
+                self.send_header("Content-Range", f"bytes {start}-{end}/{len(data)}")
+            self.send_header("Content-Length", str(end - start + 1))
+            self.send_header("Cache-Control", "no-store")
+            self.end_headers()
+            self.wfile.write(data[start:end + 1])
 
         def _stream(self):
             self.send_response(200)
@@ -167,9 +202,16 @@ def handler(observatory: Observatory):
 
         def do_POST(self):
             try:
+                route = self.path.split("?", 1)[0]
                 length = int(self.headers.get("Content-Length") or 0)
+                if route == "/api/audition":
+                    if (self.headers.get_content_type() != "application/json" or not 0 <= length <= 16384
+                            or self.headers.get("Origin") not in (None, paths.base_url(), f"http://localhost:{paths.PORT}")):
+                        return self._json({"error": "Audition requires a local JSON request"}, 400)
                 body = json.loads(self.rfile.read(length) or b"{}")
-                return self._json(self._post(self.path.split("?", 1)[0], body))
+                if route == "/api/audition":
+                    return self._json(audition.start(body), 202)
+                return self._json(self._post(route, body))
             except (ValueError, KeyError, TypeError) as error:
                 return self._json({"error": str(error)}, 400)
 

@@ -24,6 +24,7 @@
   <label class="run-picker"><span class="visually-hidden">Select run</span><select id="run-select"></select></label>
   <span id="run-position" aria-live="polite"></span>
   <button id="newer-run" type="button" aria-label="Newer run" title="Newer run" disabled>&rarr;</button>
+  <button id="audition-jump" type="button" title="Open voice checkpoint audition" hidden>Audition</button>
   <button id="latest-run" type="button" title="Follow the most active run">Live run</button>
 </nav>
 <main class="grid" id="grid" hidden>
@@ -34,6 +35,29 @@
       <summary><span class="section-title"><span class="activity-signal" id="current-signal" aria-hidden="true"></span> <span id="current-work-title">Current work</span><span class="section-count" id="current-count"></span></span></summary>
       <div id="workflows" class="workflows"></div>
       <div id="pager-current" class="pager"></div>
+    </details>
+    <details class="panel" id="panel-audition" hidden open>
+      <summary>Checkpoint audition <span id="audition-indicator" class="section-count"></span></summary>
+      <div class="card audition-card">
+        <div class="audition-checkpoint"><div id="audition-name" class="wf-title">Finding latest checkpoint…</div><div id="audition-pin" class="wf-id"></div><div id="audition-qualification" class="audition-qualification"></div></div>
+        <form id="audition-form">
+          <label for="audition-text">Sample text</label>
+          <textarea id="audition-text" rows="3" maxlength="512" required>It is a beautiful day. [breath] Shall we take the long way home?</textarea>
+          <div class="audition-options">
+            <label>Delivery<select id="audition-affect"><option value="">Neutral</option></select></label>
+            <label>Intensity<select id="audition-grade"><option value="light">Light</option><option value="strong">Strong</option></select></label>
+            <label>Correction<select id="audition-strength"></select></label>
+            <label>Seed<input type="number" id="audition-seed" min="0" max="2147483647" placeholder="Random"></label>
+          </div>
+          <div class="audition-action"><button id="audition-generate" type="submit" disabled>Generate sample</button><span class="audition-cue-help">Native cues: [breath], [laughter], [sigh], &lt;strong&gt;words&lt;/strong&gt;</span></div>
+        </form>
+        <div id="audition-state" role="status" class="audition-state">Loading checkpoint information…</div>
+        <div id="audition-playback" hidden>
+          <label for="audition-recording">Generated samples</label><select id="audition-recording"></select>
+          <div id="audition-receipt" class="audition-receipt"></div>
+          <audio id="audition-audio" controls preload="metadata"></audio>
+        </div>
+      </div>
     </details>
     <details class="panel" id="panel-waiting">
       <summary>Waiting <span id="waiting-count" class="section-count"></span></summary>

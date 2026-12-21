@@ -891,3 +891,82 @@ def test_duration_has_seconds_and_never_rounds_into_sixty_minutes():
 
     assert duration(3599) == "59m 59s"
     assert duration(3661) == "1h 01m 01s"
+
+
+def test_audition_discovers_latest_sealed_checkpoint(tmp_path):
+    from training_suite.observatory import audition
+
+    def seal(path, *files):
+        path.write_text(''.join(f'{audition.digest(file)}  {file}\n' for file in files))
+
+    source = tmp_path / 'source'
+    source.mkdir()
+    model = tmp_path / 'model'
+    model.mkdir()
+    audit = source / 'model-audit.json'
+    audit.write_text('{}')
+    (source / 'model.path').write_text(str(model))
+    seal(source / 'inputs.sha256', audit, source / 'model.path')
+    seal(source / 'evidence.sha256', source / 'inputs.sha256')
+    fit = tmp_path / 'native-hift-band-waveform-fit.test'
+    fit.mkdir()
+    weights = fit / 'context-correction.safetensors'
+    weights.write_bytes(b'pinned correction')
+    plan = {'model': {'channels': 80}, 'geometry': {'packet_frames': 16}, 'strengths': {'half': .5, 'full': 1.},
+            'source_fit': str(source), 'source_fit_evidence_sha256': audition.digest(source / 'evidence.sha256'),
+            'source_model_audit_sha256': audition.digest(audit)}
+    registration = fit / 'registration.json'
+    registration.write_text(json.dumps(plan))
+    result = fit / 'fit.json'
+    result.write_text(json.dumps({'checkpoint_sha256': audition.digest(weights),
+                                  'registration_sha256': audition.digest(registration), 'optimizer_updates': 95}))
+    seal(fit / 'evidence.sha256', weights, registration, result)
+    newer = tmp_path / 'newer-unfinished'
+    newer.mkdir()
+    (newer / weights.name).write_bytes(b'in-progress weights')
+    snapshot = tmp_path / 'monitor' / 'snapshot'
+    snapshot.mkdir(parents=True)
+    interim = snapshot / weights.name
+    interim.write_bytes(b'older optimizer group copied later')
+    interim_registration = snapshot / 'registration.json'
+    interim_registration.write_text(json.dumps({**plan, 'actual_optimizer_registration_sha256': audition.digest(registration)}))
+    interim_result = snapshot / 'fit.json'
+    interim_result.write_text(json.dumps({'checkpoint_sha256': audition.digest(interim),
+                                          'registration_sha256': audition.digest(interim_registration),
+                                          'actual_optimizer_groups': 24}))
+    seal(snapshot / 'evidence.sha256', interim, interim_registration, interim_result, registration)
+    checkpoint = audition.latest_checkpoint(tmp_path)
+    assert checkpoint['id'] == audition.digest(weights)
+    assert checkpoint['updates'] == 95 and checkpoint['strengths'] == [0., .5, 1.]
+    weights.write_bytes(b'changed weights')
+    assert audition.latest_checkpoint(tmp_path)['id'] == audition.digest(interim)
+    interim.write_bytes(b'changed interim weights')
+    assert audition.latest_checkpoint(tmp_path) is None
+
+
+def test_audition_rejects_stale_pin_and_serializes_generation(tmp_path, monkeypatch):
+    import pytest
+    from types import SimpleNamespace
+    from training_suite.observatory import audition
+
+    monkeypatch.setattr(audition.paths, 'state_dir', lambda: tmp_path)
+    checkpoint = {'id': 'a' * 64, 'label': 'test', 'trained_at': 10, 'status': 'candidate',
+                  'updates': 10, 'training_cases': 100, 'strengths': [0., .5], 'affect_sha256': 'b' * 64}
+    monkeypatch.setattr(audition, 'latest_checkpoint', lambda: checkpoint)
+    calls = []
+    monkeypatch.setattr(audition.subprocess, 'Popen', lambda *a, **kw: calls.append(a) or SimpleNamespace(pid=12345))
+    valid = {'text': '[affect=joy:light] Good morning.', 'strength': .5, 'checkpoint': checkpoint['id'], 'seed': 123}
+    with pytest.raises(ValueError, match='changed'):
+        audition.start({**valid, 'checkpoint': 'old'})
+    with pytest.raises(ValueError, match='registered correction strength'):
+        audition.start({**valid, 'strength': 9})
+    with pytest.raises(ValueError, match='unsupported markup'):
+        audition.start({**valid, 'text': '<script>hi</script>'})
+    status = audition.start(valid)
+    assert status['status'] == 'queued' and status['seed'] == 123
+    assert len(calls) == 1
+    with pytest.raises(ValueError, match='already generating'):
+        audition.start(valid)
+    assert len(calls) == 1
+    with pytest.raises(ValueError, match='identifier'):
+        audition.audio_file('../other')

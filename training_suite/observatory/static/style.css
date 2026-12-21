@@ -253,3 +253,26 @@ html, body { margin: 0; background: var(--surface-0); color: var(--text-primary)
 @media (max-width: 940px) { .grid { grid-template-columns: minmax(0, 1fr); padding: 16px 22px 36px; } }
 @media (max-width: 560px) { .bar { gap: 10px; padding: 12px; } .bar .host { display: none; } .grid { padding: 14px 12px 28px; } .run-navigation { padding: 12px 12px 0; } .eta-breakdown { grid-template-columns: 1fr; } .run-picker { max-width: calc(100% - 110px); } .wf-body { grid-template-columns: 1fr; } .targets { grid-template-columns: 1fr; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation-duration: .01ms !important; transition-duration: .01ms !important; } }
+
+.audition-card { display: grid; gap: 13px; }
+.audition-checkpoint .wf-title { overflow-wrap: anywhere; }
+.audition-qualification { font-size: 12px; color: var(--warning); margin-top: 4px; }
+.audition-card form { display: grid; gap: 8px; }
+.audition-card label { font: 12px var(--sans); color: var(--text-secondary); }
+.audition-card textarea, .audition-card select, .audition-card input { width: 100%; color: var(--text-primary); background: var(--surface-0); border: 1px solid var(--line-strong); border-radius: 5px; padding: 8px 10px; font: 13px var(--sans); }
+.audition-card textarea { resize: vertical; min-height: 70px; }
+.audition-options { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 9px; }
+.audition-options label { display: grid; gap: 4px; }
+.audition-action { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+#audition-generate { background: var(--surface-2); color: var(--text-primary); border: 1px solid var(--series-1); border-radius: 5px; padding: 9px 12px; font: 600 12px var(--sans); cursor: pointer; }
+#audition-generate:disabled { opacity: .45; cursor: default; border-color: var(--line-strong); }
+.audition-cue-help { color: var(--text-faint); font-size: 11px; }
+.audition-state { font-size: 12px; color: var(--text-secondary); overflow-wrap: anywhere; }
+.audition-active { color: var(--good); }
+.audition-active::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: 5px; background: var(--good); border-radius: 100%; animation: live-pulse 3s ease-in-out infinite; }
+#audition-playback { display: grid; gap: 7px; padding-top: 10px; border-top: 1px solid var(--line); }
+#audition-playback audio { width: 100%; height: 36px; }
+.audition-receipt { font: 12px/1.55 var(--sans); overflow-wrap: anywhere; color: var(--text-secondary); }
+
+.run-navigation #audition-jump { width: auto; cursor: pointer; }
+#panel-audition { scroll-margin-top: 70px; }

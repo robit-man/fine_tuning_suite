@@ -119,6 +119,7 @@ function render(state) {
   renderHost(state);
   if (document.getElementById("panel-broker").open) renderBroker(state);
   document.getElementById("grid").hidden = false;
+  updateAudition(state);
   updateHighlights();
   scheduleThreads();
 }
@@ -237,7 +238,6 @@ function tick() {
 }
 setInterval(tick, 1000);
 tick();
-refresh();
 
 // Interface scale: + / - buttons and Ctrl +, Ctrl -, Ctrl 0; remembered between sessions.
 const SCALES = [0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2];
@@ -259,3 +259,110 @@ addEventListener("keydown", e => {
   else if (e.key === "0") { applyScale(1); e.preventDefault(); }
 });
 applyScale(scale);
+
+
+// Original-level local audition; the shared report is read-only and has no generation route.
+const auditionPanel = document.getElementById("panel-audition");
+let auditionCheckpoint = null, auditionJobs = [], auditionPolling = false, auditionSending = false;
+let selectedRecording = null, auditionError = "";
+const auditionStyles = ["anger", "breath", "cadence", "fear", "intimate", "joy", "laugh", "relief", "restraint", "sadness", "sigh", "sly", "speech_laugh", "suggestive", "sultry", "surprise", "teasing", "whisper"];
+function updateAudition(state) {
+  if (!auditionPanel) return;
+  const visible = !mirrorPath && state.curricula[0]?.id === "phosphor-voice";
+  if (!visible && !auditionPanel.hidden) document.getElementById("audition-audio").pause();
+  auditionPanel.hidden = !visible;
+  document.getElementById("audition-jump").hidden = !visible;
+  if (visible && auditionPanel.open) pollAudition();
+}
+function renderAudition(data) {
+  auditionCheckpoint = data.checkpoint;
+  auditionJobs = data.jobs || [];
+  const c = auditionCheckpoint, name = document.getElementById("audition-name");
+  name.textContent = c ? c.label : "No sealed native acoustic checkpoint available";
+  document.getElementById("audition-pin").textContent = c ? `${c.id.slice(0, 12)} · ${c.updates ?? "—"} updates · ${c.training_cases ?? "—"} fitting cases` : "";
+  document.getElementById("audition-qualification").textContent = c?.status || "";
+  const strengths = document.getElementById("audition-strength"), previousStrength = strengths.value;
+  setHTML(strengths, (c?.strengths || []).map(value => `<option value="${value}">${value === 0 ? "0 · original" : `${Math.round(100 * value)}% · candidate`}</option>`).join(""));
+  if (c?.strengths.includes(Number(previousStrength)) && previousStrength !== "") strengths.value = previousStrength;
+  else if (c) strengths.value = String(c.strengths.includes(0.5) ? 0.5 : c.strengths[c.strengths.length - 1]);
+  const affect = document.getElementById("audition-affect"), priorAffect = affect.value;
+  setHTML(affect, `<option value="">Neutral</option>${(c?.affect_sha256 ? auditionStyles : []).map(s => `<option value="${s}">${s.replaceAll("_", " ")}</option>`).join("")}`);
+  affect.value = priorAffect;
+  document.getElementById("audition-grade").disabled = !affect.value;
+  const active = auditionJobs.find(job => ["queued", "waiting", "running"].includes(job.status));
+  const mostRecent = auditionJobs[0];
+  const indicator = document.getElementById("audition-indicator");
+  indicator.textContent = active ? active.status : mostRecent?.status === "done" ? "ready" : "";
+  indicator.classList.toggle("audition-active", !!active);
+  document.getElementById("audition-generate").disabled = !c || !!active || auditionSending;
+  document.getElementById("audition-state").textContent = auditionError || (active ? `${active.message} · ${duration(Date.now() / 1000 - active.created)} elapsed` : mostRecent?.message || "Generate a fresh sample from the latest native checkpoint.");
+  const complete = auditionJobs.filter(job => job.status === "done");
+  const recording = document.getElementById("audition-recording");
+  setHTML(recording, complete.map(job => `<option value="${job.id}">${esc(new Date(job.created * 1000).toLocaleString())} · ${job.checkpoint.id.slice(0, 8)} · ${Math.round(job.strength * 100)}%</option>`).join(""));
+  const chosen = complete.find(job => job.id === selectedRecording) || complete[0];
+  document.getElementById("audition-playback").hidden = !chosen;
+  if (!chosen) return;
+  recording.value = chosen.id;
+  const audio = document.getElementById("audition-audio");
+  if (audio.dataset.recording !== chosen.id) {
+    audio.dataset.recording = chosen.id;
+    audio.src = `/api/audition/audio/${chosen.id}`;
+    audio.volume = 1;
+  }
+  document.getElementById("audition-receipt").textContent = `${chosen.text} · ${chosen.seconds.toFixed(2)}s · seed ${chosen.seed} · ${chosen.checkpoint.status}`;
+}
+async function pollAudition() {
+  if (auditionPolling || auditionSending) return;
+  auditionPolling = true;
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 8000);
+  try {
+    const response = await fetch("/api/audition", {cache: "no-store", signal: controller.signal});
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    renderAudition(await response.json());
+  } catch (error) {
+    document.getElementById("audition-state").textContent = `Audition state unavailable (${error.message}). Retrying…`;
+  } finally {
+    clearTimeout(timeout);
+    auditionPolling = false;
+  }
+}
+if (auditionPanel) {
+  document.getElementById("audition-jump").addEventListener("click", () => {
+    auditionPanel.open = true;
+    auditionPanel.scrollIntoView({block: "start", behavior: "smooth"});
+    pollAudition();
+  });
+  document.getElementById("audition-affect").addEventListener("change", event => {
+    document.getElementById("audition-grade").disabled = !event.target.value;
+  });
+  document.getElementById("audition-recording").addEventListener("change", event => {
+    selectedRecording = event.target.value;
+    renderAudition({checkpoint: auditionCheckpoint, jobs: auditionJobs});
+  });
+  document.getElementById("audition-form").addEventListener("submit", async event => {
+    event.preventDefault();
+    if (auditionSending || !auditionCheckpoint) return;
+    let text = document.getElementById("audition-text").value.trim();
+    const affect = document.getElementById("audition-affect").value;
+    if (affect) text = `[affect=${affect}:${document.getElementById("audition-grade").value}] ` + text.replace(/^\[affect=[^\]]+\]\s*/, "");
+    const seed = document.getElementById("audition-seed").value;
+    const request = {text, checkpoint: auditionCheckpoint.id, strength: Number(document.getElementById("audition-strength").value), language: "en", seed: seed === "" ? null : Number(seed)};
+    auditionSending = true;
+    auditionError = "";
+    document.getElementById("audition-generate").disabled = true;
+    document.getElementById("audition-state").textContent = "Submitting sample…";
+    try {
+      const response = await fetch("/api/audition", {method: "POST", headers: {"Content-Type": "application/json"}, body: JSON.stringify(request)});
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || `HTTP ${response.status}`);
+      selectedRecording = null;
+    } catch (error) {
+      auditionError = error.message;
+    } finally {
+      auditionSending = false;
+      pollAudition();
+    }
+  });
+}
+refresh();

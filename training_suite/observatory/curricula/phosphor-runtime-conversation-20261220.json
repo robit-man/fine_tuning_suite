@@ -1,6 +1,6 @@
 {
   "id": "phosphor-runtime-conversation-20261220",
-  "revision": 3,
+  "revision": 5,
   "title": "Phosphor desktop recovery and conversational intent",
   "goal": "Restore missing desktop indicators and qualify native conversational admission and copied-draft recovery on Egg and the workstation.",
   "stages": [
@@ -26,33 +26,44 @@
     },
     {
       "id": "runtime-qualification",
-      "title": "Verify both deployed backplanes and publish",
-      "status": "running",
-      "estimate_minutes": 18,
+      "title": "Qualify native addressee decisions on both devices",
+      "status": "failed",
+      "estimate_minutes": 8,
       "workflows": [
-        "phosphor-conversation-live-qualification"
+        "phosphor-conversation-live-qualification",
+        "phosphor-conversation-live-qualification-r6"
       ],
-      "note": "0.4.72 recorded-input panel completed 29 cases. Main ambient silence and intentional repeat passed both; some direct/no-wake and follow-up cases failed. 0.4.73 adds positive evidence of address and a shorter native review path; exact deployed qualification next."
+      "note": "Latest recorded-input panel 21/21 complete, workstation 8/11 and Egg 6/10. Both passed directed arithmetic, requested quotation and three-turn schedule correction. Egg four unrelated-speech cases produced replies; workstation one unrelated reply and two timeouts. Full conversational-admission gate remains failed; model-level behavior needs further work."
     },
     {
       "id": "native-observatory",
       "title": "Surface all native activity and visual controls",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 10,
       "workflows": [
         "phosphor-runtime-observatory-coverage"
       ],
-      "note": "Memory and system lanes, unfiltered valid events, actual native clocks, paging, hue and brighter glow. Native GTK preview mapped and hue persistence verified. Installed candidate qualification pending."
+      "note": "Installed native Observatory with actual service, model, memory consolidation/encoding, task, voice and tool activity. Hue persisted, yellow-orange default and glow verified. Egg consolidation completed (17.16s); managed Prism episodic memory reports disabled."
     },
     {
       "id": "personality-controls",
       "title": "Native personality spectrum and affect guidance",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 8,
       "workflows": [
         "phosphor-personality-controls"
       ],
-      "note": "Continuous evil-to-horny spectrum, independent traits, optional custom personality direction. Dynamic prompt and existing native affect controls on Egg and managed Prism."
+      "note": "0.4.76 installed. Evil-to-Horny spectrum, six independent traits and custom direction; saved preferences loaded per turn and guide existing native affect cues. 117 targeted tests, including persistence and prompt integration, passed."
+    },
+    {
+      "id": "release-delivery",
+      "title": "Publish and restore both normal microphone services",
+      "status": "done",
+      "estimate_minutes": 4,
+      "workflows": [
+        "phosphor-runtime-release-delivery"
+      ],
+      "note": "Exact npm 0.4.76 public tarball byte-for-byte verified; both normal services and single registered tray indicators running; both source repos pushed."
     }
   ]
 }

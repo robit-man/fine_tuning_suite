@@ -375,7 +375,7 @@ class _Connection:
             if event.text:
                 await self._send_current(generation, {
                     "type": "response.text.final", "generation": generation, "text": event.text,
-                    **({"phase": "progress"} if event.calls else {}),
+                    **({"phase": "progress"} if event.calls or event.disposition == "progress" else {}),
                 })
             for call in event.calls:
                 if not await self._send_current(generation, {

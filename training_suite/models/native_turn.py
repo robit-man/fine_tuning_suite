@@ -33,7 +33,7 @@ class NativeToolCall:
 class NativeAssistantTurn:
     text: str
     calls: tuple[NativeToolCall, ...]
-    disposition: Literal["ignored", "intentional_repeat"] | None = None
+    disposition: Literal["ignored", "intentional_repeat", "progress"] | None = None
 
     def as_message(self) -> dict:
         return {

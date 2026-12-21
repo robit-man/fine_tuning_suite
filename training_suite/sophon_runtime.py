@@ -338,6 +338,14 @@ class NativeTurnRuntime:
         last_public_speech = None
         receipts_since_speech = 0
         failed_calls = set()
+
+        def public_speech_rendered(acknowledgment=None):
+            nonlocal last_public_speech, receipts_since_speech
+            last_public_speech = time.monotonic()
+            receipts_since_speech = 0
+            if acknowledgment:
+                history.append(NativeAssistantTurn(acknowledgment, (), disposition="progress").as_message())
+
         rounds = itertools.count() if max_tool_rounds is None else range(max_tool_rounds + 1)
         for round_index in rounds:
             if cancel.is_set():
@@ -367,9 +375,11 @@ class NativeTurnRuntime:
             with ExitStack() as resources:
                 continuing = None
                 if conversation_disposition and media is not None and (round_index == 0 or not self.progressive_speech):
-                    turn = self._complete_conversation_turn(
+                    turn = yield from self._complete_conversation_turn(
                         prompt, media, visible, prompt_audio_index, max_new_tokens, cancel, trace_round,
                         activity_observer, continued_task=round_index > 0, failed_calls=failed_calls,
+                        acknowledge=task_speech and round_index == 0, release=release, language=language,
+                        public_speech_rendered=public_speech_rendered,
                     )
                 elif (self.progressive_speech and speak and language == "en"
                         and (not defer_tool_speech or not definitions)):
@@ -462,8 +472,7 @@ class NativeTurnRuntime:
                             speech_failed = True
                         yield frame
                     if rendered_progress and task_speech and not cancel.is_set():
-                        last_public_speech = time.monotonic()
-                        receipts_since_speech = 0
+                        public_speech_rendered()
                         yield NativeSpeechSegmentDone()
                     # The caller can cancel playback and pending tools while either runs.
                     remaining = {future for _, future in pending if not future.done()}
@@ -514,11 +523,12 @@ class NativeTurnRuntime:
                     executor.shutdown(wait=False, cancel_futures=True)
 
     def _complete_conversation_turn(self, history, media, definitions, audio_index, max_new_tokens, cancel,
-                                    trace_decode, activity_observer=None, *, continued_task=False, failed_calls=()):
+                                    trace_decode, activity_observer=None, *, continued_task=False, failed_calls=(),
+                                    acknowledge=False, release=None, language="en", public_speech_rendered=None):
         """Resolve conversational intent before committing speech or any device action."""
         from sophon_harness.conversation_recovery import (
             CONTROL_GUIDANCE, CONTROL_TOOL, COPY_REPAIR, accumulated_reply, copied_caller_reply,
-            copied_previous_reply, intent_messages, resolve_disposition,
+            copied_previous_reply, intent_messages, repeated_reply_span, resolve_disposition,
         )
 
         prepare_media = getattr(self.backplane, "prepare_conversation_media", None)
@@ -536,13 +546,16 @@ class NativeTurnRuntime:
             message.get("role") == "assistant" and message.get("content") for message in history[:audio_index])
 
         classify_audio = getattr(self.backplane, "classify_conversation_audio", None)
+        acknowledgment = ""
 
         def assess(draft=None, *, acoustic=False, evidence_only=False):
+            nonlocal acknowledgment
             if not isinstance(caller, str) or not caller.strip() or cancel.is_set():
                 return None
             messages, choices = intent_messages(
                 history, audio_index, caller, draft, recent_room_speech=recent_room_speech,
                 structured=getattr(self.backplane, "structured_conversation_intent", False),
+                task_speech=acknowledge and draft is None and not evidence_only,
             )
             deliberate = bool(recent_room_speech) and not acoustic
             structured_options = ({"room_context": bool(recent_room_speech), "engaged_context": engaged_context,
@@ -579,6 +592,10 @@ class NativeTurnRuntime:
                     # decoder's tendency to reproduce the caller's waveform.
                     assessed = self._complete_turn(messages, None, [], None, 256, cancel)
                     decision = assessed.text.strip().casefold() if assessed is not None and not assessed.calls else None
+                if isinstance(decision, tuple) and len(decision) == 2 and decision[0] == "task":
+                    decision, words = decision
+                    if acknowledge and draft is None and isinstance(words, str):
+                        acknowledgment = words.strip()
                 decision = decision if decision in choices else None
             except (ValueError, RuntimeError, KeyError, TypeError) as error:
                 logger.warning("Native conversation assessment failed: %s", type(error).__name__)
@@ -609,8 +626,8 @@ class NativeTurnRuntime:
             confirmation = assess(acoustic=True)
             if confirmation in {"ignore", "repeat"}:
                 intent = confirmation
-            elif confirmation == "respond" and intent == "uncertain":
-                intent = "respond"
+            elif confirmation in {"respond", "task"} and intent == "uncertain":
+                intent = confirmation
             else:
                 intent = "uncertain"
         if cancel.is_set():
@@ -619,6 +636,31 @@ class NativeTurnRuntime:
             if can_suppress():
                 return NativeAssistantTurn("", (), disposition="ignored")
             intent = "uncertain" if recent_room_speech else "respond"
+
+        if intent == "task":
+            intent = "respond"
+            if acknowledgment and not recent_room_speech and not copied_caller_reply(acknowledgment, caller) and not repeated_reply_span(acknowledgment):
+                try:
+                    prelude = validate_visible_turn(NativeAssistantTurn(acknowledgment, (), disposition="progress"))
+                except ValueError:
+                    prelude = None
+                if prelude is not None:
+                    if (release is not None and not release()) or cancel.is_set():
+                        return None
+                    yield prelude
+                    rendered = False
+                    for frame in self._speech(prelude.text, language, cancel):
+                        if isinstance(frame, NativeSpeechFrame) and frame.pcm:
+                            rendered = True
+                        yield frame
+                    if rendered and not cancel.is_set():
+                        public_speech_rendered(prelude.text)
+                        yield NativeSpeechSegmentDone()
+                        history, audio_index = _with_system_notice(history, audio_index,
+                            "You have already said this acknowledgment aloud: " + json.dumps(prelude.text, ensure_ascii=False)
+                            + ". Continue the actual request and report new progress when useful.")
+            if cancel.is_set():
+                return None
 
         tools = definitions if continued_task else [*definitions, CONTROL_TOOL]
         guidance = ("Continue the current addressed request using its actual tool receipts. "
@@ -659,6 +701,7 @@ class NativeTurnRuntime:
                 else:
                     copied = (turn.disposition == "intentional_repeat" or copied_caller_reply(public_text, caller)
                               or accumulated_reply(public_text, caller, previous)
+                              or repeated_reply_span(public_text)
                               or any(copied_previous_reply(public_text, old_reply) for old_reply in previous_replies))
                     review_required = (copied or intent == "uncertain" or attempt > 0
                                        or (bool(turn.calls) and bool(recent_room_speech)))

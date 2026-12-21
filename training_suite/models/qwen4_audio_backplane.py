@@ -658,7 +658,12 @@ class Qwen4AudioBackplane:
         return turn.text.strip()
 
     def classify_conversation(self, messages, choices, *, cancelled, media=None, deliberate=False):
-        text = self._conversation_assessment(messages, cancelled=cancelled, media=media, deliberate=deliberate)
+        text = self._conversation_assessment(messages, cancelled=cancelled, media=media, deliberate=deliberate,
+                                              output_tokens=64 if "task" in choices else 32)
+        if text is not None and "task" in choices:
+            category, _, speech = text.partition("|")
+            if category.strip().casefold() == "task":
+                return "task", speech.strip()
         decision = text.casefold() if text is not None else None
         return decision if decision in choices else None
 

@@ -105,7 +105,7 @@ class PhosphorConversation:
                         ignored = True
                     if isinstance(event, (NativeAssistantTurn, NativeToolResult)):
                         receipts.append(event.as_message())
-                    if isinstance(event, NativeAssistantTurn) and event.text and not event.calls:
+                    if isinstance(event, NativeAssistantTurn) and event.text and not event.calls and event.disposition != "progress":
                         settled = True
                     if isinstance(event, NativeSpeechFailure):
                         speech_failed = True

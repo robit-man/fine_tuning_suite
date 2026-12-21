@@ -208,7 +208,8 @@ async def qualify(panel, receipt, workspace, sink, timeout):
                 output_generation = generation
             elif generation == active.get('latest_generation') and (
                     kind == 'client.playback_drained' or
-                    (kind == 'response.done' and event.get('status') not in {'ok', 'cancelled'})):
+                    (kind == 'response.done' and (event.get('status') not in {'ok', 'cancelled'}
+                     or event.get('reason') == 'conversation_ignored'))):
                 done.set()
 
         def finish(case, error):
@@ -223,7 +224,9 @@ async def qualify(panel, receipt, workspace, sink, timeout):
             initial_commit = clock('input.committed', final=False)
             raw = raw_by_generation.get(generation, bytearray())
             active['reply'] = active['replies_by_generation'].get(str(generation), [])
-            active.update(error=error, generated_pcm_seconds=len(raw) / (2 * SAMPLE_RATE),
+            ignored = any(event['type'] == 'response.done' and event.get('generation') == generation
+                          and event.get('reason') == 'conversation_ignored' for event in active['events'])
+            active.update(error=error, disposition='ignored' if ignored else None, generated_pcm_seconds=len(raw) / (2 * SAMPLE_RATE),
                           commit_to_first_pcm_s=first-commit if first and commit else None,
                           initial_commit_to_final_pcm_s=first-initial_commit if first and initial_commit else None,
                           commit_to_drain_s=drain-commit if drain and commit else None,
@@ -263,7 +266,18 @@ async def qualify(panel, receipt, workspace, sink, timeout):
                     offset += INPUT_FRAME_BYTES
                     deadline += INPUT_FRAME_BYTES / 32000
                     await asyncio.sleep(max(0, deadline-time.monotonic()))
-                error = None if done.is_set() and any(event['type'] == 'client.playback_drained' and event.get('generation') == active.get('latest_generation') for event in active['events']) else 'turn_timeout_or_failed_playback'
+                latest = active.get('latest_generation')
+                ignored = any(event['type'] == 'response.done' and event.get('generation') == latest
+                              and event.get('reason') == 'conversation_ignored' for event in active['events'])
+                drained = any(event['type'] == 'client.playback_drained' and event.get('generation') == latest
+                              for event in active['events'])
+                expected_ignore = case.get('expected_disposition') == 'ignored'
+                if ignored:
+                    error = None if expected_ignore and not raw_by_generation.get(latest) else 'unexpected_conversation_ignore'
+                elif drained:
+                    error = 'expected_conversation_ignore' if expected_ignore else None
+                else:
+                    error = 'turn_timeout_or_failed_playback'
                 finish(case, error)
                 if error:
                     failure = error

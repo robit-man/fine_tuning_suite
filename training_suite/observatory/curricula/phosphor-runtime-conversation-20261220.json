@@ -1,0 +1,38 @@
+{
+  "id": "phosphor-runtime-conversation-20261220",
+  "revision": 2,
+  "title": "Phosphor desktop recovery and conversational intent",
+  "goal": "Restore missing desktop indicators and qualify native conversational admission and copied-draft recovery on Egg and the workstation.",
+  "stages": [
+    {
+      "id": "tray-recovery",
+      "title": "Restore supervised desktop indicators",
+      "status": "running",
+      "estimate_minutes": 6,
+      "workflows": [
+        "phosphor-tray-recovery"
+      ],
+      "note": "Emergency tray hotfix restored both indicators and both registered with desktop notifier. Persistent user unit and autostart migration implemented; deployment and crash recovery pending."
+    },
+    {
+      "id": "semantic-recovery",
+      "title": "Native conversational disposition and copy recovery",
+      "status": "done",
+      "estimate_minutes": 18,
+      "workflows": [
+        "phosphor-conversation-disposition"
+      ],
+      "note": "Native conversation disposition, partial and repeated copy validation, and bounded unfinished history implemented. 154 targeted regression tests passed."
+    },
+    {
+      "id": "runtime-qualification",
+      "title": "Verify both deployed backplanes and publish",
+      "status": "running",
+      "estimate_minutes": 18,
+      "workflows": [
+        "phosphor-conversation-live-qualification"
+      ],
+      "note": "Frozen panel includes original incident PCM, original Talker ambient/direct questions, deliberate repetition, tool and follow-up tests. Deploy exact candidate and verify both tray supervisors."
+    }
+  ]
+}

@@ -395,6 +395,8 @@ class _Connection:
             }
             if event.error_code:
                 payload["error_code"] = event.error_code
+            if event.disposition == "ignored":
+                payload["reason"] = "conversation_ignored"
             await self._send_current(generation, payload)
         else:
             raise TypeError("unrecognized native acoustic event")

@@ -6,7 +6,7 @@ import json
 import re
 import uuid
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal
 
 MAX_ASSISTANT_TEXT_CHARS = 65_536
 
@@ -33,6 +33,7 @@ class NativeToolCall:
 class NativeAssistantTurn:
     text: str
     calls: tuple[NativeToolCall, ...]
+    disposition: Literal["ignored", "intentional_repeat"] | None = None
 
     def as_message(self) -> dict:
         return {

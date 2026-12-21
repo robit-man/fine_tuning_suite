@@ -70,6 +70,7 @@ class AcousticTurnDone:
     status: Literal["ok", "error"]
     error: str | None = None
     error_code: str | None = None
+    disposition: str | None = None
 
 
 @dataclass(frozen=True)
@@ -354,10 +355,10 @@ class AcousticTurnSession:
 
                 if isinstance(event, NativeAssistantTurn):
                     live_transcript.record("reply", generation=turn.generation, text=event.text,
-                                           tool_calls=[call.name for call in event.calls])
+                                           tool_calls=[call.name for call in event.calls], disposition=event.disposition)
                 else:
                     live_transcript.record("done", generation=turn.generation, status=event.status,
-                                           error=event.error, error_code=event.error_code)
+                                           error=event.error, error_code=event.error_code, disposition=event.disposition)
             self._changed.notify_all()
             return True
 
@@ -412,7 +413,7 @@ class AcousticTurnSession:
             return
         if self._await_commit(turn):
             self._trace(turn, "worker_done")
-            self._emit(turn, AcousticTurnDone("ok"))
+            self._emit(turn, AcousticTurnDone("ok", disposition="ignored" if "ignored" in observed else None))
 
     def _generate_events(self, turn: _Turn, media, gate, observed: set) -> bool:
         """Emit the turn's events; return False when the client stopped accepting them."""
@@ -421,6 +422,8 @@ class AcousticTurnSession:
             await_commit=gate,
         )) as events:
             for event in events:
+                if isinstance(event, NativeAssistantTurn) and event.disposition == "ignored":
+                    observed.add("ignored")
                 if self.turn_timing_trace_id is not None:
                     if isinstance(event, NativeAssistantTurn) and "first_reply" not in observed:
                         self._trace(turn, "first_reply")

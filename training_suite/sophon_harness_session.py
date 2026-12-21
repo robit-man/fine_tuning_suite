@@ -10,9 +10,9 @@ from training_suite.sophon_runtime import NativeSpeechFailure, NativeToolResult
 
 
 def phosphor_live_prompt(instructions: str) -> str:
-    from qwen_omni_adapters.context import live_call_system_prompt
+    from qwen_omni_adapters.context import context_text
 
-    return f"{live_call_system_prompt(engaged=True)}\n\n{instructions}"
+    return f"{context_text('prompts', 'live_call_system')}\n\n{instructions}"
 
 
 def phosphor_round_prompt(messages, visible_tools, audio_index):
@@ -68,11 +68,14 @@ class PhosphorConversation:
         released = False
         speech_failed = False
         completed = False
+        ignored = False
         try:
             with closing(self._run_turn(history, media=media, cancelled=cancelled, **options)) as events:
                 for event in events:
                     # The native runtime yields events only after the commit fence opens.
                     released = True
+                    if isinstance(event, NativeAssistantTurn) and event.disposition == "ignored":
+                        ignored = True
                     if isinstance(event, (NativeAssistantTurn, NativeToolResult)):
                         receipts.append(event.as_message())
                     if isinstance(event, NativeAssistantTurn) and event.text and not event.calls:
@@ -86,7 +89,7 @@ class PhosphorConversation:
             committed = gate.committed() if isinstance(gate, AcousticCommitGate) else released
             failed = not completed or not settled or speech_failed
             tool_receipts = any(message["role"] == "tool" for message in receipts)
-            if committed and (cancelled.is_set() or not failed or tool_receipts):
+            if committed and not ignored and (cancelled.is_set() or not failed or tool_receipts):
                 self._remember(user, media, receipts, cancelled, failed)
 
     def _history(self):
@@ -118,6 +121,14 @@ class PhosphorConversation:
             if feature is not None and feature.row_count <= self._visual_rows:
                 user["content"] = [{"type": feature.kind, "_projected_visual": feature.for_history()}]
                 visual_rows = feature.row_count
+        # Keep one unresolved request for a natural follow-up. Multiple canceled
+        # drafts with no observed tool results must not pile up as caller-only turns.
+        if self._turns and (cancelled.is_set() or failed) and not any(
+                message["role"] == "tool" for message in receipts):
+            prior, prior_cancelled, prior_failed, *_ = self._turns[-1]
+            if (prior_cancelled.is_set() or prior_failed) and not any(
+                    message["role"] == "tool" for message in prior):
+                self._turns.pop()
         self._turns.append(([user, *receipts], cancelled, failed, audio_rows, chars, visual_rows))
         while (sum(rows for _, _, _, rows, _, _ in self._turns) > self._audio_rows
                or sum(size for _, _, _, _, size, _ in self._turns) > self._receipt_chars

@@ -5,6 +5,7 @@ from __future__ import annotations
 import contextvars
 import itertools
 import json
+import logging
 import re
 import time
 from collections.abc import Callable, Iterator, Sequence
@@ -240,6 +241,7 @@ class NativeTurnRuntime:
         max_tool_rounds: int | None = 3,
         tool_timeout_s: float = 20.0,
         await_commit: Callable[[], bool] | None = None,
+        conversation_disposition: bool = False,
     ) -> Iterator[NativeAssistantTurn | NativeToolResult | NativeSpeechFrame | NativeSpeechFailure]:
         """Optionally hold the first validated reply for the application's commit decision."""
         if not messages or messages[-1].get("role") != "user":
@@ -298,7 +300,11 @@ class NativeTurnRuntime:
             trace_round = partial(trace_decode, round_index) if trace_decode is not None else None
             with ExitStack() as resources:
                 continuing = None
-                if (self.progressive_speech and speak and language == "en"
+                if conversation_disposition and media is not None and round_index == 0:
+                    turn = self._complete_conversation_turn(
+                        prompt, media, visible, prompt_audio_index, max_new_tokens, cancel, trace_round,
+                    )
+                elif (self.progressive_speech and speak and language == "en"
                         and (not defer_tool_speech or not definitions)):
                     turn, continuing = yield from self._complete_with_speech_prefix(
                         prompt, media, visible, prompt_audio_index, max_new_tokens, cancel, language, release, resources,
@@ -407,6 +413,44 @@ class NativeTurnRuntime:
                     if not finished:
                         cancel.set()
                     executor.shutdown(wait=False, cancel_futures=True)
+
+    def _complete_conversation_turn(self, history, media, definitions, audio_index, max_new_tokens, cancel,
+                                    trace_decode):
+        """Resolve conversational intent before committing speech or any device action."""
+        from sophon_harness.conversation_recovery import (
+            CONTROL_GUIDANCE, CONTROL_TOOL, COPY_REPAIR, accumulated_reply, copied_caller_reply, copied_previous_reply,
+            resolve_disposition,
+        )
+
+        tools = [*definitions, CONTROL_TOOL]
+        prompt, index = _with_system_notice(history, audio_index, CONTROL_GUIDANCE)
+        previous = next((message["content"] for message in reversed(history[:audio_index])
+                         if message.get("role") == "assistant" and message.get("content")), "")
+        for attempt in range(3):
+            if cancel.is_set():
+                return None
+            trace = trace_decode
+            if attempt and trace_decode is not None:
+                trace = lambda timing: trace_decode({**timing, "conversation_retry": attempt})
+            turn = self._complete_turn(prompt, media, tools, index, max_new_tokens, cancel, trace_decode=trace)
+            if turn is None or cancel.is_set():
+                return None
+            try:
+                turn = resolve_disposition(turn)
+            except NativeAssistantFormatError as error:
+                reason = str(error)
+            else:
+                caller = getattr(media, "transcript_evidence", None) or getattr(media, "user_text", None)
+                if turn.disposition or turn.calls or not (
+                        copied_caller_reply(turn.text, caller) or accumulated_reply(turn.text, caller, previous)
+                        or copied_previous_reply(turn.text, previous) or not turn.text.strip()):
+                    return turn
+                reason = "copied conversational draft" if turn.text.strip() else "empty conversational draft"
+            logging.getLogger(__name__).warning("Native conversation retry %d: %s", attempt + 1, reason)
+            if attempt == 2:
+                raise NativeAssistantFormatError(reason)
+            prompt, index = _with_system_notice(history, audio_index, CONTROL_GUIDANCE + "\n" + COPY_REPAIR)
+        return None
 
     def _complete_with_speech_prefix(
         self, history, media, definitions, audio_index, max_new_tokens, cancel, language, release, resources, speech_text,

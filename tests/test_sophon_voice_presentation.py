@@ -1045,3 +1045,10 @@ def test_shared_training_state_preserves_progress_without_exposing_local_jobs(mo
     assert list(state["workflows"]) == ["fit"] and not state["sources"]
     assert state["resources"]["ports"] == [{"port": 20871, "address": "Local service"}]
     assert state["resources"]["time"] == 96
+    from training_suite.observatory.dashboard import dashboard_view
+
+    compact = dashboard_view(state, {})
+    assert compact["runs"] == [{"id": "phosphor-voice", "title": "phosphor-voice", "running": 1, "waiting": 0}]
+    assert compact["pages"]["current"]["ids"] == ["fit"]
+    assert compact["workflows"]["fit"]["log"] == state["workflows"]["fit"]["log"]
+    assert "private-job" not in compact["workflows"]

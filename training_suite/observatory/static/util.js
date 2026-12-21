@@ -12,29 +12,36 @@ function esc(text) {
 }
 function cssVar(name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); }
 function duration(seconds) {
-  if (seconds == null) return "—";
+  if (seconds == null || !Number.isFinite(Number(seconds))) return "—";
   seconds = Math.max(0, Math.round(seconds));
-  if (seconds < 90) return seconds + "s";
-  if (seconds < 5400) return Math.round(seconds / 60) + "m";
-  return Math.floor(seconds / 3600) + "h" + String(Math.round((seconds % 3600) / 60)).padStart(2, "0") + "m";
+  const h = Math.floor(seconds / 3600), m = Math.floor(seconds % 3600 / 60), s = seconds % 60;
+  return h ? `${h}h ${String(m).padStart(2, "0")}m ${String(s).padStart(2, "0")}s`
+    : m ? `${m}m ${String(s).padStart(2, "0")}s` : `${s}s`;
+}
+function readPreference(key, fallback) {
+  try { return localStorage.getItem(key) ?? fallback; } catch { return fallback; }
+}
+function savePreference(key, value) {
+  try { localStorage.setItem(key, value); } catch { /* storage is optional */ }
+}
+const rendered = new WeakMap();
+function setHTML(element, html) {
+  if (rendered.get(element) === html) return;
+  element.innerHTML = html;
+  rendered.set(element, html);
 }
 function clock(t) { return new Date(t * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", second: "2-digit" }); }
 function mib(v) { return v == null ? "—" : v >= 1024 ? (v / 1024).toFixed(1) + " GiB" : Math.round(v) + " MiB"; }
 
-// A color follows its workflow for the life of the window (and across reloads), never its rank.
-const palette = JSON.parse(localStorage.getItem("observatory-colors") || "{}");
+// A stable color needs no ever-growing persistent workflow registry.
 function colorOf(workflowId) {
-  if (!(workflowId in palette)) {
-    const used = new Set(Object.values(palette));
-    const slot = SERIES.find(s => !used.has(s));
-    palette[workflowId] = slot || null;  // past eight: neutral, never a generated hue
-    localStorage.setItem("observatory-colors", JSON.stringify(palette));
-  }
-  return palette[workflowId] ? cssVar(palette[workflowId]) : cssVar("--neutral-a");
+  let hash = 0;
+  for (const char of String(workflowId)) hash = (Math.imul(31, hash) + char.charCodeAt(0)) >>> 0;
+  return cssVar(SERIES[hash % SERIES.length]);
 }
 function statusBadge(status) {
   const [color, icon, label] = STATUS[status] || STATUS.pending;
-  return `<span class="status"><b style="background:${cssVar(color)}"></b>${icon} ${esc(label)}</span>`;
+  return `<span class="status ${esc(status)}"><b style="background:${cssVar(color)}"></b>${icon} ${esc(label)}</span>`;
 }
 
 const tip = {
@@ -78,7 +85,7 @@ function sparkline(points, { width = 210, height = 48, color, max = null, format
     <line class="cross" x1="0" x2="0" y1="0" y2="${height}" stroke="#9c9c9c" stroke-width="1" opacity="0" vector-effect="non-scaling-stroke"/>
   </svg>`;
 }
-const FORMATS = { pct: v => Math.round(v) + "%", count: v => (+v).toFixed(0), rate: v => (+v).toFixed(2) + "/min", raw: v => String(+v.toFixed ? +v.toFixed(3) : v) };
+const FORMATS = { pct: v => Math.round(v) + "%", count: v => (+v).toFixed(0), rate: v => (+v).toFixed(2) + "/min", raw: v => Number.isFinite(Number(v)) ? String(+Number(v).toFixed(3)) : String(v) };
 document.addEventListener("mousemove", e => {
   const svg = e.target.closest && e.target.closest("svg.spark[data-points]");
   document.querySelectorAll("svg.spark .cross").forEach(l => { if (!svg || !svg.contains(l)) l.setAttribute("opacity", 0); });

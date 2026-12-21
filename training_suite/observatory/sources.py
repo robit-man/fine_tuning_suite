@@ -64,7 +64,12 @@ class Source:
             raise ValueError(f"unknown source type {spec.get('type')!r}")
         if not spec.get("workflow"):
             raise ValueError("a source needs a workflow id")
-        self.spec = spec
+        self.spec = dict(spec)
+        if spec["type"] == "process":
+            # Older process attachments used the regex-style pattern field.
+            self.spec["process"] = spec.get("process") or spec.get("pattern")
+            if not self.spec["process"]:
+                raise ValueError("a process source needs a process pattern")
         self.tail = Tail(spec["path"]) if spec["type"] in ("jsonl", "regex") else None
         self.pattern = re.compile(spec["pattern"]) if spec["type"] == "regex" else None
         self.counts = {"done": 0, "passed": 0, "failed": 0}
@@ -121,7 +126,7 @@ class Source:
                     changed = True
             event["status"] = status
         self.reported = True
-        if first and "done" in event:
+        if first and ("done" in event or spec["type"] == "process"):
             event["backfill"] = True
         if first and self.tail is not None and event.get("status") != "running":
             event["time"] = self.tail.modified
@@ -194,6 +199,10 @@ class Watcher(threading.Thread):
         spec = dict(spec)
         spec.setdefault("id", spec["workflow"] + ":" + spec["type"])
         source = Source(spec)
+        if spec["type"] == "process":
+            with self.store.lock:
+                previous = self.store.workflows.get(spec["workflow"], {})
+                source.ran = previous.get("status") in ("running", "done", "failed", "stale", "paused")
         with self.lock:
             self.sources[spec["id"]] = source
         if persist:

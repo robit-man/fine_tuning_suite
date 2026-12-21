@@ -833,3 +833,61 @@ def test_process_backed_validation_completes_at_its_count(tmp_path, monkeypatch)
     assert completed.poll() is None
     archived = Source(spec).poll()
     assert (archived["done"], archived["status"]) == (2, "done")
+
+
+def test_dashboard_large_archive_uses_bounded_searchable_pages():
+    from training_suite.observatory.dashboard import dashboard_view
+
+    store = Store()
+    store.curriculum({"id": "voice", "title": "Voice", "stages": [
+        {"id": str(i), "title": f"Stage {i}", "status": "done"} for i in range(1200)
+    ] + [{"id": "current", "title": "Current", "status": "running"},
+         {"id": "next", "title": "Next", "status": "planned", "estimate_minutes": 10}]})
+    store.curriculum({"id": "upload", "title": "Upload", "stages": [{"id": "upload", "title": "Upload"}]})
+    for i in range(6000):
+        store.report({"workflow": f"archived-{i}", "curriculum": "voice", "stage": str(i % 1200),
+                      "status": "done", "message": "Recorded result"})
+    store.report({"workflow": "eval", "curriculum": "voice", "stage": "current", "kind": "eval",
+                  "status": "running", "done": 1, "total": 10, "resources": ["gpu:1"]})
+    store.report({"workflow": "old-server", "curriculum": "voice", "stage": "0", "kind": "server", "status": "running"})
+    store.report({"workflow": "upload", "curriculum": "upload", "stage": "upload", "kind": "deploy", "status": "running"})
+    store.report({"workflow": "loose", "status": "running"})
+    state = {**store.view(), "resources": {}}
+    view = dashboard_view(state, {})
+    assert view["runs"][0]["id"] == "voice"
+    [voice] = view["curricula"]
+    assert voice["stage_counts"]["total"] == 1202 and voice["stage_counts"]["done"] == 1200
+    assert [s["id"] for s in voice["active_stages"]] == ["current"]
+    assert voice["next_stage"]["id"] == "next"
+    assert len(voice["stages"]) <= 20
+    assert view["pages"]["history"]["total"] == 6000
+    assert len(view["pages"]["history"]["ids"]) == 12
+    assert len(view["workflows"]) < 200
+    assert "upload" not in view["workflows"]
+    assert dashboard_view(state, {"run": "voice", "history_q": "archived-1234"})["pages"]["history"]["ids"] == ["archived-1234"]
+    assert dashboard_view(state, {"run": "voice", "history": "999999"})["pages"]["history"]["page"] == 499
+    assert dashboard_view(state, {"run": "upload"})["pages"]["current"]["ids"] == ["upload"]
+    assert dashboard_view(state, {"run": "__other__"})["pages"]["current"]["ids"] == ["loose"]
+    assert len(state["workflows"]) == 6004
+
+
+def test_process_monitor_accepts_legacy_pattern_and_recovers_after_restart(tmp_path, monkeypatch):
+    from training_suite.observatory.sources import Watcher
+
+    store = Store()
+    now = time.time() - 100
+    store.report({"workflow": "old-monitor", "status": "running", "time": now})
+    monkeypatch.setattr("training_suite.observatory.sources.alive", lambda pattern: False)
+    watcher = Watcher(store, tmp_path / "sources.json")
+    source_id = watcher.attach({"workflow": "old-monitor", "type": "process", "pattern": "^previous-worker$"})
+    event = watcher.sources[source_id].poll()
+    assert event["status"] == "done"
+    assert event["backfill"] is True
+    assert store.report(event)["status"] == "done"
+
+
+def test_duration_has_seconds_and_never_rounds_into_sixty_minutes():
+    from training_suite.observatory.summary import duration
+
+    assert duration(3599) == "59m 59s"
+    assert duration(3661) == "1h 01m 01s"

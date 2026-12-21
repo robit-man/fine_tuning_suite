@@ -8,12 +8,13 @@ import time
 def duration(seconds) -> str:
     if seconds is None:
         return "unknown"
-    seconds = int(seconds)
-    if seconds < 90:
-        return f"{seconds}s"
-    if seconds < 5400:
-        return f"{round(seconds / 60)}m"
-    return f"{seconds // 3600}h{round(seconds % 3600 / 60):02d}m"
+    hours, seconds = divmod(max(0, round(seconds)), 3600)
+    minutes, seconds = divmod(seconds, 60)
+    if hours:
+        return f"{hours}h {minutes:02d}m {seconds:02d}s"
+    if minutes:
+        return f"{minutes}m {seconds:02d}s"
+    return f"{seconds}s"
 
 
 def workflow_line(workflow: dict, *, show_eta: bool = True) -> str:

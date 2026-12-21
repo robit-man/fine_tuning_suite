@@ -2,52 +2,123 @@
 "use strict";
 let latest = null, hovered = null;
 let selectedRun = new URLSearchParams(location.search).get("run");
-let threadFrame = 0;
+let threadFrame = 0, receivedAt = 0;
+const pageQuery = {};
 const olderRun = document.getElementById("older-run"), newerRun = document.getElementById("newer-run");
+const runSelect = document.getElementById("run-select");
 
-function selectRun(offset) {
-  if (!latest) return;
-  const {curricula} = latest;
-  const index = Math.max(0, curricula.findIndex(c => c.id === selectedRun)) + offset;
-  if (!curricula[index]) return;
-  selectedRun = index === 0 ? null : curricula[index].id;
+function chooseRun(id) {
+  selectedRun = id;
+  for (const key of Object.keys(pageQuery)) delete pageQuery[key];
+  document.querySelectorAll("[data-search]").forEach(input => { input.value = ""; });
   const url = new URL(location.href);
-  if (selectedRun) url.searchParams.set("run", selectedRun);
+  if (id) url.searchParams.set("run", id);
   else url.searchParams.delete("run");
   history.pushState(null, "", url);
-  render(latest);
+  refresh();
   window.scrollTo(0, 0);
+}
+function selectRun(offset) {
+  if (!latest) return;
+  const index = latest.runs.findIndex(c => c.id === latest.curricula[0]?.id) + offset;
+  if (latest.runs[index]) chooseRun(latest.runs[index].id);
 }
 olderRun.addEventListener("click", () => selectRun(1));
 newerRun.addEventListener("click", () => selectRun(-1));
+runSelect.addEventListener("change", () => chooseRun(runSelect.value));
+document.getElementById("latest-run").addEventListener("click", () => chooseRun(null));
 addEventListener("popstate", () => {
   selectedRun = new URLSearchParams(location.search).get("run");
-  if (latest) render(latest);
+  refresh();
 });
 
-function render(state) {
-  latest = state;
-  const {curricula} = state;
-  const index = Math.max(0, curricula.findIndex(c => c.id === selectedRun));
-  const curriculum = curricula[index];
-  document.getElementById("run-navigation").hidden = curricula.length < 2;
-  olderRun.disabled = index >= curricula.length - 1;
-  newerRun.disabled = index === 0;
-  document.getElementById("run-position").textContent = `${index + 1} of ${curricula.length}`;
-  if (curriculum) {
-    const linked = new Set(curriculum.stages.flatMap(stage => stage.workflows || []));
-    const workflows = Object.fromEntries(Object.entries(state.workflows).filter(([id, workflow]) =>
-      workflow.curriculum === curriculum.id || linked.has(id)));
-    state = {...state, curricula: [curriculum], workflows};
+function renderPager(name, page) {
+  const el = document.getElementById(`pager-${name}`);
+  const count = Math.max(1, Math.ceil(page.total / page.size));
+  setHTML(el, count > 1 ? `<button data-page="${name}" data-value="${page.page - 1}" ${page.page <= 0 ? "disabled" : ""} aria-label="Previous ${name} page">←</button>
+    <span>${page.page * page.size + 1}–${Math.min(page.total, (page.page + 1) * page.size)} of ${page.total}</span>
+    <button data-page="${name}" data-value="${page.page + 1}" ${page.page + 1 >= count ? "disabled" : ""} aria-label="Next ${name} page">→</button>
+    <label class="page-jump">Page <input type="number" min="1" max="${count}" value="${page.page + 1}" data-jump="${name}" aria-label="${name} page number"> / ${count}</label>` : "");
+}
+document.addEventListener("click", event => {
+  const button = event.target.closest("button[data-page]");
+  if (!button || button.disabled) return;
+  pageQuery[button.dataset.page] = Number(button.dataset.value);
+  refresh();
+});
+document.addEventListener("change", event => {
+  if (!event.target.dataset.jump) return;
+  pageQuery[event.target.dataset.jump] = Math.max(0, Number(event.target.value) - 1);
+  refresh();
+});
+let searchTimeout;
+document.addEventListener("input", event => {
+  const section = event.target.dataset.search;
+  if (!section) return;
+  pageQuery[`${section}_q`] = event.target.value;
+  pageQuery[section] = 0;
+  clearTimeout(searchTimeout);
+  searchTimeout = setTimeout(refresh, 180);
+});
+
+// Older report servers still supply the complete shared snapshot. Keep their UI bounded as well.
+function legacyDashboard(state) {
+  const curricula = state.curricula;
+  const runs = curricula.map(c => ({id: c.id, title: c.title || c.id,
+    running: c.running.filter(i => state.workflows[i]?.status === "running").length,
+    waiting: c.running.filter(i => state.workflows[i]?.status === "waiting").length}));
+  const current = curricula.find(c => c.id === selectedRun) || curricula[0];
+  if (!current) return {...state, runs, pages: {}};
+  const c = {...current};
+  const linked = new Set(c.stages.flatMap(stage => stage.workflows || []));
+  const workflows = Object.fromEntries(Object.entries(state.workflows).filter(([id, w]) => w.curriculum === c.id || linked.has(id)));
+  const jobs = Object.values(workflows).sort((a, b) => (b.updated || 0) - (a.updated || 0));
+  const running = jobs.filter(w => w.status === "running"), waiting = jobs.filter(w => w.status === "waiting");
+  const active = new Set(running.filter(w => w.kind !== "server").map(w => w.id));
+  const currentStages = c.stages.filter(s => !["done", "failed", "skipped"].includes(s.status) && (s.workflows || []).some(id => active.has(id)));
+  const upcoming = c.stages.filter(s => ["planned", "pending", "waiting"].includes(s.status));
+  c.stage_counts = {total: c.stages.length};
+  for (const stage of c.stages) c.stage_counts[stage.status] = (c.stage_counts[stage.status] || 0) + 1;
+  c.active_stages = currentStages.slice(0, 4);
+  c.active_stage_count = currentStages.length;
+  const after = Math.max(-1, ...currentStages.map(s => c.stages.indexOf(s)));
+  c.next_stage = c.stages.slice(after + 1).find(s => ["planned", "pending"].includes(s.status));
+  c.active_estimates = currentStages.filter(s => s.estimated_workflow);
+  const stageIds = new Set(currentStages.concat(upcoming).map(s => s.id));
+  const liveStageIds = new Set(currentStages.map(s => s.id));
+  const ordered = currentStages.concat(upcoming.filter(s => !liveStageIds.has(s.id)), c.stages.slice().reverse().filter(s => !stageIds.has(s.id)));
+  const pages = {};
+  for (const [name, list, size] of [["current", running, 8], ["waiting", waiting, 8], ["history", jobs.filter(w => !["running", "waiting"].includes(w.status)), 12], ["stages", ordered, 20], ["feeds", jobs, 25]]) {
+    const search = String(pageQuery[`${name}_q`] || "").trim().toLowerCase();
+    const rows = search ? list.filter(w => [w.id, w.title, w.stage, w.note, w.status, w.via].join(" ").toLowerCase().includes(search)) : list;
+    const page = Math.max(0, Math.min(pageQuery[name] || 0, Math.max(0, Math.ceil(rows.length / size) - 1)));
+    const items = rows.slice(page * size, (page + 1) * size);
+    pages[name] = {ids: items.map(row => row.id), total: rows.length, page, size};
+    if (name === "stages") c.stages = items;
   }
+  return {...state, runs, curricula: [c], workflows, pages};
+}
+
+function render(state) {
+  if (!state.pages) state = legacyDashboard(state);
+  latest = state;
+  const index = Math.max(0, state.runs.findIndex(c => c.id === state.curricula[0]?.id));
+  document.getElementById("run-navigation").hidden = !state.runs.length;
+  olderRun.disabled = index >= state.runs.length - 1;
+  newerRun.disabled = index === 0;
+  document.getElementById("latest-run").disabled = !selectedRun;
+  document.getElementById("run-position").textContent = `${index + 1} / ${state.runs.length}`;
+  setHTML(runSelect, state.runs.map(c => `<option value="${esc(c.id)}">${esc(c.title)}${c.running ? ` · ${c.running} live` : c.waiting ? ` · ${c.waiting} waiting` : ""}</option>`).join(""));
+  runSelect.value = state.curricula[0]?.id || "";
   const claims = claimsOf(state);
   renderCurricula(state);
   renderWorkflows(state);
   renderGpus(state, claims);
-  renderPorts(state, claims);
-  renderSources(state);
+  if (document.getElementById("panel-ports").open) renderPorts(state, claims);
+  if (state.pages.feeds && document.getElementById("panel-feeds").open) renderSources(state);
   renderHost(state);
-  renderBroker(state);
+  if (document.getElementById("panel-broker").open) renderBroker(state);
+  document.getElementById("grid").hidden = false;
   updateHighlights();
   scheduleThreads();
 }
@@ -114,52 +185,68 @@ function highlightFrom(event) {
 document.addEventListener("mouseover", highlightFrom);
 document.addEventListener("focusin", highlightFrom);
 addEventListener("resize", scheduleThreads);
-new ResizeObserver(scheduleThreads).observe(document.getElementById("grid"));
-document.addEventListener("toggle", scheduleThreads, true);
+if (window.ResizeObserver) new ResizeObserver(scheduleThreads).observe(document.getElementById("grid"));
+document.addEventListener("toggle", event => {
+  if (event.target.matches(".panel") && latest) render(latest);
+  scheduleThreads();
+}, true);
 
-function connect() {
-  const live = document.getElementById("live"), text = document.getElementById("live-text");
-  const stream = new EventSource("/api/stream");
-  stream.onmessage = e => {
-    renderLive(JSON.parse(e.data));
-  };
-  stream.onerror = () => { live.classList.remove("on"); text.textContent = "reconnecting"; };
-}
-function renderLive(state) {
-  render(state);
-  const live = document.getElementById("live"), text = document.getElementById("live-text");
-  const current = state.resources.time > 0 && state.time - state.resources.time < 20;
-  live.classList.toggle("on", current);
-  text.textContent = current ? "live" : "resource data delayed";
-}
+// One bounded request at a time. A slow or failed connection retains the last working view.
 const mirrorPath = document.documentElement.dataset.observatoryState;
-async function pollMirror() {
-  const live = document.getElementById("live"), text = document.getElementById("live-text");
+let requestNumber = 0, pollingTimer, controller;
+const live = document.getElementById("live"), liveText = document.getElementById("live-text");
+const notice = document.getElementById("connection-notice");
+async function refresh() {
+  const number = ++requestNumber;
+  clearTimeout(pollingTimer);
+  if (controller) controller.abort();
+  controller = new AbortController();
+  const timeout = setTimeout(() => { if (number === requestNumber) controller.abort(); }, 10000);
   try {
-    const response = await fetch(mirrorPath, {cache: "no-store", signal: AbortSignal.timeout(6000)});
-    if (!response.ok) throw new Error("Observatory state unavailable");
-    renderLive(await response.json());
-  } catch {
+    const url = new URL(mirrorPath || "/api/dashboard", location.href);
+    if (mirrorPath) url.searchParams.set("view", "dashboard");
+    if (selectedRun) url.searchParams.set("run", selectedRun);
+    for (const [key, value] of Object.entries(pageQuery)) url.searchParams.set(key, value);
+    const response = await fetch(url, {cache: "no-store", signal: controller.signal});
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    const state = await response.json();
+    if (number !== requestNumber) return;
+    if (!state.curricula || !state.workflows || !state.resources) throw new Error("Invalid state response");
+    render(state);
+    receivedAt = performance.now();
+    const current = state.resources.time > 0 && state.time - state.resources.time < 20;
+    live.classList.toggle("on", current);
+    liveText.textContent = current ? "live" : "resource data delayed";
+    notice.hidden = true;
+  } catch (error) {
+    if (number !== requestNumber) return;
     live.classList.remove("on");
-    text.textContent = "reconnecting";
+    liveText.textContent = "reconnecting";
+    notice.hidden = false;
+    notice.textContent = `Observatory update failed (${error.message || error.name}). ${latest ? "Showing the last received state. " : ""}Retrying automatically…`;
   } finally {
-    setTimeout(pollMirror, 1500);
+    clearTimeout(timeout);
+    if (number === requestNumber) pollingTimer = setTimeout(refresh, 1500);
   }
 }
-setInterval(() => {
+function tick() {
   document.getElementById("clock").textContent = new Date().toLocaleTimeString();
-}, 1000);
-if (mirrorPath) pollMirror();
-else fetch("/api/state").then(r => r.json()).then(render).finally(connect);
+  if (!latest) return;
+  const now = latest.time + (performance.now() - receivedAt) / 1000;
+  document.querySelectorAll("[data-age]").forEach(el => { el.textContent = duration(now - Number(el.dataset.age)); });
+}
+setInterval(tick, 1000);
+tick();
+refresh();
 
 // Interface scale: + / - buttons and Ctrl +, Ctrl -, Ctrl 0; remembered between sessions.
 const SCALES = [0.6, 0.7, 0.8, 0.9, 1, 1.1, 1.25, 1.4, 1.6, 1.8, 2];
-let scale = +(localStorage.getItem("observatory-scale") || 1);
+let scale = Number(readPreference("observatory-scale", "1")) || 1;
 function applyScale(next) {
   scale = SCALES.reduce((a, b) => Math.abs(b - next) < Math.abs(a - next) ? b : a);
   document.documentElement.style.zoom = scale;
   document.getElementById("zoom-level").textContent = Math.round(scale * 100) + "%";
-  localStorage.setItem("observatory-scale", scale);
+  savePreference("observatory-scale", scale);
   scheduleThreads();
 }
 function stepScale(direction) { applyScale(SCALES[Math.max(0, Math.min(SCALES.length - 1, SCALES.indexOf(scale) + direction))]); }

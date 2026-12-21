@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import sys
 import time
@@ -79,4 +80,6 @@ def launch(window: bool = True) -> dict:
                          stderr=log, stdin=subprocess.DEVNULL, start_new_session=True,
                          env={**os.environ, "PYTHONPATH": str(REPO)})
         opened = True
+    if up and window and window_open() and os.environ.get("DISPLAY") and shutil.which("wmctrl"):
+        subprocess.run(["wmctrl", "-a", "Fine-tuning observatory"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     return {"daemon": up, "url": paths.base_url(), "window": window_open() or opened}

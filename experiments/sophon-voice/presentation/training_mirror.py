@@ -7,6 +7,7 @@ from time import monotonic
 from aiohttp import ClientError, ClientSession, ClientTimeout, web
 
 from training_suite.observatory.paths import base_url
+from training_suite.observatory.dashboard import dashboard_view
 
 
 CURRICULA = {"phosphor-voice", "phosphor-prism-computer-use", "phosphor-harness-capabilities"}
@@ -103,6 +104,7 @@ class TrainingMirror:
                     self.updated = monotonic()
                 except (ClientError, TimeoutError, ValueError, KeyError, TypeError):
                     raise web.HTTPServiceUnavailable(text="The local Observatory is unavailable") from None
-        response = web.json_response(self.data, headers={"Cache-Control": "private, no-store"})
+        data = dashboard_view(self.data, request.query) if request.query.get("view") == "dashboard" else self.data
+        response = web.json_response(data, headers={"Cache-Control": "private, no-store"})
         response.enable_compression()
         return response

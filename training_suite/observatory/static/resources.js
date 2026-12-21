@@ -32,6 +32,7 @@ function renderGpus(state, claims) {
   const gpus = (state.resources.gpus || []).filter(g => !scoped || claims["gpu:" + g.index] || claims["gpu:" + g.uuid] ||
     g.leases.some(lease => claims["lease:" + lease.owner]));
   const el = document.getElementById("gpus");
+  document.getElementById("gpu-live-count").textContent = `${gpus.length} in scope`;
   if (!gpus.length) {
     el.innerHTML = `<div class="empty">${scoped ? "This run has no active GPU claims." : "No GPUs visible."}</div>`;
     return;
@@ -78,6 +79,7 @@ function renderGpus(state, claims) {
       <div class="gpu-head"><span class="gpu-idx">GPU ${g.index}</span><span class="gpu-name">${esc(g.name)}</span>
         <span class="gpu-num">${mib(g.used_mib)} / ${mib(g.total_mib)} · ${g.util ?? "—"}% · ${g.temp ?? "—"}°C${g.power ? " · " + Math.round(g.power) + " W" : ""}</span></div>
       <div class="vram">${segments.join("")}</div>
+      <div class="util-meter"><span>Compute</span><div><i style="width:${Math.min(100, Math.max(0, g.util || 0))}%"></i></div><b>${g.util ?? "—"}%</b></div>
       <div class="legend">${legend || "<span>No leases held by this run</span>"}${sharedLegend}${ollamaLegend}</div>${room}
       <div class="gpu-foot"><div class="procs">${procs}</div>${sparkline(history, { width: 220, height: 44, color: tone, max: 100, label: "utilization", format: FORMATS.pct })}</div>
     </div>`;
@@ -109,7 +111,7 @@ document.addEventListener("click", e => {
 function renderSources(state) {
   const el = document.getElementById("sources");
   const now = state.time;
-  const rows = Object.values(state.workflows).sort((a, b) => (b.updated || 0) - (a.updated || 0)).map(w => {
+  const rows = (state.pages.feeds.ids || []).map(id => state.workflows[id]).filter(Boolean).map(w => {
     const age = w.updated ? duration(now - w.updated) + " ago" : "never";
     const quiet = ["running", "waiting"].includes(w.status) && now - (w.updated || 0) > 600;
     return `<tr class="${quiet ? "quiet" : ""}"><td><i class="sw" style="background:${colorOf(w.id)}"></i>${esc(w.id)}</td>
@@ -128,6 +130,7 @@ python -m training_suite.observatory push run-1 curriculum=CUR stage=STAGE done=
 # stages and the plan
 python -m training_suite.observatory stage CUR STAGE status=done note="..."
 # MCP: observe_attach, observe_report, observe_stage, observe_fit · README: training_suite/observatory/README.md</pre></details>`;
+  renderPager("feeds", state.pages.feeds);
 }
 
 function renderHost(state) {

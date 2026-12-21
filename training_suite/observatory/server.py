@@ -18,8 +18,10 @@ import signal
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qsl, urlsplit
 
 from training_suite.observatory import paths
+from training_suite.observatory.dashboard import dashboard_view
 from training_suite.observatory.resources import Probe
 from training_suite.observatory.sources import Watcher
 from training_suite.observatory.store import Store
@@ -133,6 +135,8 @@ def handler(observatory: Observatory):
                 return self._json({"ok": True, "service": "fine-tuning-observatory"})
             if route == "/api/state":
                 return self._json(observatory.state())
+            if route == "/api/dashboard":
+                return self._json(dashboard_view(observatory.state(), dict(parse_qsl(urlsplit(self.path).query))))
             if route == "/api/stream":
                 return self._stream()
             name = "index.html" if route in ("/", "/index.html") else route.removeprefix("/static/")

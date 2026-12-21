@@ -2,52 +2,48 @@
 "use strict";
 
 function renderCurricula(state) {
-  const el = document.getElementById("curricula");
-  const stages = document.getElementById("curriculum-stages");
+  const el = document.getElementById("curricula"), stages = document.getElementById("curriculum-stages");
   const current = state.curricula[0];
   if (!current) {
-    el.innerHTML = `<div class="empty">No curriculum yet.</div>`;
-    stages.innerHTML = "";
+    setHTML(el, `<div class="empty">No curriculum yet.</div>`);
+    setHTML(stages, "");
     return;
   }
-  el.innerHTML = curriculumCard(current, state.workflows);
+  const expandedNotes = new Set([...el.querySelectorAll("details[data-stage-note][open]")].map(node => node.dataset.stageNote));
+  setHTML(el, curriculumCard(current, state.workflows));
+  el.querySelectorAll("details[data-stage-note]").forEach(node => { node.open = expandedNotes.has(node.dataset.stageNote); });
+  const counts = current.stage_counts;
+  document.getElementById("stage-count").textContent = `${counts.total} stages`;
+  if (!document.getElementById("panel-stages").open) return;
   const targets = (current.targets || []).map(t => `<div class="target"><div class="k">${esc(t.name)}</div>
       <div class="v">${esc(t.target)}</div><div class="c">${esc(t.current || "")}</div></div>`).join("");
-  stages.innerHTML = `${targets ? `<div class="targets">${targets}</div>` : ""}
-    <div class="rail">${current.stages.map((stage, index) => stageRow(stage, index, state)).join("")}</div>`;
+  setHTML(stages, `${targets ? `<div class="targets">${targets}</div>` : ""}
+    <div class="rail">${current.stages.map((stage, index) => stageRow(stage, index + state.pages.stages.page * state.pages.stages.size, state)).join("") || '<div class="empty">No matching stages.</div>'}</div>`);
+  renderPager("stages", state.pages.stages);
 }
 
 function curriculumCard(c, workflows) {
-  const done = c.stages.filter(s => s.status === "done").length;
-  const skipped = c.stages.filter(s => s.status === "skipped").length;
-  const complete = done + skipped === c.stages.length && !c.running.length;
-  const remaining = c.remaining_seconds > 0 ? duration(c.remaining_seconds) : "";
+  const {done = 0, skipped = 0, failed = 0, total = 0} = c.stage_counts;
+  const complete = total > 0 && done + skipped === total && !c.running.length;
   const running = c.running.map(id => workflows[id]).filter(w => w?.status === "running");
   const measured = Math.max(0, ...running.map(w => w.eta_seconds || 0));
-  const measuredWork = !remaining && measured > 0;
-  const activeEstimate = remaining || (measuredWork ? duration(measured) : "ETA unavailable");
-  const heading = complete ? "Run ended" : c.running.length ? activeEstimate : "Clock stopped";
-  const progress = [`${done}/${c.stages.length} stages done`];
-  if (skipped) progress.push(`${skipped} skipped`);
-  if (remaining && c.running.length) progress.push(c.remaining_complete ? "estimated time to goal" : "partial estimate");
-  if (measuredWork) progress.push("active work estimate");
-  const split = [c.measured_seconds && `${duration(c.measured_seconds)} measured`,
-    c.planned_seconds && `${duration(c.planned_seconds)} planned`].filter(Boolean).join(" · ");
-  const active = new Set(c.running);
-  const current = c.stages.filter(stage => (stage.workflows || []).some(id => active.has(id)));
-  const next = !complete && !current.length && c.stages.find(s => s.status === "waiting" || s.status === "planned" || s.status === "pending");
-  const displayed = current.length ? current : next ? [next] : [];
+  const remaining = c.remaining_seconds > 0 ? c.remaining_seconds : measured;
+  const heading = complete ? "Run ended" : running.length ? (remaining ? duration(remaining) : "ETA unavailable") : "Clock stopped";
   const queued = c.running.length - running.length;
-  const counts = [running.length && `${running.length} running`, queued && `${queued} waiting`].filter(Boolean).join(" · ");
-  const activity = counts ? `<div class="moving">${counts}</div>`
-    : complete ? "" : `<div class="idle">Idle${c.idle_since ? " since " + clock(c.idle_since) : ""}</div>`;
+  const progress = total ? `${done} / ${total} stages done` : "";
+  const displayed = c.active_stages || [];
+  const next = c.next_stage;
+  const completion = total ? 100 * (done + skipped) / total : 0;
   return `<section class="card curriculum" data-curriculum="${esc(c.id)}">
     <div class="cur-head"><div><h1 class="cur-title">${esc(c.title)}</h1><p class="cur-goal">${esc(c.goal || "")}</p></div>
-      <div class="hero"><div class="n">${esc(heading)}</div>
-        <div class="l">${progress.join(" · ")}</div>
-        ${split ? `<div class="l">${esc(split)}${!c.remaining_complete ? " · some stages unestimated" : ""}</div>` : ""}
-        ${activity}</div></div>
-    ${displayed.map(stage => `<div class="next-stage"><b>${current.length ? "Current stage" : "Next stage"}</b> ${esc(stage.title)}${stage.note ? `<div>${esc(stage.note)}</div>` : ""}</div>`).join("")}
+      <div class="hero"><div class="l hero-label">${running.length && remaining ? (c.remaining_complete ? "Estimated time to goal" : "Time to goal · partial estimate") : "Run state"}</div>
+        <div class="n">${esc(heading)}</div>
+        <div class="hero-counts">${running.length ? `<span class="moving"><i class="live-point"></i>${running.length} running</span>` : ""}${queued ? `<span class="queued">${queued} waiting</span>` : ""}</div></div></div>
+    ${running.length && remaining ? `<div class="eta-breakdown"><div><span>Measured work</span><strong>${duration(c.measured_seconds || measured)}</strong></div><div><span>Planned work</span><strong>${duration(c.planned_seconds || 0)}</strong></div></div>` : ""}
+    ${total ? `<div class="completion-head"><span>${progress}</span><span>${skipped ? `${skipped} skipped · ` : ""}${failed ? `${failed} failed · ` : ""}${completion.toFixed(1)}% done or skipped</span></div><div class="completion-track"><i style="width:${completion}%"></i></div>` : ""}
+    ${displayed.map(stage => `<div class="next-stage"><b><i class="live-point"></i> Current stage</b><div class="stage-title">${esc(stage.title)}</div>${stage.note ? `<details class="stage-notes" data-stage-note="${esc(stage.id)}"><summary>Stage notes</summary><div class="stage-description">${esc(stage.note)}</div></details>` : ""}</div>`).join("")}
+    ${c.active_stage_count > displayed.length ? `<p class="stage-description">${c.active_stage_count - displayed.length} more active stages in Curriculum stages.</p>` : ""}
+    ${!complete && next ? `<div class="next-stage upcoming"><b>Next planned stage</b><div class="stage-title">${esc(next.title)}</div>${next.estimate_minutes ? `<div class="stage-description">Estimated ${duration(next.estimate_minutes * 60)}</div>` : ""}</div>` : ""}
   </section>`;
 }
 
@@ -55,9 +51,9 @@ function stageRow(stage, index, state) {
   const status = stage.status || "pending";
   const [, icon] = STATUS[status] || STATUS.pending;
   const linked = (stage.workflows || []).map(id => state.workflows[id]).filter(Boolean);
-  const bars = linked.filter(w => w.total).map(w => {
+  const bars = linked.filter(w => w.total).slice(0, 8).map(w => {
     const pct = Math.min(100, (100 * (w.done || 0)) / w.total);
-    return `<div class="mini" data-tip="<b>${esc(w.title)}</b> ${w.done || 0}/${w.total} ${esc(w.unit || "")}"><i style="width:${pct}%;background:${colorOf(w.id)}"></i></div>`;
+    return `<div class="mini" data-tip="${esc(`<b>${esc(w.title)}</b> ${w.done || 0}/${w.total} ${esc(w.unit || "")}`)}"><i style="width:${pct}%;background:${colorOf(w.id)}"></i></div>`;
   }).join("");
   let eta = "";
   if (status === "done") eta = stage.actual_seconds != null
@@ -72,24 +68,25 @@ function stageRow(stage, index, state) {
 }
 
 function renderWorkflows(state) {
-  const el = document.getElementById("workflows");
-  const focused = document.activeElement?.closest("#workflows .workflow")?.dataset.workflow;
-  const history = document.getElementById("workflow-history");
-  const list = Object.values(state.workflows).sort((a, b) => (b.updated || 0) - (a.updated || 0));
-  const jobs = list.filter(w => w.kind !== "server");
-  const running = jobs.filter(w => w.status === "running");
-  const waiting = jobs.filter(w => w.status === "waiting");
-  const active = [...running, ...waiting];
-  const featured = active.length ? active : jobs.slice(0, 1);
-  const featuredIds = new Set(featured.map(w => w.id));
-  const estimates = new Map(state.curricula.flatMap(c => c.stages
+  const active = state.pages.current, waiting = state.pages.waiting, history = state.pages.history;
+  if (!active) return;
+  const estimates = new Map(state.curricula.flatMap(c => (c.active_estimates || [])
     .filter(s => ["revised-estimate", "revised-live"].includes(s.eta_kind) && s.estimated_workflow)
     .map(s => [s.estimated_workflow, s])));
-  document.getElementById("current-work-title").textContent = active.length ? "Current work" : "Latest activity";
-  el.innerHTML = featured.map(w => workflowCard(w, state.time, true, estimates.get(w.id))).join("") || `<div class="empty">No work reported for this run.</div>`;
-  history.innerHTML = list.filter(w => !featuredIds.has(w.id)).map(w => workflowCard(w, state.time)).join("") ||
-    `<div class="empty">No earlier workflow reports for this run.</div>`;
-  if (focused) el.querySelector(`[data-workflow="${CSS.escape(focused)}"]`)?.focus({preventScroll: true});
+  document.getElementById("current-count").textContent = `${active.total} running`;
+  document.getElementById("current-signal").classList.toggle("active", active.total > 0);
+  document.getElementById("waiting-count").textContent = waiting.total;
+  document.getElementById("history-count").textContent = history.total;
+  document.getElementById("feed-count").textContent = state.pages.feeds.total;
+  const groups = [["current", "workflows", active, "No active workflows for this run."],
+    ["waiting", "waiting-workflows", waiting, "Nothing waiting."],
+    ["history", "workflow-history", history, "No matching workflow reports."]];
+  for (const [name, id, page, empty] of groups) {
+    if (!document.getElementById(`panel-${name}`).open) continue;
+    setHTML(document.getElementById(id), page.ids.map(i => state.workflows[i]).filter(Boolean)
+      .map(w => workflowCard(w, state.time, name === "current", estimates.get(w.id))).join("") || `<div class="empty">${empty}</div>`);
+    renderPager(name, page);
+  }
 }
 
 function workflowCard(w, now, featured = false, stageEstimate) {
@@ -109,8 +106,8 @@ function workflowCard(w, now, featured = false, stageEstimate) {
     ? `<span>pass <b>${w.passed}/${w.passed + (w.failed || 0)}</b></span>` : "";
   const eta = w.status === "running" ? workflowEta(w, stageEstimate) : "";
   const rate = w.status === "running" && w.per_minute ? `<span><b>${w.per_minute.toFixed(2)}</b>/min</span>` : "";
-  const age = w.updated ? `<span>updated <b>${duration(now - w.updated)}</b> ago</span>` : "";
-  const progress = total ? `<span><b>${done}</b>/${total} ${esc(w.unit || "")}</span>` : done ? `<span><b>${done}</b> ${esc(w.unit || "")}</span>` : "";
+  const age = w.updated ? `<span>updated <b data-age="${w.updated}">${duration(now - w.updated)}</b> ago</span>` : "";
+  const progress = total ? `<span><b>${done}</b>/${total} ${esc(w.unit || "")}</span><span class="progress-percent">${(100 * done / total).toFixed(1)}%</span>` : done ? `<span><b>${done}</b> ${esc(w.unit || "")}</span>` : "";
   const throughput = (w.history || []).length > 1 ? sparkline(w.history, { color, label: "done", format: FORMATS.count }) : metricSpark(w, color);
   const messages = w.log || [];
   const last = messages[messages.length - 1];
@@ -119,10 +116,10 @@ function workflowCard(w, now, featured = false, stageEstimate) {
   const body = (featured ? latest : `<div class="log">${log}</div>`) + throughput;
   const feed = `<div class="feed" title="${esc(w.via || "push")}">fed by ${esc(w.via || "push")}${w.agent ? " · " + esc(w.agent) : ""}</div>`;
   const chips = (w.resources || []).map(r => `<span class="chip" data-resource="${esc(r)}">${esc(r)}</span>`).join("");
-  return `<div class="card workflow" data-workflow="${esc(w.id)}" style="--hl:${color}"${featured ? ' tabindex="0"' : ""}>
+  return `<div class="card workflow ${esc(w.status)}" data-workflow="${esc(w.id)}" style="--hl:${color}"${featured ? ' tabindex="0"' : ""}>
     <div class="wf-head"><span class="swatch" style="background:${color}"></span><span class="wf-title">${esc(w.title || w.id)}</span>${statusBadge(w.status)}</div>
     <div class="wf-id">${esc(w.id)}${w.stage ? " · " + esc(w.stage) : ""}${w.kind ? " · " + esc(w.kind) : ""}</div>
-    ${total ? `<div class="progress">${bar}</div>` : ""}
+    ${total ? `<div class="progress">${bar}</div>` : w.status === "running" ? `<div class="progress indeterminate"><i></i></div>` : ""}
     <div class="stats">${progress}${passRate}${rate}${eta}${age}</div>
     ${body ? `<div class="wf-body">${body}</div>` : ""}
     ${feed}${chips ? `<div class="chips">${chips}</div>` : ""}</div>`;

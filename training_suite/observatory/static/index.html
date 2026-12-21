@@ -18,42 +18,57 @@
   </div>
   <div class="clock" id="clock"></div>
 </header>
+<div id="connection-notice" class="connection-notice" role="status">Connecting to the observatory…</div>
 <nav class="run-navigation" id="run-navigation" aria-label="Run history" hidden>
   <button id="older-run" type="button" aria-label="Older run" title="Older run" disabled>&larr;</button>
+  <label class="run-picker"><span class="visually-hidden">Select run</span><select id="run-select"></select></label>
   <span id="run-position" aria-live="polite"></span>
   <button id="newer-run" type="button" aria-label="Newer run" title="Newer run" disabled>&rarr;</button>
+  <button id="latest-run" type="button" title="Follow the most active run">Live run</button>
 </nav>
-<main class="grid" id="grid">
+<main class="grid" id="grid" hidden>
   <svg class="threads" id="threads" aria-hidden="true"></svg>
   <section class="col left">
     <div id="curricula"></div>
-    <details class="panel" open>
-      <summary id="current-work-title">Current work</summary>
+    <details class="panel" open id="panel-current">
+      <summary><span class="section-title"><span class="activity-signal" id="current-signal" aria-hidden="true"></span> <span id="current-work-title">Current work</span><span class="section-count" id="current-count"></span></span></summary>
       <div id="workflows" class="workflows"></div>
+      <div id="pager-current" class="pager"></div>
     </details>
-    <details class="panel">
-      <summary>Curriculum stages</summary>
+    <details class="panel" id="panel-waiting">
+      <summary>Waiting <span id="waiting-count" class="section-count"></span></summary>
+      <div id="waiting-workflows" class="workflows"></div>
+      <div id="pager-waiting" class="pager"></div>
+    </details>
+    <details class="panel" id="panel-stages">
+      <summary>Curriculum stages <span id="stage-count" class="section-count"></span></summary>
+      <div class="section-tools"><input type="search" id="search-stages" data-search="stages" placeholder="Find stage…" aria-label="Find stage"></div>
       <div id="curriculum-stages" class="card curriculum-stages"></div>
+      <div id="pager-stages" class="pager"></div>
     </details>
-    <details class="panel">
-      <summary>Workflow history</summary>
+    <details class="panel" id="panel-history">
+      <summary>Workflow history <span id="history-count" class="section-count"></span></summary>
+      <div class="section-tools"><input type="search" id="search-history" data-search="history" placeholder="Find workflow…" aria-label="Find workflow"></div>
       <div id="workflow-history" class="workflows"></div>
+      <div id="pager-history" class="pager"></div>
     </details>
   </section>
   <section class="col right">
-    <details class="panel" open>
-      <summary>Accelerators</summary>
+    <details class="panel" open id="panel-gpus">
+      <summary>Accelerators <span id="gpu-live-count" class="section-count"></span></summary>
       <div id="gpus" class="gpus"></div>
     </details>
-    <details class="panel">
+    <details class="panel" id="panel-ports">
       <summary>Listening ports</summary>
       <div id="ports" class="ports"></div>
     </details>
-    <details class="panel">
-      <summary>Feeds</summary>
+    <details class="panel" id="panel-feeds">
+      <summary>Feeds <span id="feed-count" class="section-count"></span></summary>
+      <div class="section-tools"><input type="search" id="search-feeds" data-search="feeds" placeholder="Find feed…" aria-label="Find feed"></div>
       <div id="sources" class="sources"></div>
+      <div id="pager-feeds" class="pager"></div>
     </details>
-    <details class="panel">
+    <details class="panel" id="panel-broker">
       <summary>Host broker &amp; Ollama</summary>
       <div id="broker" class="card broker"></div>
     </details>

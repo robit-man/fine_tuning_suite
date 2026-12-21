@@ -29,11 +29,22 @@ def main() -> None:
     view.get_settings().set_enable_developer_extras(True)
     view.load_uri(paths.base_url())
 
-    def retry(*_):  # the daemon may still be starting; keep trying instead of showing an error page
-        GLib.timeout_add_seconds(2, lambda: view.load_uri(paths.base_url()) and False)
+    retry_source = None
+
+    def reload_page():
+        nonlocal retry_source
+        retry_source = None
+        view.load_uri(paths.base_url())
+        return GLib.SOURCE_REMOVE
+
+    def retry(*_):  # Recover if the daemon or embedded web process dies.
+        nonlocal retry_source
+        if retry_source is None:
+            retry_source = GLib.timeout_add_seconds(2, reload_page)
         return True
 
     view.connect("load-failed", retry)
+    view.connect("web-process-terminated", retry)
     window.add(view)
     window.connect("destroy", Gtk.main_quit)
     window.show_all()

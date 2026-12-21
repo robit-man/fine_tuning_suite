@@ -224,11 +224,14 @@ class Store:
         stages, measured, planned, known = [], 0.0, 0.0, True
         running_total = running_measured = 0.0
         active = [w for w in workflows.values() if w.get("curriculum") == curriculum["id"]]
+        by_stage = {}
+        for workflow in active:
+            by_stage.setdefault(workflow.get("stage"), []).append(workflow["id"])
         for stage in curriculum.get("stages", []):
             stage = dict(stage)
             stage_measured, stage_planned = 0.0, 0.0
             ids = list(dict.fromkeys(list(stage.get("workflows") or []) +
-                                     [w["id"] for w in active if w.get("stage") == stage["id"]]))
+                                     by_stage.get(stage["id"], [])))
             linked = [workflows[w] for w in ids if w in workflows]
             progress = [w for w in linked if w.get("kind") != "server"]
             status_workflows = progress or linked

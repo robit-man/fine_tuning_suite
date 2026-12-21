@@ -4,6 +4,7 @@ import hashlib
 import json
 from pathlib import Path
 import re
+import time
 
 import numpy as np
 from scipy.signal import resample_poly
@@ -17,7 +18,8 @@ SETTINGS = {'language': 'en', 'beam_size': 3, 'vad_filter': False, 'condition_on
 
 
 def words(text):
-    text = re.sub(r'^\s*\[affect=[^\]]+\]\s*', '', text, flags=re.I)
+    text = re.sub(r'^\s*(?:\[affect=[^\]]+\]|<affect=[^>]+>)\s*', '', text, flags=re.I)
+    text = re.sub(r'</affect>', '', text, flags=re.I)
     text = re.sub(r'</?(?:strong|em|b|i|u|mark)>', '', text, flags=re.I)
     return re.findall(r"\b[\w']+\b", text.casefold())
 
@@ -40,7 +42,23 @@ def compare(reference, result):
             'first_recognized_word_s': result['words'][0]['start'] if result.get('words') else None}
 
 
-def audit(receipt, archives):
+def pcm_signal(path, rate):
+    if not path.is_file() or not path.stat().st_size:
+        return None
+    pcm = np.frombuffer(path.read_bytes(), dtype='<i2')
+    samples = pcm.astype(np.float32) / 32768
+    block = max(1, rate // 50)
+    rms = np.array([float(np.sqrt(np.mean(samples[i:i+block] ** 2))) for i in range(0, len(samples), block)])
+    threshold = max(10 ** (-50/20), float(rms.max()) * 10 ** (-35/20))
+    audible = np.flatnonzero(rms >= threshold)
+    return {'duration_s': len(samples)/rate,
+            'first_signal_s': float(audible[0]*block/rate) if len(audible) else None,
+            'last_signal_s': min(len(samples)/rate, float((audible[-1]+1)*block/rate)) if len(audible) else None,
+            'peak_dbfs': float(20*np.log10(max(float(np.abs(samples).max()), 1/32768))),
+            'clipped_sample_fraction': float(np.mean((pcm == -32768) | (pcm == 32767)))}
+
+
+def audit(receipt, archives, follow=False):
     panel = json.loads((receipt / 'panel.json').read_text())
     output = receipt / 'audio-audit'
     output.mkdir(exist_ok=True)
@@ -83,12 +101,20 @@ def audit(receipt, archives):
 
     for index, case in enumerate((t for g in panel['sessions'] for t in g['turns']), 1):
         path = receipt / 'results' / (case['id'] + '.json')
+        if follow:
+            deadline = time.monotonic() + 240
+            while not path.is_file():
+                if time.monotonic() >= deadline:
+                    raise TimeoutError(f'No completed runtime result for {case["id"]}')
+                time.sleep(2)
         row = json.loads(path.read_text()) if path.is_file() else {}
         given = recognize(receipt / 'input' / (case['id'] + '.pcm'), 16000)
         returned = recognize(receipt / 'results' / (case['id'] + '.pcm'), 24000)
         reply = ' '.join(row.get('reply', []))
         data = {'id': case['id'], 'input': given, 'input_comparison': compare(case['text'], given) if given else None,
-                'output': returned, 'output_comparison': compare(reply, returned) if returned else None}
+                'output': returned, 'output_comparison': compare(reply, returned) if returned else None,
+                'input_signal': pcm_signal(receipt / 'input' / (case['id'] + '.pcm'), 16000),
+                'output_signal': pcm_signal(receipt / 'results' / (case['id'] + '.pcm'), 24000)}
         atomic_json(output / (case['id'] + '.json'), data)
         print('AUDIO', index, '/', panel['turn_count'], case['id'],
               'input=', given['text'][:100] if given else '', 'output=', returned['text'][:100] if returned else '', flush=True)
@@ -100,5 +126,6 @@ if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('receipt', type=Path)
     parser.add_argument('--archive', type=Path, action='append', default=[])
+    parser.add_argument('--follow', action='store_true', help='Wait for each active panel result before auditing it')
     args = parser.parse_args()
-    audit(args.receipt, args.archive)
+    audit(args.receipt, args.archive, follow=args.follow)

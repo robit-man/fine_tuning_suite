@@ -1,0 +1,90 @@
+{
+  "id": "phosphor-runtime-qualification-20261220",
+  "revision": 11,
+  "title": "Phosphor Prism - 100-request runtime qualification",
+  "goal": "Qualify dynamic host resources, autonomous action and multi-turn spoken responses, and native recovery on the current workstation with the full randomized panel and independent PCM audit.",
+  "stages": [
+    {
+      "id": "prism-capability-grounding",
+      "title": "Dynamic host resources and native tool convergence",
+      "status": "done",
+      "estimate_minutes": 0,
+      "workflows": [
+        "phosphor-prism-dynamic-resources"
+      ],
+      "note": "Exact 0.4.63 local candidate installed. Live portal observed 2 real serial ports after excluding 30 placeholder UARTs, 2 Wi-Fi adapters, 1 Bluetooth controller, 15 USB devices, 9 hardware monitors, active audio input/output and desktop. Missing camera schemas omitted from actual 55-tool native startup catalog, camera family omitted from discovery, and no absent resource inserted in prompt. Mocked same-session add/remove regression passed. Existing model placed 17 host expert layers and 2048 MiB exact BF16 copy cache within original scoped limit; native closure and timing scored in full panel. Final exact 0.4.63 source main 3be7a7e, 286 software tests passed. Actual portal now supplies its real shell cwd and relative file workspace root in per-turn context. Existing GPU1 scoped backend ready with final installed candidate. Public npm pending full panel. Exact final .68 live resource inventory retains positive device identifiers, actual audio endpoints, real serial paths and omits absent camera. Native resources checked in deployed .68 portal."
+    },
+    {
+      "id": "prism-randomized-100",
+      "title": "Randomized 100-request multi-turn qualification",
+      "status": "failed",
+      "estimate_minutes": 55,
+      "workflows": [
+        "phosphor-prism-randomized-fixtures",
+        "phosphor-prism-randomized-100",
+        "phosphor-prism-playwright-regression"
+      ],
+      "note": "100 unique requests and original audio frozen, 40 groups of 1\u20136 turns. Original manifest SHA 3484934197411859ae20504a55a70af1290b5046c5bd8fb91f69dd9e24d4016a; corrected neutral worksheet folder label only, final manifest SHA 3c171e666a8779fa44f29798ae68140083458a22226065107f56f5b4cf10d9f8, all request IDs, texts, order, rubrics and PCM bytes identical. Six pilot cases retained; 94/100 inputs have one VAD commit, six original Talker inputs have a second acoustic segment. Evaluator now delivers full original PCM and records every generation, including intermediate cancellations. Re-running complete panel for consistent measurement. Second pilot seven cases, verified one-scope issue (actual workspace omitted, model conducted broad search). Final 0.4.63 supplies actual cwd; both pilot receipts and fixture data preserved. Full panel runs after original Playwright regression from prior 216.77s failure. Final 100/100 reviewed: 69 semantic/effect passes, 31 failures. 94 first PCM measurements, median 17.521 s; no-tool median 9.222 s, with-tool median 26.646 s. 186 native completed decode rounds, median 6.306 tps. Original Playwright regression failed."
+    },
+    {
+      "id": "prism-randomized-audio-audit",
+      "title": "Independent PCM recognition and spoken onset audit",
+      "status": "failed",
+      "estimate_minutes": 0,
+      "workflows": [
+        "phosphor-prism-randomized-audio-audit",
+        "phosphor-prism-synthesis-diagnostic"
+      ],
+      "note": "100 original and 94 returned PCM recognized. 54/94 exact first words, 18/94 word-edit rate >0.5; zero clipped samples. Three selected voice direct renders byte-identical, stock repeats similar semantic defects at identical durations. Speech synthesis quality gate missed; native renderer evidence archived."
+    },
+    {
+      "id": "prism-native-history-recovery",
+      "title": "Qualify retained caller evidence and native repeated-observation feedback",
+      "status": "failed",
+      "estimate_minutes": 0,
+      "workflows": [
+        "phosphor-prism-context-reference",
+        "phosphor-prism-context-candidate",
+        "phosphor-prism-context-known-regressions",
+        "phosphor-prism-context-066",
+        "phosphor-prism-context-067",
+        "phosphor-prism-context-068"
+      ],
+      "note": "Final matched .68 7/12 (median first PCM 15.888 s), .63 reference 6/12, .64 5/12, .66 8/12. Remaining wrong filename, misheard command, unnecessary action, pun and temporal recall failures. Original Playwright timeout retained. Same underlying weights, scope and frozen inputs. .67 superseded before deployment."
+    },
+    {
+      "id": "egg-history-route-repair",
+      "title": "Egg conversational accumulation and audio route repair",
+      "status": "failed",
+      "estimate_minutes": 50,
+      "workflows": [
+        "phosphor-egg28-native-build",
+        "phosphor-egg28-conversation-repair"
+      ],
+      "note": "Actual .64 package installed successfully via pinned rebuild. Real abandoned route reaped; only one active module pair after normal restore. Seven production recorded-input turns, 6 completed, 4 semantic passes, one input recognition miss, one speech failure and one stale topic carryover. No exact cumulative quoted reply, no unprompted commits in 15s after playback. Follow-up confirmed actual 45-second synthesis deadline under paced consumption."
+    },
+    {
+      "id": "phosphor-speech-progress-clock",
+      "title": "Repair live PCM synthesis deadline and failed-turn history",
+      "status": "done",
+      "estimate_minutes": 0,
+      "workflows": [
+        "phosphor-egg28-paced-speech",
+        "phosphor-egg28-progress-clock-candidate",
+        "phosphor-egg28-duration-candidate",
+        "phosphor-prism-uncapped-boundary"
+      ],
+      "note": "User requested no peak live utterance duration cap. Shared speech main 8755779 and harness 0.4.68 b81718b. Actual .68 Egg 4/4 recorded-input production replies completed with exact received/submitted bytes, long lighthouse 60.8s and owned speaker monitor 60.68s, following arithmetic only twelve. Post-output 15s no unexpected commits, normal microphone restored, one remap/AEC pair. Independent unpunctuated original Talker 106/106 words recognized, 33.88s and two native word-boundary fences. Older exact cap and deadline failures preserved."
+    },
+    {
+      "id": "release-verification-068",
+      "title": "Publish and verify exact Phosphor 0.4.68 release",
+      "status": "done",
+      "estimate_minutes": 0,
+      "workflows": [
+        "phosphor-runtime-package-068"
+      ],
+      "note": "GitHub main b81718b, npm latest 0.4.68. Public tarball byte-identical to exact installed candidate; actual deployed updater recovered cached plain URL HTTP 404 with fresh URL, size 489588 and exact SHA512. Both local and Egg global launchers updated, production services active, actual Egg normal microphone ready. Managed startup resolves installed source dynamically, source pin verified."
+    }
+  ]
+}

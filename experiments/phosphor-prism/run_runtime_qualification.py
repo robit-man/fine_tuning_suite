@@ -54,6 +54,28 @@ def fixtures(panel, receipt):
         print('FIXTURE', len(catalog), '/', panel['turn_count'], case['id'], flush=True)
 
 
+def boundary_audit(panel, receipt):
+    from training_suite.sophon_vad import SileroSpeechProbability, SophonVoiceBoundaries
+    from training_suite.sophon_live_client import INPUT_FRAME_BYTES
+    from sophon_harness.preferences import read_preferences
+
+    settings = json.loads((ROOT / 'selection.json').read_text())['prism']
+    silence = read_preferences(ROOT).get('silence_ms', settings['silence_ms'])
+    model = SileroSpeechProbability(ROOT / 'sources-3c2fa71b8b565ba8/sophon_realtime/e2e/config/silero_vad.onnx')
+    rows = []
+    for case in all_cases(panel):
+        pcm = bytes(12800) + (receipt / 'input' / (case['id'] + '.pcm')).read_bytes() + bytes(64000)
+        detector = SophonVoiceBoundaries(model.fork(), commit_silence_ms=silence, draft_silence_ms=min(192, silence-32))
+        events = []
+        for index, start in enumerate(range(0, len(pcm), INPUT_FRAME_BYTES)):
+            for event in detector.feed(index, pcm[start:start + INPUT_FRAME_BYTES].ljust(INPUT_FRAME_BYTES, b'\0')):
+                events.append({'kind': event.kind, 'time_s': event.detected_at_seq * INPUT_FRAME_BYTES / 32000 - .4,
+                               'through_seq': event.through_seq})
+        rows.append({'id': case['id'], 'commits': [e for e in events if e['kind'] == 'commit'], 'events': events})
+    atomic_json(receipt / 'input-vad-audit.json', rows)
+    print('VAD boundary audit single commits', sum(len(row['commits']) == 1 for row in rows), '/', len(rows))
+
+
 def seed_workspace(panel, workspace):
     for group in panel['sessions']:
         if group['setup']:
@@ -296,7 +318,7 @@ async def qualify(panel, receipt, workspace, sink, timeout):
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('receipt', type=Path)
-    parser.add_argument('mode', choices=['fixtures', 'seed', 'run'])
+    parser.add_argument('mode', choices=['fixtures', 'seed', 'run', 'audit-boundaries'])
     parser.add_argument('--workspace', type=Path)
     parser.add_argument('--sink')
     parser.add_argument('--timeout', type=int, default=120)
@@ -304,6 +326,8 @@ if __name__ == '__main__':
     panel = json.loads((args.receipt / 'panel.json').read_text())
     if args.mode == 'fixtures':
         fixtures(panel, args.receipt)
+    elif args.mode == 'audit-boundaries':
+        boundary_audit(panel, args.receipt)
     elif args.mode == 'seed':
         seed_workspace(panel, args.workspace)
     else:

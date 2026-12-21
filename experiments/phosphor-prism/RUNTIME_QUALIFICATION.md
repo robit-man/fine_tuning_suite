@@ -32,3 +32,31 @@ fixture, driver or runtime revision. If a runtime change follows a failure,
 qualify the resulting exact candidate using a consistent panel. Re-run the
 original failure independently of the randomized panel. Preserve failed
 attempts and distinguish synthetic input from live physical-device evidence.
+
+For a running panel, `audit_runtime_qualification_audio.py RECEIPT --follow`
+waits for each completed runtime result and audits it without treating an
+unavailable result as silent output. Record concurrent CPU recognition activity
+when interpreting latency. The summary includes input and returned speech word
+edit rates, first-word comparisons, clipping measurements, and the largest
+recognition differences. Review text semantics, actual side effects and PCM
+intelligibility independently.
+
+For a candidate conversational-history change, use a separate frozen diagnostic
+panel with no exact request overlap with the held-out qualification. Retain both
+arms' original input hashes, runtime outputs and independent artifact checks.
+For an audio-routing fix on an actual device, record old owned and live modules,
+then exercise a deliberately abandoned route from an isolated child process.
+Verify production startup removes that child's route, preserves unrelated
+modules, completes consecutive spoken turns, and restores the normal microphone
+profile after recorded-input tests. Preserve the actual device's original
+failure and recovery receipts privately.
+
+For live speech duration and interruption testing, the production speech client
+uses the uncapped aggregate stream with progress-aware idle timing. Preserve any
+original speech deadline or duration-limit error, then compare the same text with
+real-time consumer pacing. Qualify an actual production reply that exceeds the
+previous limit, record generated and submitted PCM bytes, independently capture
+the active speaker monitor, and verify the next unrelated caller request remains
+independent. Test long unpunctuated input on one original Talker connection and
+retain the text-routing trace and independent complete-word recognition. A
+renderer or transport measurement supports the corresponding path only.

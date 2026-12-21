@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 29,
+  "revision": 32,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -152,28 +152,6 @@
         "phosphor-prism-native-closure-failure"
       ],
       "note": "New actual five-shell-inspection Playwright capability check failed to answer within 216.77s despite successful tool receipts. Preserve test and misses; native decoder about 4.4–4.5 tokens/s, avoid claiming realistic latency or complete model parity. Further qualification required; no fit is running."
-    },
-    {
-      "id": "prism-capability-grounding",
-      "title": "Dynamic host resources and native tool convergence",
-      "status": "done",
-      "estimate_minutes": 0,
-      "workflows": [
-        "phosphor-prism-dynamic-resources"
-      ],
-      "note": "Exact 0.4.63 local candidate installed. Live portal observed 2 real serial ports after excluding 30 placeholder UARTs, 2 Wi-Fi adapters, 1 Bluetooth controller, 15 USB devices, 9 hardware monitors, active audio input/output and desktop. Missing camera schemas omitted from actual 55-tool native startup catalog, camera family omitted from discovery, and no absent resource inserted in prompt. Mocked same-session add/remove regression passed. Existing model placed 17 host expert layers and 2048 MiB exact BF16 copy cache within original scoped limit; native closure and timing scored in full panel. Final exact 0.4.63 source main 3be7a7e, 286 software tests passed. Actual portal now supplies its real shell cwd and relative file workspace root in per-turn context. Existing GPU1 scoped backend ready with final installed candidate. Public npm pending full panel."
-    },
-    {
-      "id": "prism-randomized-100",
-      "title": "Randomized 100-request multi-turn qualification",
-      "status": "running",
-      "estimate_minutes": 55,
-      "workflows": [
-        "phosphor-prism-randomized-fixtures",
-        "phosphor-prism-randomized-100",
-        "phosphor-prism-playwright-regression"
-      ],
-      "note": "100 unique requests and original audio frozen, 40 groups of 1–6 turns. Original manifest SHA 3484934197411859ae20504a55a70af1290b5046c5bd8fb91f69dd9e24d4016a; corrected neutral worksheet folder label only, final manifest SHA 3c171e666a8779fa44f29798ae68140083458a22226065107f56f5b4cf10d9f8, all request IDs, texts, order, rubrics and PCM bytes identical. Six pilot cases retained; 94/100 inputs have one VAD commit, six original Talker inputs have a second acoustic segment. Evaluator now delivers full original PCM and records every generation, including intermediate cancellations. Re-running complete panel for consistent measurement. Second pilot seven cases, verified one-scope issue (actual workspace omitted, model conducted broad search). Final 0.4.63 supplies actual cwd; both pilot receipts and fixture data preserved. Full panel runs after original Playwright regression from prior 216.77s failure."
     }
   ]
 }

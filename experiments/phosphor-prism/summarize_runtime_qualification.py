@@ -78,7 +78,7 @@ def summarize(receipt):
             checks = row.get('artifact_checks', {})
             review = reviews.get(case['id'], {})
             status = 'pending' if not row else 'unreviewed'
-            if row and (row.get('error') or any(value is not True for value in checks.values())):
+            if row and (row.get('error') or (any(value is not True for value in checks.values()) and review.get('artifact_verified') is not True)):
                 status = 'failed'
             elif row and review.get('status') in {'passed', 'failed', 'uncertain'}:
                 status = review['status']
@@ -87,18 +87,24 @@ def summarize(receipt):
             rows.append({'id': case['id'], 'session': group['session'], 'category': group['category'], 'request': case['text'],
                          'rubric': case['rubric'], 'reply': ' '.join(row.get('reply', [])), 'status': status,
                          'review': review.get('reason'), 'error': row.get('error'), 'artifact_checks': checks,
+                         'independent_artifact_adjudication': review.get('artifact_verified'),
                          'model_tool_calls': [event.get('name') for event in calls],
                          'commit_to_first_pcm_s': row.get('commit_to_first_pcm_s'),
                          'initial_commit_to_final_pcm_s': row.get('initial_commit_to_final_pcm_s'),
                          'commit_to_drain_s': row.get('commit_to_drain_s'),
                          'committed_generations': row.get('committed_generations'),
-                         'input_audio': audio.get('input_comparison'), 'output_audio': audio.get('output_comparison')})
+                         'input_audio': audio.get('input_comparison'), 'output_audio': audio.get('output_comparison'),
+                         'input_transcript': (audio.get('input') or {}).get('text'),
+                         'output_transcript': (audio.get('output') or {}).get('text'),
+                         'output_signal': audio.get('output_signal')})
     completed = [row for row in rows if row['status'] != 'pending']
     groups = defaultdict(Counter)
     for row in rows:
         groups[row['category']][row['status']] += 1
     counts = Counter(row['status'] for row in rows)
     audio_rows = [row for row in completed if row['output_audio'] is not None]
+    input_rows = [row for row in completed if row['input_audio'] is not None]
+    signal_rows = [row for row in completed if row['output_signal'] is not None]
     summary = {'seed': panel['seed'], 'logical_requests': len(rows), 'conversations': len(panel['sessions']),
                'turn_distribution': dict(Counter(len(g['turns']) for g in panel['sessions'])),
                'counts': dict(counts), 'completed': len(completed), 'category_counts': {key: dict(value) for key, value in groups.items()},
@@ -108,7 +114,13 @@ def summarize(receipt):
                'initial_commit_to_final_pcm': quantiles([row['initial_commit_to_final_pcm_s'] for row in completed if row['initial_commit_to_final_pcm_s'] is not None]),
                'full_pcm_drain': quantiles([row['commit_to_drain_s'] for row in completed if row['commit_to_drain_s'] is not None]),
                'multiple_generations': sum((row['committed_generations'] or 0) > 1 for row in completed),
-               'audio_recognized': len(audio_rows), 'first_words_exact_asr': sum(row['output_audio']['first_words_match'] for row in audio_rows),
+               'input_audio_recognized': len(input_rows), 'audio_recognized': len(audio_rows),
+               'first_words_exact_asr': sum(row['output_audio']['first_words_match'] for row in audio_rows),
+               'median_input_word_edit_rate': statistics.median(row['input_audio']['word_edit_rate'] for row in input_rows) if input_rows else None,
+               'median_output_word_edit_rate': statistics.median(row['output_audio']['word_edit_rate'] for row in audio_rows) if audio_rows else None,
+               'output_word_edit_rate_over_half': sum(row['output_audio']['word_edit_rate'] > .5 for row in audio_rows),
+               'output_signal_available': len(signal_rows),
+               'output_signal_clipped': sum(row['output_signal']['clipped_sample_fraction'] > 0 for row in signal_rows),
                'rows': rows}
     summary['decode_metrics'] = decode_metrics(receipt, rows)
     atomic_json(receipt / 'summary.json', summary)
@@ -121,12 +133,21 @@ def summarize(receipt):
              f"- Completed {len(completed)}/{len(rows)}. Passed {counts['passed']}, failed {counts['failed']}, uncertain {counts['uncertain']}, unreviewed {counts['unreviewed']}.",
              f"- First PCM median {display(summary['first_pcm'].get('median_s'))} s, p90 {display(summary['first_pcm'].get('p90_s'))} s, among {summary['first_pcm'].get('count', 0)} replies.",
              f"- Independent PCM recognition found exact first three normalized words in {summary['first_words_exact_asr']}/{len(audio_rows)} available comparisons. Review numeric and proper-name mismatches individually.",
+             f"- Median input and returned word edit rates {display(summary['median_input_word_edit_rate'])} and {display(summary['median_output_word_edit_rate'])}. {summary['output_word_edit_rate_over_half']}/{len(audio_rows)} returned PCM comparisons exceed 0.5. Exact wording, numeric formatting, and recognition uncertainty affect these diagnostic scores.",
+             f"- PCM clipped in {summary['output_signal_clipped']}/{len(signal_rows)} available signal measurements.",
              '', '## All requests', '', '| ID | Category | Assessment | First PCM (s) | Tools | Request and reply |', '|---|---|---|---:|---|---|']
     def safe(value):
         return str(value or '').replace('|', '\\|').replace('\n', ' ')
     for row in rows:
         passage = safe(row['request']) + '<br>' + safe(row['reply'] or row['error']) + '<br>' + safe(row['review'])
         lines.append(f"| {row['id']} | {row['category']} | {row['status']} | {display(row['commit_to_first_pcm_s'])} | {safe(', '.join(row['model_tool_calls']))} | {passage} |")
+    if audio_rows:
+        high_error = sorted(audio_rows, key=lambda row: row['output_audio']['word_edit_rate'], reverse=True)[:10]
+        lines.extend(['', '## Largest independent recognition differences', '',
+                      '| ID | Word edit rate | Native speech text | Independent PCM transcript |',
+                      '|---|---:|---|---|'])
+        for row in high_error:
+            lines.append(f"| {row['id']} | {display(row['output_audio']['word_edit_rate'])} | {safe(row['reply'])} | {safe(row['output_transcript'])} |")
     (receipt / 'report.md').write_text('\n'.join(lines)+'\n')
     return {key: value for key, value in summary.items() if key != 'rows'}
 

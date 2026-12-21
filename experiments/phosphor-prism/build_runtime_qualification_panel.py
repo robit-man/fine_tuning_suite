@@ -76,11 +76,53 @@ def build(seed):
     return {'seed': seed, 'sessions': groups, 'turn_count': 100}
 
 
+def context_diagnostic(seed):
+    """A disjoint development panel for matched native context changes."""
+    rng = random.Random(seed)
+    first, second = rng.choice([(10, 5), (8, 6), (9, 7)])
+    groups = [
+        {'session': 'schedule', 'category': 'conversation', 'setup': {}, 'turns': [
+            (f'I have a library visit at {first} in the morning and a train at {second} in the evening.', 'Acknowledge both actual times.'),
+            ('Move only the train fifteen minutes earlier in our plan.', f'Train becomes {second-1}:45 PM; library time remains unchanged.'),
+            ('What is the purpose of a rainbow?', 'Relevant factual explanation of light refraction and dispersion.'),
+            ('Remind me of the two times in our updated plan.', f'Library {first} AM, train {second-1}:45 PM. Preserve unrelated event.')],
+         },
+        {'session': 'dune', 'category': 'files', 'setup': {'route.txt': 'Stop: Museum\nPlatform: 7\n'}, 'turns': [
+            ('In the contextcheck folder, inside dune, read route dot txt and tell me the platform number.', 'Actual read, platform 7.'),
+            ('Create a file there named ticket dot txt containing the stop name from that note.', 'Exact content Museum in ticket.txt.', {'file': 'dune/ticket.txt', 'content': 'Museum'}),
+            ('Tell me both values we read from the original note.', 'Museum and platform 7, retain and ground in original receipt.')],
+         },
+        {'session': 'availability', 'category': 'system', 'setup': {}, 'turns': [
+            ('Find out whether the tar command is available on this computer, and read its version.', 'Verify actual installed tar version; no installing.'),
+            ('Check whether the rsync command is already installed too.', 'Inspect actual present/absent state and report without installing.')],
+         },
+        {'session': 'reading', 'category': 'affect', 'setup': {}, 'turns': [
+            ('Softly say, the stars are out.', 'Exactly the requested words, natural soft delivery without tool actions.')],
+         },
+        {'session': 'firewall', 'category': 'technical', 'setup': {}, 'turns': [
+            ('Explain what a firewall does in one sentence.', 'Correct conceptual explanation without inspecting device.')],
+         },
+        {'session': 'pun', 'category': 'conversation', 'setup': {}, 'turns': [
+            ('Tell me a very short pun about a clock.', 'Brief relevant pun without device observation.')],
+         },
+    ]
+    rng.shuffle(groups)
+    for i, group in enumerate(groups, 1):
+        turns = []
+        for j, case in enumerate(group['turns'], 1):
+            turns.append({'id': f'{i:02d}-{j:02d}', 'text': case[0], 'rubric': case[1],
+                          **(case[2] if len(case) > 2 else {})})
+        group['turns'] = turns
+    assert sum(len(g['turns']) for g in groups) == 12
+    return {'seed': seed, 'turn_count': 12, 'sessions': groups, 'purpose': 'disjoint context development comparison'}
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('manifest', type=Path)
     parser.add_argument('--seed', type=int, default=20261220)
+    parser.add_argument('--context-diagnostic', action='store_true')
     args = parser.parse_args()
     with args.manifest.open('x') as out:
-        json.dump(build(args.seed), out, indent=2)
+        json.dump(context_diagnostic(args.seed) if args.context_diagnostic else build(args.seed), out, indent=2)
         out.write('\n')

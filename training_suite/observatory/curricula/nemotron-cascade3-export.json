@@ -1,0 +1,66 @@
+{
+  "id": "nemotron-cascade3-export",
+  "revision": 2,
+  "title": "Nemotron-Labs Cascade-3 30B-A3B — local GGUF export",
+  "goal": "Download NVIDIA’s pinned checkpoint, export BF16 GGUF, produce Q8_0 and Q4_K_M quantizations, qualify both, and publish the exact model tags in the robit Ollama registry.",
+  "stages": [
+    {
+      "id": "download",
+      "title": "Download official HF checkpoint and build CPU conversion tools",
+      "status": "running",
+      "estimate_minutes": 24,
+      "workflows": [
+        "nemotron-cascade3-download",
+        "nemotron-cascade3-build"
+      ],
+      "note": "NVIDIA revision 69f8b672dd1512d2c3025183798d2276ef400c52. Resumable HTTP after Xet range failures. Storage on /eval."
+    },
+    {
+      "id": "export",
+      "title": "Export and inspect canonical BF16 GGUF",
+      "status": "planned",
+      "estimate_minutes": 8,
+      "workflows": [
+        "nemotron-cascade3-bf16"
+      ]
+    },
+    {
+      "id": "quantize",
+      "title": "Quantize both variants from the BF16 master",
+      "status": "planned",
+      "estimate_minutes": 12,
+      "workflows": [
+        "nemotron-cascade3-q8",
+        "nemotron-cascade3-q4"
+      ]
+    },
+    {
+      "id": "register",
+      "title": "Create production Ollama model tags",
+      "status": "planned",
+      "estimate_minutes": 5,
+      "workflows": [
+        "nemotron-cascade3-register"
+      ]
+    },
+    {
+      "id": "qualify",
+      "title": "Verify registry metadata and inference",
+      "status": "planned",
+      "estimate_minutes": 5,
+      "workflows": [
+        "nemotron-cascade3-qualify"
+      ]
+    },
+    {
+      "id": "publish",
+      "title": "Publish exact quantization and latest tags to robit registry",
+      "status": "planned",
+      "estimate_minutes": 25,
+      "workflows": [
+        "nemotron-cascade3-publish"
+      ],
+      "note": "Verify remote tag manifest digests, quantization metadata and exact layer sizes after upload."
+    }
+  ]
+}

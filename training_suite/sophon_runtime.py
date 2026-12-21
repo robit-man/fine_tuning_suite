@@ -57,12 +57,27 @@ _TOOL_LIMIT_REPLY = (
 )
 _TASK_SPEECH_GUIDANCE = (
     "For an addressed task that involves work, naturally acknowledge what you are about to do. "
-    "Your public spoken text and native tool calls can be in the same assistant turn; continue working immediately. "
+    "Put any public acknowledgment before your native tool calls, outside private reasoning. You can also choose "
+    "the conversation_update tool for brief public speech while working, including alongside other native calls. "
+    "It speaks the words you choose and keeps the task running. "
     "As time and tool results accumulate, share brief, meaningful progress or obstacles when useful and continue "
     "the task. Match the conversational personality and use evidence from actual receipts. A quick lookup may "
     "simply end with the answer. Avoid filler, repeated acknowledgments, private reasoning, and claims of "
     "completion before the result is verified."
 )
+_UPDATE_NAME = "conversation_update"
+_UPDATE_TOOL = {"type": "function", "function": {
+    "name": _UPDATE_NAME,
+    "description": "Speak an optional brief acknowledgment or meaningful progress update to the caller while continuing the current task. "
+                   "Use alongside other calls or before deciding the next action. The caller need not answer. Final answers are ordinary speech.",
+    "parameters": {"type": "object", "properties": {"text": {"type": "string", "minLength": 1}},
+                   "required": ["text"], "additionalProperties": False},
+}}
+
+
+def _public_task_text(turn):
+    return "\n".join([turn.text, *(call.arguments["text"] for call in turn.calls
+                                   if call.name == _UPDATE_NAME and isinstance(call.arguments.get("text"), str))]).strip()
 
 
 class NativeToolBudgetExhausted(RuntimeError):
@@ -267,6 +282,9 @@ class NativeTurnRuntime:
         if speak and self.speech is None:
             raise ValueError("a speech worker is required when speech is enabled")
         definitions = tools or []
+        task_speech = speak and conversation_disposition and bool(definitions) and self.speak_tool_prefaces
+        if task_speech:
+            definitions = [*definitions, _UPDATE_TOOL]
         validators = _tool_validators(definitions)
         bindings = parse_tool_result_bindings(tool_result_bindings, validators)
         if any(binding.argument not in validators[binding.tool].schema.get("properties", {}) for binding in bindings):
@@ -304,6 +322,8 @@ class NativeTurnRuntime:
                     result = NativeToolResult(call, "cancelled", None)
                 elif rejected is not None:
                     result = NativeToolResult(call, "error", rejected)
+                elif task_speech and call.name == _UPDATE_NAME:
+                    result = NativeToolResult(call, "ok", {"speech_queued": True})
                 else:
                     assert dispatch is not None
                     result = dispatch(call, cancel)
@@ -314,7 +334,6 @@ class NativeTurnRuntime:
 
 
         defer_tool_speech = speak and not self.speak_tool_prefaces
-        task_speech = speak and conversation_disposition and bool(definitions) and not defer_tool_speech
         task_started = time.monotonic()
         last_public_speech = None
         receipts_since_speech = 0
@@ -324,6 +343,8 @@ class NativeTurnRuntime:
             if cancel.is_set():
                 return
             visible = definitions if select_tools is None else select_tools(definitions, history, audio_index)
+            if task_speech and not any(tool["function"]["name"] == _UPDATE_NAME for tool in visible):
+                visible = [*visible, _UPDATE_TOOL]
             visible_names = {entry["function"]["name"] for entry in visible}
             if not visible_names <= validators.keys():
                 raise ValueError("tool selection expanded beyond the configured catalog")
@@ -403,16 +424,20 @@ class NativeTurnRuntime:
                     else:
                         self._recent_room_speech.clear()
                 tool_preface = defer_tool_speech and bool(turn.calls)
+                public_text = _public_task_text(turn) if task_speech else turn.text
+                if task_speech and turn.calls:
+                    public_text = _public_task_text(replace(turn, calls=tuple(call for call in turn.calls
+                                                                            if call.id not in rejected_calls)))
                 # Keep the model's tool round in history without treating its text as a user-facing reply.
-                yield NativeAssistantTurn("", turn.calls) if tool_preface else turn
+                yield NativeAssistantTurn("", turn.calls) if tool_preface else replace(turn, text=public_text)
                 if cancel.is_set():
                     return
                 if continuing is not None:
                     final_text, frames = continuing
-                    final_text.set_result(speech_text(turn.text))
+                    final_text.set_result(speech_text(public_text))
                     speech_frames = (frame for frame in frames if frame is not None)
-                elif speak and turn.text and not tool_preface:
-                    speech_frames = resources.enter_context(closing(self._speech(speech_text(turn.text), language, cancel)))
+                elif speak and public_text and not tool_preface:
+                    speech_frames = resources.enter_context(closing(self._speech(speech_text(public_text), language, cancel)))
                 else:
                     speech_frames = ()
                 if not turn.calls:
@@ -429,9 +454,12 @@ class NativeTurnRuntime:
                         for call in turn.calls
                     ]
                     rendered_progress = False
+                    speech_failed = False
                     for frame in speech_frames:
                         if isinstance(frame, NativeSpeechFrame) and frame.pcm:
                             rendered_progress = True
+                        elif isinstance(frame, NativeSpeechFailure):
+                            speech_failed = True
                         yield frame
                     if rendered_progress and task_speech and not cancel.is_set():
                         last_public_speech = time.monotonic()
@@ -452,6 +480,9 @@ class NativeTurnRuntime:
                             raise TimeoutError("native tool round timed out")
                         if result.call != call or result.status not in {"ok", "error", "cancelled"}:
                             raise ValueError("tool result does not match its committed call")
+                        if task_speech and call.name == _UPDATE_NAME and result.status == "ok":
+                            result = (NativeToolResult(call, "ok", {"speech_rendered": True}) if rendered_progress and not speech_failed
+                                      else NativeToolResult(call, "error", {"error": "speech_render_failed"}))
                         results.append((result, result.as_message()))
                         if result.status == "ok":
                             if result.call.name == "safe_math_eval" and isinstance(result.data, dict):
@@ -474,7 +505,8 @@ class NativeTurnRuntime:
                                 and result.data.get("retry_mode") in {"correct_arguments", "change_capability", "report_failure"}):
                             failed_calls.add((result.call.name, json.dumps(result.call.arguments, sort_keys=True)))
                         history.append(message)
-                        receipts_since_speech += 1
+                        if result.call.name != _UPDATE_NAME:
+                            receipts_since_speech += 1
                         yield result
                 finally:
                     if not finished:
@@ -609,6 +641,8 @@ class NativeTurnRuntime:
             repeated_failure = False
             try:
                 turn = resolve_disposition(turn)
+                public_text = _public_task_text(turn)
+                validate_visible_turn(replace(turn, text=public_text))
             except NativeAssistantFormatError as error:
                 reason = str(error)
             else:
@@ -623,14 +657,14 @@ class NativeTurnRuntime:
                 elif not turn.text.strip() and not turn.calls:
                     reason = "empty conversational draft"
                 else:
-                    copied = (turn.disposition == "intentional_repeat" or copied_caller_reply(turn.text, caller)
-                              or accumulated_reply(turn.text, caller, previous)
-                              or any(copied_previous_reply(turn.text, old_reply) for old_reply in previous_replies))
+                    copied = (turn.disposition == "intentional_repeat" or copied_caller_reply(public_text, caller)
+                              or accumulated_reply(public_text, caller, previous)
+                              or any(copied_previous_reply(public_text, old_reply) for old_reply in previous_replies))
                     review_required = (copied or intent == "uncertain" or attempt > 0
                                        or (bool(turn.calls) and bool(recent_room_speech)))
                     if not review_required or (intent is None and not caller):
                         return turn
-                    draft = {"speech": turn.text, "actions": [call.as_message_call() for call in turn.calls]}
+                    draft = {"speech": public_text, "actions": [call.as_message_call() for call in turn.calls]}
                     audio_review = text_intent == "ignore" and intent != "ignore" and callable(classify_audio)
                     review = assess(draft, acoustic=audio_review)
                     if cancel.is_set():

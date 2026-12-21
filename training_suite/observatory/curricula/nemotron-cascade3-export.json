@@ -1,66 +1,76 @@
 {
   "id": "nemotron-cascade3-export",
-  "revision": 2,
+  "revision": 4,
   "title": "Nemotron-Labs Cascade-3 30B-A3B — local GGUF export",
-  "goal": "Download NVIDIA’s pinned checkpoint, export BF16 GGUF, produce Q8_0 and Q4_K_M quantizations, qualify both, and publish the exact model tags in the robit Ollama registry.",
+  "goal": "Download NVIDIA’s pinned checkpoint, export BF16 GGUF, produce Q8_0, block-32 Q4_0 and mixed Q4_K_M quantizations, qualify them and publish the exact model tags in the robit Ollama registry.",
   "stages": [
     {
       "id": "download",
       "title": "Download official HF checkpoint and build CPU conversion tools",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 24,
       "workflows": [
         "nemotron-cascade3-download",
-        "nemotron-cascade3-build"
+        "nemotron-cascade3-build",
+        "nemotron-cascade3-source-check"
       ],
-      "note": "NVIDIA revision 69f8b672dd1512d2c3025183798d2276ef400c52. Resumable HTTP after Xet range failures. Storage on /eval."
+      "note": "All 31 official source files and 63,175,434,438 bytes verified at pinned revision 69f8b672dd1512d2c3025183798d2276ef400c52. CPU converter built."
     },
     {
       "id": "export",
       "title": "Export and inspect canonical BF16 GGUF",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 8,
       "workflows": [
         "nemotron-cascade3-bf16"
-      ]
+      ],
+      "note": "BF16 master 63,181,505,408 bytes; 401 tensors, all 31,577,940,288 stored elements present. The reported trainable count excludes 2,944 router buffers; 23 F32 score-correction vectors compared exactly."
     },
     {
       "id": "quantize",
-      "title": "Quantize both variants from the BF16 master",
-      "status": "planned",
+      "title": "Quantize Q8_0, block-32 Q4_0 and mixed Q4_K_M from BF16",
+      "status": "done",
       "estimate_minutes": 12,
       "workflows": [
         "nemotron-cascade3-q8",
-        "nemotron-cascade3-q4"
-      ]
+        "nemotron-cascade3-q4",
+        "nemotron-cascade3-q4_0"
+      ],
+      "note": "Q8_0 = 33,585,503,456 bytes, Q4_0 = 17,977,126,112 bytes, Q4_K_M = 24,515,137,760 bytes. 401 logical tensor shapes and all 23 F32 routing buffers verified in all three. Effective bits per stored element 8.5066, 4.5523 and 6.2087 respectively."
     },
     {
       "id": "register",
       "title": "Create production Ollama model tags",
-      "status": "planned",
-      "estimate_minutes": 5,
+      "status": "done",
+      "estimate_minutes": 6,
       "workflows": [
         "nemotron-cascade3-register"
-      ]
+      ],
+      "note": "Production manifests-v2 registered as robit/nemotron-labs-cascade-3-30b-a3b:q8_0, :q4_0, :q4_k_m and :latest (Q4_K_M). All four config blobs explicitly carry completion, tools, thinking and requires 0.40.21, preserving identical weight/parameter/license layers."
     },
     {
       "id": "qualify",
       "title": "Verify registry metadata and inference",
-      "status": "planned",
-      "estimate_minutes": 5,
+      "status": "done",
+      "estimate_minutes": 7,
       "workflows": [
         "nemotron-cascade3-qualify"
-      ]
+      ],
+      "note": "Actual local Ollama 0.40.21 CPU runtime. All three quantizations: 9/9 chat, native typed tool call and tool-result continuation checks passed under default thinking. A separate Q8_0 thinking-disabled tool-call miss was retained. All four tags pass suite capability_gate."
     },
     {
       "id": "publish",
       "title": "Publish exact quantization and latest tags to robit registry",
-      "status": "planned",
-      "estimate_minutes": 25,
+      "status": "running",
+      "estimate_minutes": 720,
       "workflows": [
-        "nemotron-cascade3-publish"
+        "nemotron-cascade3-publish",
+        "nemotron-cascade3-publish-q8_0",
+        "nemotron-cascade3-publish-q4_0",
+        "nemotron-cascade3-publish-q4_k_m",
+        "nemotron-cascade3-publish-latest"
       ],
-      "note": "Verify remote tag manifest digests, quantization metadata and exact layer sizes after upload."
+      "note": "Independent enabled user systemd supervisor, concurrent Q8_0 and Q4_0, three unique model blobs total 76,077,767,328 bytes. Current measured ETA is in the live workflow. Automatically retry, skip matching public manifests and republish exact prior metadata if needed; verify config capability labels, runtime, and all digests/sizes before marking any tag done."
     }
   ]
 }

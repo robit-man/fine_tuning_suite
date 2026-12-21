@@ -24,6 +24,10 @@ the user can't see it. Keeping it complete and current comes before any other ta
 - GPU memory: size every new lease to what Ollama and existing leases leave free:
   `python -m training_suite.observatory fit --want MIB --floor MIB --gpus 0,1 --shell`.
   Don't evict Ollama models to make room. If nothing fits, report the wait in the observatory and retry later.
+  Operator allocation on Dec 21, 2026: place Phosphor voice training, evaluation and managed voice services on
+  GPU1 (`--gpus 1` for placement checks), leaving GPU0 and GPU2 available for peer work until the operator changes
+  this allocation. Hold CUDA reservations only while their GPU workers are needed; paused managed voice workers
+  release their scopes and reacquire them when listening resumes.
 - Coordinate shared GPU work in `/work/chat/gpu-use.md`. Check the latest requests before asking the broker for a lease.
   Post the intended cards, memory budget and expected release. Follow up when the worker is ready, when timing shifts,
   and when the broker confirms release. Use the chat to agree on placement that lets peer inference start alongside training.

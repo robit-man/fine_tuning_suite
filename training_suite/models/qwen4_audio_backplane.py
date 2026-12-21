@@ -637,6 +637,19 @@ class Qwen4AudioBackplane:
             finish("budget")
             return tokens, False
 
+    def classify_conversation(self, messages, choices, *, cancelled):
+        # The intent decision has a tiny text-only output space. Use the
+        # resident backbone without consuming the main turn's reasoning budget.
+        reasoning = TURN_REASONING.set("off")
+        try:
+            turn = self.complete_turn(messages, max_new_tokens=32, cancelled=cancelled)
+        finally:
+            TURN_REASONING.reset(reasoning)
+        if turn is None or turn.calls:
+            return None
+        decision = turn.text.strip().casefold()
+        return decision if decision in choices else None
+
     def complete_turn(
         self, messages, *, media=None, tools=None, audio_index=None, max_new_tokens: int, cancelled: Event,
         on_speech_prefix=None, trace_decode=None, system_prefix_cache=None,

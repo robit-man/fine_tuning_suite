@@ -418,9 +418,47 @@ class NativeTurnRuntime:
                                     trace_decode):
         """Resolve conversational intent before committing speech or any device action."""
         from sophon_harness.conversation_recovery import (
-            CONTROL_GUIDANCE, CONTROL_TOOL, COPY_REPAIR, accumulated_reply, copied_caller_reply, copied_previous_reply,
-            resolve_disposition,
+            CONTROL_GUIDANCE, CONTROL_TOOL, COPY_REPAIR, accumulated_reply, copied_caller_reply,
+            copied_previous_reply, intent_messages, resolve_disposition,
         )
+
+        prepare_media = getattr(self.backplane, "prepare_conversation_media", None)
+        if callable(prepare_media):
+            prepare_media(media)
+        if cancel.is_set():
+            return None
+        caller = getattr(media, "transcript_evidence", None) or getattr(media, "user_text", None)
+        logger = logging.getLogger(__name__)
+
+        def assess(draft=None):
+            if not isinstance(caller, str) or not caller.strip() or cancel.is_set():
+                return None
+            messages, choices = intent_messages(history, audio_index, caller, draft)
+            started = time.monotonic()
+            try:
+                classify = getattr(self.backplane, "classify_conversation", None)
+                if callable(classify):
+                    decision = classify(messages, choices, cancelled=cancel)
+                else:
+                    # The miniature text-only native turn avoids the acoustic
+                    # decoder's tendency to reproduce the caller's waveform.
+                    assessed = self._complete_turn(messages, None, [], None, 256, cancel)
+                    decision = assessed.text.strip().casefold() if assessed is not None and not assessed.calls else None
+                decision = decision if decision in choices else None
+            except (ValueError, RuntimeError, KeyError, TypeError) as error:
+                logger.warning("Native conversation assessment failed: %s", type(error).__name__)
+                decision = None
+            logger.info("Native conversation assessment: %s in %.3fs", decision, time.monotonic() - started)
+            from training_suite import live_transcript
+            live_transcript.record("conversation_assessment", decision=decision, draft_review=draft is not None,
+                                   elapsed_s=time.monotonic() - started)
+            return decision
+
+        intent = assess()
+        if cancel.is_set():
+            return None
+        if intent == "ignore":
+            return NativeAssistantTurn("", (), disposition="ignored")
 
         tools = [*definitions, CONTROL_TOOL]
         prompt, index = _with_system_notice(history, audio_index, CONTROL_GUIDANCE)
@@ -440,13 +478,29 @@ class NativeTurnRuntime:
             except NativeAssistantFormatError as error:
                 reason = str(error)
             else:
-                caller = getattr(media, "transcript_evidence", None) or getattr(media, "user_text", None)
-                if turn.disposition or turn.calls or not (
-                        copied_caller_reply(turn.text, caller) or accumulated_reply(turn.text, caller, previous)
-                        or copied_previous_reply(turn.text, previous) or not turn.text.strip()):
+                if turn.disposition == "ignored":
+                    if intent is None:
+                        return turn
+                    reason = "native silence conflicted with an addressed request"
+                elif turn.calls:
                     return turn
-                reason = "copied conversational draft" if turn.text.strip() else "empty conversational draft"
-            logging.getLogger(__name__).warning("Native conversation retry %d: %s", attempt + 1, reason)
+                elif turn.text.strip():
+                    copied = (turn.disposition == "intentional_repeat" or copied_caller_reply(turn.text, caller)
+                              or accumulated_reply(turn.text, caller, previous)
+                              or copied_previous_reply(turn.text, previous))
+                    if not copied:
+                        return turn
+                    review = assess(turn.text)
+                    if cancel.is_set():
+                        return None
+                    if review == "ignore":
+                        return NativeAssistantTurn("", (), disposition="ignored")
+                    if review == "accept":
+                        return turn
+                    reason = "copied conversational draft"
+                else:
+                    reason = "empty conversational draft"
+            logger.warning("Native conversation retry %d: %s", attempt + 1, reason)
             if attempt == 2:
                 raise NativeAssistantFormatError(reason)
             prompt, index = _with_system_notice(history, audio_index, CONTROL_GUIDANCE + "\n" + COPY_REPAIR)

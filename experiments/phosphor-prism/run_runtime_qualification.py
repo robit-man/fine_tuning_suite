@@ -273,7 +273,10 @@ async def qualify(panel, receipt, workspace, sink, timeout):
                               for event in active['events'])
                 expected_ignore = case.get('expected_disposition') == 'ignored'
                 if ignored:
-                    error = None if expected_ignore and not raw_by_generation.get(latest) else 'unexpected_conversation_ignore'
+                    allowable = expected_ignore or case.get('expected_disposition') == 'either'
+                    had_effects = any(raw_by_generation.values()) or any(
+                        event['type'] in {'response.tool.call', 'tool.result'} for event in active['events'])
+                    error = None if allowable and not had_effects else 'unexpected_conversation_ignore'
                 elif drained:
                     error = 'expected_conversation_ignore' if expected_ignore else None
                 else:

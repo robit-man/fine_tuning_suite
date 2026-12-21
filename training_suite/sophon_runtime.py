@@ -8,6 +8,7 @@ import json
 import logging
 import re
 import time
+from collections import deque
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import ExitStack, closing
@@ -223,6 +224,7 @@ class NativeTurnRuntime:
         self.progressive_speech = progressive_speech
         self.system_prefix_cache = system_prefix_cache
         self.speak_tool_prefaces = speak_tool_prefaces
+        self._recent_room_speech = deque(maxlen=3)
 
     def run_committed_turn(
         self,
@@ -349,6 +351,13 @@ class NativeTurnRuntime:
                             replace(call, arguments={}) if call.id in malformed else call for call in turn.calls))
                 if continuing is None and release is not None and (not release() or cancel.is_set()):
                     return
+                if conversation_disposition and media is not None and round_index == 0:
+                    if turn.disposition == "ignored":
+                        caller = getattr(media, "transcript_evidence", None) or getattr(media, "user_text", None)
+                        if isinstance(caller, str) and caller.strip():
+                            self._recent_room_speech.append((time.monotonic(), caller[-500:]))
+                    else:
+                        self._recent_room_speech.clear()
                 tool_preface = defer_tool_speech and bool(turn.calls)
                 # Keep the model's tool round in history without treating its text as a user-facing reply.
                 yield NativeAssistantTurn("", turn.calls) if tool_preface else turn
@@ -429,15 +438,23 @@ class NativeTurnRuntime:
             return None
         caller = getattr(media, "transcript_evidence", None) or getattr(media, "user_text", None)
         logger = logging.getLogger(__name__)
+        # A short, session-local record of unaddressed room speech helps tell
+        # ongoing side conversations from a new request. It is never passed to
+        # the main response or tool prompt and never becomes episodic memory.
+        recent_room_speech = [text for when, text in self._recent_room_speech if time.monotonic() - when < 120]
 
-        def assess(draft=None):
+        classify_audio = getattr(self.backplane, "classify_conversation_audio", None)
+
+        def assess(draft=None, *, acoustic=False):
             if not isinstance(caller, str) or not caller.strip() or cancel.is_set():
                 return None
-            messages, choices = intent_messages(history, audio_index, caller, draft)
+            messages, choices = intent_messages(history, audio_index, caller, draft, recent_room_speech=recent_room_speech)
             started = time.monotonic()
             try:
                 classify = getattr(self.backplane, "classify_conversation", None)
-                if callable(classify):
+                if acoustic and callable(classify_audio):
+                    decision = classify_audio(messages, choices, media=media, cancelled=cancel)
+                elif callable(classify):
                     decision = classify(messages, choices, cancelled=cancel)
                 else:
                     # The miniature text-only native turn avoids the acoustic
@@ -451,10 +468,14 @@ class NativeTurnRuntime:
             logger.info("Native conversation assessment: %s in %.3fs", decision, time.monotonic() - started)
             from training_suite import live_transcript
             live_transcript.record("conversation_assessment", decision=decision, draft_review=draft is not None,
-                                   elapsed_s=time.monotonic() - started)
+                                   acoustic=acoustic, elapsed_s=time.monotonic() - started)
             return decision
 
         intent = assess()
+        if intent == "ignore" and callable(classify_audio):
+            # ASR is supporting evidence. Confirm suppression against the
+            # original projected audio before discarding a potential request.
+            intent = assess(acoustic=True) or "uncertain"
         if cancel.is_set():
             return None
         if intent == "ignore":
@@ -479,27 +500,29 @@ class NativeTurnRuntime:
                 reason = str(error)
             else:
                 if turn.disposition == "ignored":
-                    if intent is None:
+                    if intent in (None, "uncertain"):
                         return turn
                     reason = "native silence conflicted with an addressed request"
-                elif turn.calls:
-                    return turn
-                elif turn.text.strip():
+                elif not turn.text.strip() and not turn.calls:
+                    reason = "empty conversational draft"
+                else:
                     copied = (turn.disposition == "intentional_repeat" or copied_caller_reply(turn.text, caller)
                               or accumulated_reply(turn.text, caller, previous)
                               or copied_previous_reply(turn.text, previous))
-                    if not copied:
+                    review_required = copied or intent == "uncertain" or (attempt > 0 and bool(turn.calls))
+                    if not review_required or (intent is None and not caller):
                         return turn
-                    review = assess(turn.text)
+                    draft = {"speech": turn.text, "actions": [call.as_message_call() for call in turn.calls]}
+                    review = assess(draft)
                     if cancel.is_set():
                         return None
+                    if review == "ignore" and intent in {"respond", "repeat"} and callable(classify_audio):
+                        review = assess(draft, acoustic=True)
                     if review == "ignore":
                         return NativeAssistantTurn("", (), disposition="ignored")
                     if review == "accept":
                         return turn
-                    reason = "copied conversational draft"
-                else:
-                    reason = "empty conversational draft"
+                    reason = "copied conversational draft" if copied else "unresolved conversational intent"
             logger.warning("Native conversation retry %d: %s", attempt + 1, reason)
             if attempt == 2:
                 raise NativeAssistantFormatError(reason)

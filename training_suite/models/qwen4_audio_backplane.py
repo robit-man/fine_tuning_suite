@@ -637,18 +637,27 @@ class Qwen4AudioBackplane:
             finish("budget")
             return tokens, False
 
-    def classify_conversation(self, messages, choices, *, cancelled):
+    def classify_conversation(self, messages, choices, *, cancelled, media=None):
         # The intent decision has a tiny text-only output space. Use the
         # resident backbone without consuming the main turn's reasoning budget.
         reasoning = TURN_REASONING.set("off")
         try:
-            turn = self.complete_turn(messages, max_new_tokens=32, cancelled=cancelled)
+            turn = self.complete_turn(messages, media=media, audio_index=len(messages) - 1 if media is not None else None,
+                                      max_new_tokens=32, cancelled=cancelled)
         finally:
             TURN_REASONING.reset(reasoning)
         if turn is None or turn.calls:
             return None
         decision = turn.text.strip().casefold()
         return decision if decision in choices else None
+
+    def classify_conversation_audio(self, messages, choices, *, media, cancelled):
+        system, *history = messages
+        prompt = [{**system, "content": system["content"] + (
+            " Listen to the attached original audio to resolve recognition uncertainty or who is addressed. "
+            "Return the decision word without transcribing the speech."
+        )}, *history]
+        return self.classify_conversation(prompt, choices, media=media, cancelled=cancelled)
 
     def complete_turn(
         self, messages, *, media=None, tools=None, audio_index=None, max_new_tokens: int, cancelled: Event,

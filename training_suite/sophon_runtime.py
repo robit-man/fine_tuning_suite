@@ -63,7 +63,8 @@ _TASK_SPEECH_GUIDANCE = (
     "As time and tool results accumulate, share brief, meaningful progress or obstacles when useful and continue "
     "the task. Match the conversational personality and use evidence from actual receipts. A quick lookup may "
     "simply end with the answer. Avoid filler, repeated acknowledgments, private reasoning, and claims of "
-    "completion before the result is verified."
+    "completion before the result is verified. A direct conversational answer belongs in the final speech once. "
+    "A public progress update has already been heard by the caller; give only new information in later speech."
 )
 _UPDATE_NAME = "conversation_update"
 _UPDATE_TOOL = {"type": "function", "function": {
@@ -336,15 +337,18 @@ class NativeTurnRuntime:
         defer_tool_speech = speak and not self.speak_tool_prefaces
         task_started = time.monotonic()
         last_public_speech = None
+        last_public_words = ""
         receipts_since_speech = 0
         failed_calls = set()
 
-        def public_speech_rendered(acknowledgment=None):
-            nonlocal last_public_speech, receipts_since_speech
+        def public_speech_rendered(acknowledgment=None, *, record_history=True):
+            nonlocal last_public_speech, last_public_words, receipts_since_speech
             last_public_speech = time.monotonic()
             receipts_since_speech = 0
             if acknowledgment:
-                history.append(NativeAssistantTurn(acknowledgment, (), disposition="progress").as_message())
+                last_public_words = acknowledgment
+                if record_history:
+                    history.append(NativeAssistantTurn(acknowledgment, (), disposition="progress").as_message())
 
         rounds = itertools.count() if max_tool_rounds is None else range(max_tool_rounds + 1)
         for round_index in rounds:
@@ -367,6 +371,10 @@ class NativeTurnRuntime:
                     guidance += (f"\nPrivate task state: {now - task_started:.0f} seconds elapsed; {since}; "
                                  f"{receipts_since_speech} tool receipts since the last public speech. "
                                  "Use this evidence to judge when a conversational update would help.")
+                    if last_public_words:
+                        guidance += (" The caller has already heard these words: "
+                                     + json.dumps(last_public_words, ensure_ascii=False)
+                                     + ". Continue with new information rather than speaking them again.")
                 prompt, prompt_audio_index = _with_system_notice(prompt, prompt_audio_index, guidance)
             if definitions and round_index == max_tool_rounds:
                 prompt, prompt_audio_index = _with_system_notice(prompt, prompt_audio_index, _TOOL_LIMIT_REPLY)
@@ -472,7 +480,7 @@ class NativeTurnRuntime:
                             speech_failed = True
                         yield frame
                     if rendered_progress and task_speech and not cancel.is_set():
-                        public_speech_rendered()
+                        public_speech_rendered(public_text, record_history=False)
                         yield NativeSpeechSegmentDone()
                     # The caller can cancel playback and pending tools while either runs.
                     remaining = {future for _, future in pending if not future.done()}
@@ -687,7 +695,8 @@ class NativeTurnRuntime:
                 return NativeAssistantTurn("", (), disposition="ignored")
             intent = "uncertain" if recent_room_speech else "respond"
 
-        if intent == "task":
+        admitted_task = intent == "task"
+        if admitted_task:
             intent = "respond"
             if not acknowledgment and not recent_room_speech and caller and acknowledge:
                 generate = getattr(self.backplane, "task_acknowledgment", None)
@@ -743,10 +752,17 @@ class NativeTurnRuntime:
             if cancel.is_set():
                 return None
 
-        tools = definitions if continued_task else [*definitions, CONTROL_TOOL]
+        allow_update = continued_task or admitted_task
+        available = definitions if allow_update else [
+            tool for tool in definitions if tool["function"]["name"] != _UPDATE_NAME
+        ]
+        tools = available if continued_task else [*available, CONTROL_TOOL]
         guidance = ("Continue the current addressed request using its actual tool receipts. "
                     "Earlier tasks are historical context; return to them only when the latest caller asks."
                     if continued_task else CONTROL_GUIDANCE)
+        if not allow_update:
+            guidance += (" Give a direct conversational reply as final speech, once. For work requiring a tool, "
+                         "you can speak a brief preface with the actual native call; progress updates become available during work.")
         prompt, index = _with_system_notice(history, audio_index, guidance)
         previous_replies = [message["content"] for message in reversed(history[:audio_index])
                             if message.get("role") == "assistant" and isinstance(message.get("content"), str)
@@ -762,6 +778,7 @@ class NativeTurnRuntime:
             if turn is None or cancel.is_set():
                 return None
             repeated_failure = False
+            premature_update = False
             try:
                 turn = resolve_disposition(turn)
                 unconfirmed_repeat = turn.disposition == "intentional_repeat" and intent != "repeat"
@@ -774,9 +791,12 @@ class NativeTurnRuntime:
             except NativeAssistantFormatError as error:
                 reason = str(error)
             else:
+                premature_update = not allow_update and any(call.name == _UPDATE_NAME for call in turn.calls)
                 repeated_failure = any((call.name, json.dumps(call.arguments, sort_keys=True)) in failed_calls
                                        for call in turn.calls)
-                if repeated_failure:
+                if premature_update:
+                    reason = "a progress update was proposed without an ongoing task"
+                elif repeated_failure:
                     reason = "the same tool and arguments already failed with instructions to change the approach"
                 elif turn.disposition == "ignored":
                     if intent in (None, "uncertain") and (not caller or can_suppress()):
@@ -814,7 +834,9 @@ class NativeTurnRuntime:
             logger.warning("Native conversation retry %d: %s", attempt + 1, reason)
             if attempt == 2:
                 raise NativeAssistantFormatError(reason)
-            repair = ("The last proposal repeated an unchanged tool call whose receipt called for a different approach. "
+            repair = ("Give an ordinary conversational answer once as final speech, or make an actual tool call if work is needed."
+                      if premature_update else
+                      "The last proposal repeated an unchanged tool call whose receipt called for a different approach. "
                       "Use its actual error to choose appropriate new arguments or another available method."
                       if repeated_failure else
                       "Respond to the caller's actual subject in your own voice. Finish the thought and leave a pause. "

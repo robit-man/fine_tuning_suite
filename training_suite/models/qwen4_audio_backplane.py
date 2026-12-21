@@ -660,11 +660,29 @@ class Qwen4AudioBackplane:
     def classify_conversation(self, messages, choices, *, cancelled, media=None, deliberate=False):
         text = self._conversation_assessment(messages, cancelled=cancelled, media=media, deliberate=deliberate,
                                               output_tokens=64 if "task" in choices else 32)
-        if text is not None and "task" in choices:
+        if text is None:
+            return None
+        # Some checkpoints express the same native intent as a JSON object,
+        # even when the requested response is a single decision word.
+        candidate = text.strip()
+        if candidate.startswith("```") and candidate.endswith("```"):
+            candidate = candidate.partition("\n")[2][:-3].strip()
+        if candidate.startswith("{"):
+            try:
+                data = json.loads(candidate)
+            except ValueError:
+                data = None
+            if isinstance(data, dict) and isinstance(data.get("decision"), str):
+                decision = data["decision"].strip().casefold()
+                if decision == "task" and "task" in choices:
+                    words = data.get("acknowledgment", "")
+                    return "task", words if isinstance(words, str) else ""
+                return decision if decision in choices else None
+        if "task" in choices:
             category, _, speech = text.partition("|")
             if category.strip().casefold() == "task":
                 return "task", speech.strip()
-        decision = text.casefold() if text is not None else None
+        decision = text.casefold()
         return decision if decision in choices else None
 
     def task_acknowledgment(self, messages, *, cancelled):

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 18,
+  "revision": 21,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -128,9 +128,10 @@
       "workflows": [
         "phosphor-native-observatory-release",
         "phosphor-local-playback-qualification",
-        "phosphor-native-observatory-display-check"
+        "phosphor-native-observatory-display-check",
+        "phosphor-prism-live-voice-repair"
       ],
-      "note": "0.4.60 GitHub main 4b94a40, anonymous npm packument latest and byte-identical tarball verified. Workstation installed exact files. Actual tray activation twice reused one D-Bus application and one native window; amber icon visible in GNOME dock. Isolated X display verified unique mapped window; pane motion measured 1044→917→699 px, close midpoint 829 px and collapsed hidden. Current GNOME/X11 desktop leaves newly opened X11 top-level windows unmapped; minimal GTK and independent Xmessage diagnostic reproduced. Physical visible-window gate remains failed on this desktop. Live Prism, original real native timing events, microphone AEC with USB capture and independent 48 kHz A2DP speaker active; one actual committed response completed and drained. Recorded-input comparison 430080 bytes and 8.96 seconds matched the digital sink waveform. 271 tests passed."
+      "note": "Exact 0.4.61 canary installed, source main 1c10c1b, anonymous npm latest and updater endpoint confirmed 0.4.61, exact 473131-byte public tarball matched. GNOME X11 shell was stuck and left even Xmessage/independent GTK clients unmapped. Actual shell restarted PID7534→1375582; original native preview mapped, installed tray mapped actual 0.4.61 and direct CLI/repeated tray activations reused one process. Native mapping logged and actual screenshot captured. Managed Prism wrong-language failures were model-authored Vietnamese sent to English Talker; AEC route suppressed measured quiet input by 19.7 dB. Direct USB mic and 48 kHz A2DP adopted, configured language guidance added. Real recorded-input response 7.72s with 160ms Bluetooth buffer matched digital monitor .999991 global correlation and constant relative lag; original 40ms path had 32ms gap. Stock/Male/Female actual 2.96s PCM each selected-vs-explicit bit-identical and distinct voices, stock return bit-identical. Native affect equivalent wrapper and canonical valid cue exact 2.48s PCM; unknown wrapper neutral exact. Actual tray voice parent enabled and operator selected Omni Male. Exact managed model and worker ready, original broker scopes, physical turn 7.24s English generated and drained, operator confirmed audible reply was clear and complete. 276 tests passed."
     }
   ]
 }

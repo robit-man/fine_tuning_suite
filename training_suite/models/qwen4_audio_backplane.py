@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextvars
+import json
 import hashlib
 import importlib
 from collections import OrderedDict

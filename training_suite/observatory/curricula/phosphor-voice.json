@@ -10901,6 +10901,16 @@
         "phosphor-voice-native-e2-acoustic-retention-approved-hift-band-waveform-decision"
       ],
       "note": "Original independent280 production PCM panel sealed prospectively. Bind only actual complete fitting-qualified candidate. No protected-source input to training. Binding failed: no fitting-qualified candidate. Independent 280-case panel remains sealed; no fresh training worker is active."
+    },
+    {
+      "id": "parity-native-hift-band-lexical-retention-attribution",
+      "title": "Diagnose lexical and speaker retention failures before the next acoustic fit",
+      "status": "planned",
+      "estimate_minutes": 30,
+      "workflows": [
+        "phosphor-voice-native-hift-band-lexical-retention-attribution"
+      ],
+      "note": "Use the completed767-case fitting-only band-waveform decision and exact original recognition/PCM archive to locate per-utterance word errors at all three strengths and paired identity failures at full strength. Compare failed and retained cases against original timing, source-supported frequency bands, local correction strength and coherent physical packet measurements. Determine the next constrained native acoustic training objective from observed failure evidence. All original fitting word, identity, physical and texture gates remain binding; the protected independent280-case panel remains sealed. Subsequent CUDA fit and actual PCM qualification use GPU1 only under the operator allocation. No fresh optimizer started at the planning stage."
     }
   ]
 }

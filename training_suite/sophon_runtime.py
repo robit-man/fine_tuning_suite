@@ -555,15 +555,20 @@ class NativeTurnRuntime:
 
         classify_audio = getattr(self.backplane, "classify_conversation_audio", None)
         acknowledgment = ""
+        capability_review = bool(definitions) and getattr(self.backplane, "review_capability_completion", False)
 
         def assess(draft=None, *, acoustic=False, evidence_only=False):
             nonlocal acknowledgment
             if cancel.is_set() or (not acoustic and (not isinstance(caller, str) or not caller.strip())):
                 return None
+            review_options = {}
+            if capability_review and draft is not None:
+                review_options["available_tools"] = tuple(tool["function"]["name"] for tool in definitions)
             messages, choices = intent_messages(
                 history, audio_index, caller, draft, recent_room_speech=recent_room_speech,
                 structured=getattr(self.backplane, "structured_conversation_intent", False),
                 task_speech=acknowledge and draft is None and not evidence_only,
+                **review_options,
             )
             deliberate = bool(recent_room_speech) and not acoustic
             structured_options = ({"room_context": bool(recent_room_speech), "engaged_context": engaged_context,
@@ -829,6 +834,7 @@ class NativeTurnRuntime:
                               or repeated_reply_span(public_text)
                               or any(copied_previous_reply(public_text, old_reply) for old_reply in previous_replies))
                     review_required = (copied or intent == "uncertain" or attempt > 0
+                                       or (capability_review and not turn.calls and intent != "repeat")
                                        or (bool(turn.calls) and bool(recent_room_speech)))
                     accepted = not review_required
                     if not accepted:
@@ -849,7 +855,9 @@ class NativeTurnRuntime:
                             return final
                         reason = "the entire draft solicited unspecified further work"
                     else:
-                        reason = "copied conversational draft" if copied else "unresolved conversational intent"
+                        reason = ("copied conversational draft" if copied else
+                                  "response did not establish completion using available capabilities"
+                                  if capability_review and not turn.calls else "unresolved conversational intent")
             logger.warning("Native conversation retry %d: %s", attempt + 1, reason)
             if attempt == 2:
                 raise NativeAssistantFormatError(reason)
@@ -863,7 +871,11 @@ class NativeTurnRuntime:
                       if repeated_failure else
                       "Respond to the caller's actual subject in your own voice. Finish the thought and leave a pause. "
                       "Your previous reply was only an invitation for another assignment. Give a substantive conversational response."
-                      if reason == "the entire draft solicited unspecified further work" else COPY_REPAIR)
+                      if reason == "the entire draft solicited unspecified further work" else
+                      "Reconsider the latest request against your actual tool interfaces and current receipts. "
+                      "Use any permitted method that can advance the request. Investigate uncertainty or a failed attempt, "
+                      "and give final speech when you have a supported answer or a specific unresolved blocker."
+                      if reason == "response did not establish completion using available capabilities" else COPY_REPAIR)
             prompt, index = _with_system_notice(history, audio_index, guidance + "\n" + repair)
         return None
 

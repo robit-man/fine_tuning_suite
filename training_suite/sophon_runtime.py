@@ -639,6 +639,37 @@ class NativeTurnRuntime:
 
         if intent == "task":
             intent = "respond"
+            if not acknowledgment and not recent_room_speech and caller and acknowledge:
+                generate = getattr(self.backplane, "task_acknowledgment", None)
+                if callable(generate) and (release is None or release()) and not cancel.is_set():
+                    style = history[0].get("content", "")
+                    if not isinstance(style, str):
+                        style = ""
+                    prompt = [{"role": "system", "content": style + (
+                        "\n\nThe current addressed task will continue immediately after this public utterance. "
+                        "When a brief acknowledgment would be natural, speak one short sentence about the work you are about to begin. "
+                        "Use the selected personality and appropriate native vocal cues. Give no result yet. "
+                        "If the request needs no acknowledgment, return SILENT."
+                    )}, {"role": "user", "content": "Latest speech recognition hypothesis: " +
+                          json.dumps(caller, ensure_ascii=False).replace("<", r"\u003c").replace(">", r"\u003e")}]
+                    started = time.monotonic()
+                    activity_id = f"task-acknowledgment-{time.monotonic_ns()}"
+                    def mark(phase, **fields):
+                        event = "conversation_acknowledgment_started" if phase == "start" else "conversation_acknowledgment_finished"
+                        metadata = {"activity_id": activity_id, "phase": phase, **fields}
+                        if activity_observer is not None:
+                            activity_observer(event=event, **metadata)
+                        if trace_decode is not None:
+                            trace_decode({"activity_event": event, "monotonic_ns": time.monotonic_ns(), **metadata})
+                    mark("start")
+                    try:
+                        words = generate(prompt, cancelled=cancel)
+                        if isinstance(words, str) and words.strip().casefold() != "silent":
+                            acknowledgment = words.strip()
+                    except (ValueError, RuntimeError, KeyError, TypeError) as error:
+                        logger.warning("Native task acknowledgment failed: %s", type(error).__name__)
+                    finally:
+                        mark("end", elapsed_s=time.monotonic() - started, selected=bool(acknowledgment))
             if acknowledgment and not recent_room_speech and not copied_caller_reply(acknowledgment, caller) and not repeated_reply_span(acknowledgment):
                 try:
                     prelude = validate_visible_turn(NativeAssistantTurn(acknowledgment, (), disposition="progress"))

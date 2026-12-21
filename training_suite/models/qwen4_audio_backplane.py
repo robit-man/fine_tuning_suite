@@ -667,6 +667,9 @@ class Qwen4AudioBackplane:
         decision = text.casefold() if text is not None else None
         return decision if decision in choices else None
 
+    def task_acknowledgment(self, messages, *, cancelled):
+        return self._conversation_assessment(messages, cancelled=cancelled, output_tokens=48)
+
     def classify_conversation_audio(self, messages, choices, *, media, cancelled, deliberate=False):
         system, *history = messages
         prompt = [{**system, "content": system["content"] + (

@@ -269,13 +269,46 @@ def fade_pcm16_endpoint(pcm: bytes) -> bytes:
                               for i, sample in enumerate(samples)))
 
 
+# The stock Talker routes sentences into successive generation sessions. Its
+# native text-limit check begins at 300 characters, and its minimum sentence
+# length allows a short prior sentence to join the next one. Leave room for that
+# short prefix when introducing a fallback boundary in a very long sentence.
+_NATIVE_SENTENCE = re.compile(r"[。！？!?]|[.](?=\s)|\n")
+_NATIVE_CLAUSE = re.compile(r"[,;:](?=\s)|[，、；：]")
+
+
+def _live_text_boundaries(text: str, language: str) -> str:
+    """Keep native generation sessions bounded without bounding the utterance."""
+    limit = 300 - (25 if language == "en" else 10)
+    pieces = []
+    start = 0
+    for boundary in [*(_NATIVE_SENTENCE.finditer(text)), None]:
+        end = boundary.end() if boundary is not None else len(text)
+        while end - start > limit:
+            window = text[start:start + limit]
+            clause = None
+            for match in _NATIVE_CLAUSE.finditer(window):
+                clause = match
+            cut = clause.end() if clause is not None else max(
+                (index + 1 for index, char in enumerate(window) if char.isspace()), default=limit,
+            )
+            # With no whitespace (for example an uninterrupted CJK sentence),
+            # fall back at a character boundary. Every original character is
+            # retained, including any whitespace around the new session fence.
+            pieces.append(text[start:start + cut] + "\n")
+            start += cut
+        pieces.append(text[start:end])
+        start = end
+    return "".join(pieces)
+
+
 class SophonSpeech:
     """Keep each utterance on a separate connection to the resident engine."""
 
     def __init__(self, url: str, *, timeout_s: float = 45.0, voice: str | None = None,
                  allow_expression: bool = True, refresh_on_pcm: bool = False, end_fade_ms: int = 0,
                  exclude_consumer_wait: bool = False, segment_pacing: SegmentPacing | None = None,
-                 allow_affect: bool = False, max_audio_seconds: float = 60.0):
+                 allow_affect: bool = False, max_audio_seconds: float | None = 60.0):
         endpoint = urlsplit(url)
         if (
             endpoint.scheme != "ws"
@@ -286,7 +319,9 @@ class SophonSpeech:
             raise ValueError("Sophon worker must be a loopback ws:// URL ending in /tts")
         if not math.isfinite(timeout_s) or timeout_s <= 0:
             raise ValueError("timeout must be positive")
-        if not math.isfinite(max_audio_seconds) or max_audio_seconds * SAMPLE_RATE < 1:
+        if max_audio_seconds is not None and (not math.isfinite(max_audio_seconds)
+                                              or not math.isfinite(max_audio_seconds * SAMPLE_RATE)
+                                              or max_audio_seconds * SAMPLE_RATE < 1):
             raise ValueError("Sophon utterance duration must allow at least one PCM sample")
         if voice is not None and (not isinstance(voice, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,31}", voice)):
             raise ValueError("invalid configured Sophon voice name")
@@ -301,7 +336,7 @@ class SophonSpeech:
         self.end_fade_bytes = end_fade_ms * SAMPLE_RATE // 1_000 * 2
         self.exclude_consumer_wait = exclude_consumer_wait
         self.segment_pacing = segment_pacing
-        self.max_audio_bytes = int(max_audio_seconds * SAMPLE_RATE) * 2
+        self.max_audio_bytes = None if max_audio_seconds is None else int(max_audio_seconds * SAMPLE_RATE) * 2
 
     @contextmanager
     def connect(self):
@@ -375,7 +410,8 @@ class SophonSpeech:
     ) -> Iterator[bytes | None]:
         affect, text = split_affect(text)
         deadline = time.monotonic() + self.timeout_s
-        utterance_deadline = deadline + self.max_audio_bytes / (2 * SAMPLE_RATE)
+        utterance_deadline = (math.inf if self.max_audio_bytes is None
+                              else deadline + self.max_audio_bytes / (2 * SAMPLE_RATE))
         total = 0
         finished = False
         ended = False
@@ -390,6 +426,8 @@ class SophonSpeech:
             socket.send(json.dumps(start))
 
             def send_text(value: str) -> None:
+                if self.max_audio_bytes is None:
+                    value = _live_text_boundaries(value, language)
                 socket.send(json.dumps({"type": "text", "t": value}, ensure_ascii=False))
 
             def finish_input() -> None:
@@ -485,7 +523,7 @@ class SophonSpeech:
                     total += len(frame)
                     if not frame or len(frame) % 2:
                         raise SophonSpeechError("invalid Sophon PCM stream")
-                    if total > self.max_audio_bytes:
+                    if self.max_audio_bytes is not None and total > self.max_audio_bytes:
                         raise SophonSpeechError("Sophon PCM stream exceeded the configured utterance duration")
                     if self.refresh_on_pcm:
                         deadline = min(utterance_deadline, time.monotonic() + self.timeout_s)

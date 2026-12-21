@@ -675,8 +675,26 @@ def test_continuous_live_speech_can_exceed_the_default_aggregate_pcm_limit():
     with pytest.raises(SophonSpeechError, match="configured utterance duration"):
         next(frames)
     assert default.sockets[0].sent[-1] == {"type": "cancel"}
-    live = LocalWorker(max_audio_seconds=300, refresh_on_pcm=True, exclude_consumer_wait=True)
+    live = LocalWorker(max_audio_seconds=None, refresh_on_pcm=True, exclude_consumer_wait=True)
     live.frames_to_return = [pcm, tail, '{"type":"done"}']
     assert list(live.frames("A long reply.", "en")) == [pcm, tail]
     assert len(live.sockets) == 1
     assert live.sockets[0].sent[-1] == {"type": "end"}
+
+
+def test_uncapped_live_stream_chains_unpunctuated_text_at_word_boundaries():
+    worker = LocalWorker(max_audio_seconds=None)
+    original = " ".join(["lantern"] * 100)
+    assert b"".join(worker.frames(original, "en")) == b"\x00\x10\x00\x20"
+    sent = worker.sockets[0].sent[1]["t"]
+    assert sent.split() == original.split()
+    assert "\n" in sent
+    assert all(len(line) <= 275 for line in sent.splitlines())
+    assert len(worker.sockets) == 1
+
+
+def test_uncapped_live_stream_preserves_existing_short_natural_boundaries():
+    worker = LocalWorker(max_audio_seconds=None)
+    original = "First, the lantern shines. Next, the keeper cleans it."
+    list(worker.frames(original, "en"))
+    assert worker.sockets[0].sent[1]["t"] == original

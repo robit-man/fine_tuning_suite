@@ -670,6 +670,9 @@ class Qwen4AudioBackplane:
     def task_acknowledgment(self, messages, *, cancelled):
         return self._conversation_assessment(messages, cancelled=cancelled, output_tokens=48)
 
+    def review_public_speech(self, messages, *, cancelled, max_new_tokens):
+        return self._conversation_assessment(messages, cancelled=cancelled, output_tokens=max_new_tokens)
+
     def classify_conversation_audio(self, messages, choices, *, media, cancelled, deliberate=False):
         system, *history = messages
         prompt = [{**system, "content": system["content"] + (

@@ -618,6 +618,55 @@ class NativeTurnRuntime:
                 suppression_evidence = assess(acoustic=True, evidence_only=True) == "elsewhere"
             return suppression_evidence
 
+        def finish_speech(turn, intent):
+            review_style = getattr(self.backplane, "review_public_speech", None)
+            if (not callable(review_style) or not turn.text or turn.calls or intent == "repeat"
+                    or turn.disposition == "intentional_repeat" or cancel.is_set()):
+                return turn
+            instructions = (
+                "Classify the speech act of the quoted closing sentence. Choose solicit_work if the speaker invites "
+                "the listener to give them another task, ask another unspecified question, request help, or promises "
+                "to be available for unspecified assistance. Choose conversational if the sentence answers the topic, "
+                "asks about a specific subject, expresses emotion, or requests missing information necessary for the "
+                "current task. The distinction is what the sentence actually does, regardless of politeness or personality. "
+                "For instance, 'Anything else I could take care of?' solicits work; 'Did you enjoy the concert?' is "
+                "conversational; 'You can always ask me for more' solicits work; 'Which concert did you attend?' is "
+                "conversational. Evaluate only the quoted closing sentence, in its supplied context. "
+                "Preserve wording explicitly requested by the caller. Return solicit_work or conversational."
+            )
+            started = time.monotonic()
+            activity_id = f"conversation-style-{time.monotonic_ns()}"
+            def publish_style(phase, **fields):
+                event = "conversation_style_review_started" if phase == "start" else "conversation_style_review_finished"
+                metadata = {"activity_id": activity_id, "phase": phase, **fields}
+                if activity_observer is not None:
+                    activity_observer(event=event, **metadata)
+                if trace_decode is not None:
+                    trace_decode({"activity_event": event, "monotonic_ns": time.monotonic_ns(), **metadata})
+            publish_style("start")
+            revised = False
+            try:
+                # Let the resident model judge the function of each closing sentence.
+                # Retain its exact preceding speech and affect cues, without rewriting facts.
+                while turn.text.strip() and not cancel.is_set():
+                    sentences = re.split(r"(?<=[.!?])\s+", turn.text.strip())
+                    data = {"latest_caller": caller, "closing_sentence": sentences[-1]}
+                    messages = [{"role": "system", "content": instructions}, {"role": "user", "content":
+                        json.dumps(data, ensure_ascii=False).replace("<", r"\u003c").replace(">", r"\u003e")}]
+                    output = review_style(messages, cancelled=cancel, max_new_tokens=24)
+                    if not isinstance(output, str) or output.strip().casefold() != "solicit_work":
+                        break
+                    revised = True
+                    if len(sentences) == 1:
+                        # A draft consisting solely of solicitation needs a fresh answer.
+                        return None
+                    turn = validate_visible_turn(replace(turn, text=" ".join(sentences[:-1])))
+            except (ValueError, RuntimeError, KeyError, TypeError) as error:
+                logger.warning("Native conversational style review failed: %s", type(error).__name__)
+            finally:
+                publish_style("end", elapsed_s=time.monotonic() - started, revised=revised)
+            return turn
+
         text_intent = "respond" if continued_task else assess()
         intent = text_intent
         if intent in {"ignore", "uncertain"} and callable(classify_audio):
@@ -736,27 +785,35 @@ class NativeTurnRuntime:
                               or any(copied_previous_reply(public_text, old_reply) for old_reply in previous_replies))
                     review_required = (copied or intent == "uncertain" or attempt > 0
                                        or (bool(turn.calls) and bool(recent_room_speech)))
-                    if not review_required or (intent is None and not caller):
-                        return turn
-                    draft = {"speech": public_text, "actions": [call.as_message_call() for call in turn.calls]}
-                    audio_review = text_intent == "ignore" and intent != "ignore" and callable(classify_audio)
-                    review = assess(draft, acoustic=audio_review)
-                    if cancel.is_set():
-                        return None
-                    if (review == "ignore" and not continued_task and not audio_review and intent in {"respond", "repeat", "uncertain"}
-                            and callable(classify_audio)):
-                        review = assess(draft, acoustic=True)
-                    if review == "ignore" and not continued_task and can_suppress():
-                        return NativeAssistantTurn("", (), disposition="ignored")
-                    if review == "accept":
-                        return turn
-                    reason = "copied conversational draft" if copied else "unresolved conversational intent"
+                    accepted = not review_required or (intent is None and not caller)
+                    if not accepted:
+                        draft = {"speech": public_text, "actions": [call.as_message_call() for call in turn.calls]}
+                        audio_review = text_intent == "ignore" and intent != "ignore" and callable(classify_audio)
+                        review = assess(draft, acoustic=audio_review)
+                        if cancel.is_set():
+                            return None
+                        if (review == "ignore" and not continued_task and not audio_review and intent in {"respond", "repeat", "uncertain"}
+                                and callable(classify_audio)):
+                            review = assess(draft, acoustic=True)
+                        if review == "ignore" and not continued_task and can_suppress():
+                            return NativeAssistantTurn("", (), disposition="ignored")
+                        accepted = review == "accept"
+                    if accepted:
+                        final = finish_speech(turn, intent)
+                        if final is not None:
+                            return final
+                        reason = "the entire draft solicited unspecified further work"
+                    else:
+                        reason = "copied conversational draft" if copied else "unresolved conversational intent"
             logger.warning("Native conversation retry %d: %s", attempt + 1, reason)
             if attempt == 2:
                 raise NativeAssistantFormatError(reason)
             repair = ("The last proposal repeated an unchanged tool call whose receipt called for a different approach. "
                       "Use its actual error to choose appropriate new arguments or another available method."
-                      if repeated_failure else COPY_REPAIR)
+                      if repeated_failure else
+                      "Respond to the caller's actual subject in your own voice. Finish the thought and leave a pause. "
+                      "Your previous reply was only an invitation for another assignment. Give a substantive conversational response."
+                      if reason == "the entire draft solicited unspecified further work" else COPY_REPAIR)
             prompt, index = _with_system_notice(history, audio_index, guidance + "\n" + repair)
         return None
 

@@ -55,6 +55,14 @@ _TOOL_LIMIT_REPLY = (
     "The tool budget for this turn is exhausted. No more tool calls can run. Use the results already received "
     "to answer the caller, and state which requested work is still unverified or unfinished."
 )
+_TASK_SPEECH_GUIDANCE = (
+    "For an addressed task that involves work, naturally acknowledge what you are about to do. "
+    "Your public spoken text and native tool calls can be in the same assistant turn; continue working immediately. "
+    "As time and tool results accumulate, share brief, meaningful progress or obstacles when useful and continue "
+    "the task. Match the conversational personality and use evidence from actual receipts. A quick lookup may "
+    "simply end with the answer. Avoid filler, repeated acknowledgments, private reasoning, and claims of "
+    "completion before the result is verified."
+)
 
 
 class NativeToolBudgetExhausted(RuntimeError):
@@ -98,6 +106,11 @@ class NativeSpeechFrame:
 class NativeSpeechFailure:
     message: str
     error_type: str | None = None
+
+
+@dataclass(frozen=True)
+class NativeSpeechSegmentDone:
+    """The public speech accompanying a tool round has finished rendering."""
 
 
 @dataclass(frozen=True)
@@ -245,7 +258,7 @@ class NativeTurnRuntime:
         await_commit: Callable[[], bool] | None = None,
         conversation_disposition: bool = False,
         activity_observer: Callable[..., None] | None = None,
-    ) -> Iterator[NativeAssistantTurn | NativeToolResult | NativeSpeechFrame | NativeSpeechFailure]:
+    ) -> Iterator[NativeAssistantTurn | NativeToolResult | NativeSpeechFrame | NativeSpeechFailure | NativeSpeechSegmentDone]:
         """Optionally hold the first validated reply for the application's commit decision."""
         if not messages or messages[-1].get("role") != "user":
             raise ValueError("native turn requires a committed user message")
@@ -301,6 +314,11 @@ class NativeTurnRuntime:
 
 
         defer_tool_speech = speak and not self.speak_tool_prefaces
+        task_speech = speak and conversation_disposition and bool(definitions) and not defer_tool_speech
+        task_started = time.monotonic()
+        last_public_speech = None
+        receipts_since_speech = 0
+        failed_calls = set()
         rounds = itertools.count() if max_tool_rounds is None else range(max_tool_rounds + 1)
         for round_index in rounds:
             if cancel.is_set():
@@ -311,16 +329,26 @@ class NativeTurnRuntime:
                 raise ValueError("tool selection expanded beyond the configured catalog")
             prompt = history if prepare_messages is None else prepare_messages(history, visible, audio_index)
             prompt_audio_index = audio_index
+            if task_speech:
+                guidance = _TASK_SPEECH_GUIDANCE
+                if round_index:
+                    now = time.monotonic()
+                    since = (f"{now - last_public_speech:.0f} seconds since public speech was last rendered"
+                             if last_public_speech is not None else "no public speech has been rendered yet")
+                    guidance += (f"\nPrivate task state: {now - task_started:.0f} seconds elapsed; {since}; "
+                                 f"{receipts_since_speech} tool receipts since the last public speech. "
+                                 "Use this evidence to judge when a conversational update would help.")
+                prompt, prompt_audio_index = _with_system_notice(prompt, prompt_audio_index, guidance)
             if definitions and round_index == max_tool_rounds:
-                prompt, prompt_audio_index = _with_system_notice(prompt, audio_index, _TOOL_LIMIT_REPLY)
+                prompt, prompt_audio_index = _with_system_notice(prompt, prompt_audio_index, _TOOL_LIMIT_REPLY)
             release = await_commit if round_index == 0 else None
             trace_round = partial(trace_decode, round_index) if trace_decode is not None else None
             with ExitStack() as resources:
                 continuing = None
-                if conversation_disposition and media is not None and round_index == 0:
+                if conversation_disposition and media is not None and (round_index == 0 or not self.progressive_speech):
                     turn = self._complete_conversation_turn(
                         prompt, media, visible, prompt_audio_index, max_new_tokens, cancel, trace_round,
-                        activity_observer,
+                        activity_observer, continued_task=round_index > 0, failed_calls=failed_calls,
                     )
                 elif (self.progressive_speech and speak and language == "en"
                         and (not defer_tool_speech or not definitions)):
@@ -400,7 +428,15 @@ class NativeTurnRuntime:
                                                _check_tool_result_bindings(call, bindings, result_values), trace_round))
                         for call in turn.calls
                     ]
-                    yield from speech_frames
+                    rendered_progress = False
+                    for frame in speech_frames:
+                        if isinstance(frame, NativeSpeechFrame) and frame.pcm:
+                            rendered_progress = True
+                        yield frame
+                    if rendered_progress and task_speech and not cancel.is_set():
+                        last_public_speech = time.monotonic()
+                        receipts_since_speech = 0
+                        yield NativeSpeechSegmentDone()
                     # The caller can cancel playback and pending tools while either runs.
                     remaining = {future for _, future in pending if not future.done()}
                     while remaining and not cancel.is_set() and time.monotonic() < deadline:
@@ -429,10 +465,16 @@ class NativeTurnRuntime:
                                     if type(value) in _RESULT_VALUE_TYPES:
                                         values.add((type(value), value))
                     finished = True
+                    if any(result.status == "ok" for result, _ in results):
+                        failed_calls.clear()
                     for result, message in results:
                         if cancel.is_set():
                             return
+                        if (result.status == "error" and isinstance(result.data, dict)
+                                and result.data.get("retry_mode") in {"correct_arguments", "change_capability", "report_failure"}):
+                            failed_calls.add((result.call.name, json.dumps(result.call.arguments, sort_keys=True)))
                         history.append(message)
+                        receipts_since_speech += 1
                         yield result
                 finally:
                     if not finished:
@@ -440,7 +482,7 @@ class NativeTurnRuntime:
                     executor.shutdown(wait=False, cancel_futures=True)
 
     def _complete_conversation_turn(self, history, media, definitions, audio_index, max_new_tokens, cancel,
-                                    trace_decode, activity_observer=None):
+                                    trace_decode, activity_observer=None, *, continued_task=False, failed_calls=()):
         """Resolve conversational intent before committing speech or any device action."""
         from sophon_harness.conversation_recovery import (
             CONTROL_GUIDANCE, CONTROL_TOOL, COPY_REPAIR, accumulated_reply, copied_caller_reply,
@@ -457,8 +499,8 @@ class NativeTurnRuntime:
         # A short, session-local record of unaddressed room speech helps tell
         # ongoing side conversations from a new request. It is never passed to
         # the main response or tool prompt and never becomes episodic memory.
-        recent_room_speech = [text for when, text in self._recent_room_speech if time.monotonic() - when < 120]
-        engaged_context = not recent_room_speech and any(
+        recent_room_speech = [] if continued_task else [text for when, text in self._recent_room_speech if time.monotonic() - when < 120]
+        engaged_context = continued_task or not recent_room_speech and any(
             message.get("role") == "assistant" and message.get("content") for message in history[:audio_index])
 
         classify_audio = getattr(self.backplane, "classify_conversation_audio", None)
@@ -527,7 +569,7 @@ class NativeTurnRuntime:
                 suppression_evidence = assess(acoustic=True, evidence_only=True) == "elsewhere"
             return suppression_evidence
 
-        text_intent = assess()
+        text_intent = "respond" if continued_task else assess()
         intent = text_intent
         if intent in {"ignore", "uncertain"} and callable(classify_audio):
             # ASR is supporting evidence. Resolve unclear addressees or proposed
@@ -546,10 +588,15 @@ class NativeTurnRuntime:
                 return NativeAssistantTurn("", (), disposition="ignored")
             intent = "uncertain" if recent_room_speech else "respond"
 
-        tools = [*definitions, CONTROL_TOOL]
-        prompt, index = _with_system_notice(history, audio_index, CONTROL_GUIDANCE)
-        previous = next((message["content"] for message in reversed(history[:audio_index])
-                         if message.get("role") == "assistant" and message.get("content")), "")
+        tools = definitions if continued_task else [*definitions, CONTROL_TOOL]
+        guidance = ("Continue the current addressed request using its actual tool receipts. "
+                    "Earlier tasks are historical context; return to them only when the latest caller asks."
+                    if continued_task else CONTROL_GUIDANCE)
+        prompt, index = _with_system_notice(history, audio_index, guidance)
+        previous_replies = [message["content"] for message in reversed(history[:audio_index])
+                            if message.get("role") == "assistant" and isinstance(message.get("content"), str)
+                            and message["content"]][:6]
+        previous = previous_replies[0] if previous_replies else ""
         for attempt in range(3):
             if cancel.is_set():
                 return None
@@ -559,12 +606,17 @@ class NativeTurnRuntime:
             turn = self._complete_turn(prompt, media, tools, index, max_new_tokens, cancel, trace_decode=trace)
             if turn is None or cancel.is_set():
                 return None
+            repeated_failure = False
             try:
                 turn = resolve_disposition(turn)
             except NativeAssistantFormatError as error:
                 reason = str(error)
             else:
-                if turn.disposition == "ignored":
+                repeated_failure = any((call.name, json.dumps(call.arguments, sort_keys=True)) in failed_calls
+                                       for call in turn.calls)
+                if repeated_failure:
+                    reason = "the same tool and arguments already failed with instructions to change the approach"
+                elif turn.disposition == "ignored":
                     if intent in (None, "uncertain") and (not caller or can_suppress()):
                         return turn
                     reason = "native silence conflicted with an addressed request"
@@ -573,7 +625,7 @@ class NativeTurnRuntime:
                 else:
                     copied = (turn.disposition == "intentional_repeat" or copied_caller_reply(turn.text, caller)
                               or accumulated_reply(turn.text, caller, previous)
-                              or copied_previous_reply(turn.text, previous))
+                              or any(copied_previous_reply(turn.text, old_reply) for old_reply in previous_replies))
                     review_required = (copied or intent == "uncertain" or attempt > 0
                                        or (bool(turn.calls) and bool(recent_room_speech)))
                     if not review_required or (intent is None and not caller):
@@ -583,10 +635,10 @@ class NativeTurnRuntime:
                     review = assess(draft, acoustic=audio_review)
                     if cancel.is_set():
                         return None
-                    if (review == "ignore" and not audio_review and intent in {"respond", "repeat", "uncertain"}
+                    if (review == "ignore" and not continued_task and not audio_review and intent in {"respond", "repeat", "uncertain"}
                             and callable(classify_audio)):
                         review = assess(draft, acoustic=True)
-                    if review == "ignore" and can_suppress():
+                    if review == "ignore" and not continued_task and can_suppress():
                         return NativeAssistantTurn("", (), disposition="ignored")
                     if review == "accept":
                         return turn
@@ -594,7 +646,10 @@ class NativeTurnRuntime:
             logger.warning("Native conversation retry %d: %s", attempt + 1, reason)
             if attempt == 2:
                 raise NativeAssistantFormatError(reason)
-            prompt, index = _with_system_notice(history, audio_index, CONTROL_GUIDANCE + "\n" + COPY_REPAIR)
+            repair = ("The last proposal repeated an unchanged tool call whose receipt called for a different approach. "
+                      "Use its actual error to choose appropriate new arguments or another available method."
+                      if repeated_failure else COPY_REPAIR)
+            prompt, index = _with_system_notice(history, audio_index, guidance + "\n" + repair)
         return None
 
     def _complete_with_speech_prefix(

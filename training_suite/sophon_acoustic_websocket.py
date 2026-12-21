@@ -55,7 +55,7 @@ from training_suite.sophon_acoustic_session import (
     AcousticTurnEvent,
     AcousticTurnSession,
 )
-from training_suite.sophon_runtime import NativeSpeechFailure, NativeSpeechFrame, NativeToolResult
+from training_suite.sophon_runtime import NativeSpeechFailure, NativeSpeechFrame, NativeSpeechSegmentDone, NativeToolResult
 from training_suite.sophon_speech import SAMPLE_RATE
 
 _SPEECH_VARIANT_NAME = re.compile(r"[a-z][a-z0-9-]{0,31}")
@@ -375,6 +375,7 @@ class _Connection:
             if event.text:
                 await self._send_current(generation, {
                     "type": "response.text.final", "generation": generation, "text": event.text,
+                    **({"phase": "progress"} if event.calls else {}),
                 })
             for call in event.calls:
                 if not await self._send_current(generation, {
@@ -389,6 +390,9 @@ class _Connection:
             })
         elif isinstance(event, NativeSpeechFailure):
             await self._send_current(generation, {"type": "response.speech_error", "generation": generation})
+        elif isinstance(event, NativeSpeechSegmentDone):
+            await self._send_current(generation, {"type": "response.speech.segment_done", "generation": generation,
+                                                  "phase": "progress"})
         elif isinstance(event, AcousticTurnDone):
             payload = {
                 "type": "response.done", "generation": generation, "status": event.status,

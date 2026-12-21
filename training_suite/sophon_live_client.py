@@ -211,7 +211,7 @@ class _Duplex:
             event = json.loads(message)
             kind = event["type"]
             generation = event.get("generation")
-            fields = ("type", "generation", "status", "through_seq", "before_seq", "reason", "code")
+            fields = ("type", "generation", "status", "through_seq", "before_seq", "reason", "code", "phase")
             if self.trace_tools and kind in {"response.tool.call", "tool.result"}:
                 fields += ("id", "name", "arguments", "data")
             if self.trace_final_text and kind == "response.text.final" and generation > self.fence:

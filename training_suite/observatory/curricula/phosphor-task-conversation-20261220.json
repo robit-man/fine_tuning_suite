@@ -1,0 +1,45 @@
+{
+  "id": "phosphor-task-conversation-20261220",
+  "revision": 1,
+  "title": "Phosphor natural task speech and active context",
+  "goal": "Make native task acknowledgments and updates audible during work, and repair stale conversational context and repeated failed tool calls.",
+  "stages": [
+    {
+      "id": "diagnose",
+      "title": "Inspect live native speech and context failure",
+      "status": "done",
+      "estimate_minutes": 3,
+      "workflows": [
+        "phosphor-task-speech-diagnosis"
+      ],
+      "note": "Managed Prism used --no-tool-prefaces. Egg could hold short prefaces until tool results; current Prism recognition was only retained for earlier turns. Recent SeaTac transcript repeats failed web fetch and stale answer."
+    },
+    {
+      "id": "implement",
+      "title": "Native task speech and latest-request context",
+      "status": "running",
+      "estimate_minutes": 5,
+      "workflows": [
+        "phosphor-task-speech-implementation"
+      ]
+    },
+    {
+      "id": "qualify",
+      "title": "Recorded-input native speech and task continuation qualification",
+      "status": "pending",
+      "estimate_minutes": 7,
+      "workflows": [
+        "phosphor-task-speech-qualification"
+      ]
+    },
+    {
+      "id": "release",
+      "title": "Publish and restore live services",
+      "status": "pending",
+      "estimate_minutes": 3,
+      "workflows": [
+        "phosphor-task-speech-release"
+      ]
+    }
+  ]
+}

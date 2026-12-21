@@ -44,6 +44,33 @@ def _interrupted_tool_history(receipts):
                 yield {**message, "content": "", "tool_calls": calls}
 
 
+def _settled_tool_history(receipts):
+    """Retain actual past receipts while collapsing identical failed attempts."""
+    errors = {}
+    for message in receipts:
+        if message.get("role") != "tool":
+            continue
+        payload = json.loads(message["content"])
+        if payload.get("status") == "error":
+            errors[message["tool_call_id"]] = payload
+    latest = {}
+    for message in receipts:
+        for call in message.get("tool_calls", ()):
+            if call["id"] in errors:
+                key = json.dumps([call["function"], errors[call["id"]]], sort_keys=True, ensure_ascii=False)
+                latest[key] = call["id"]
+    obsolete = errors.keys() - set(latest.values())
+    for message in receipts:
+        if message.get("role") == "tool" and message["tool_call_id"] in obsolete:
+            continue
+        if message.get("tool_calls"):
+            calls = [call for call in message["tool_calls"] if call["id"] not in obsolete]
+            if calls or message.get("content"):
+                yield {**message, "tool_calls": calls}
+        else:
+            yield message
+
+
 _INTERRUPTED_NOTE = "[Runtime: the reply to this earlier audio was interrupted.]"
 _FAILED_NOTE = "[Runtime: this earlier turn ended before its final reply. Recorded tool results can establish completed effects.]"
 
@@ -108,6 +135,8 @@ class PhosphorConversation:
         # Retain the actual voice across turns without a second decode or an invented transcript.
         span = media.embeddings[media.attention_mask].detach().to("cpu") if media is not None else None
         audio_rows = len(span) if span is not None else 0
+        if not failed and not cancelled.is_set():
+            receipts = list(_settled_tool_history(receipts))
         note = _FAILED_NOTE if failed and not cancelled.is_set() else _INTERRUPTED_NOTE
         chars = len(note) + sum(len(message["content"]) for message in receipts)
         if audio_rows > self._audio_rows or chars > self._receipt_chars:

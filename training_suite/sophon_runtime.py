@@ -631,15 +631,22 @@ class NativeTurnRuntime:
             if (not callable(review_style) or not turn.text or turn.calls or intent == "repeat" or cancel.is_set()):
                 return turn
             instructions = (
-                "Classify the speech act of the quoted closing sentence. Choose solicit_work if the speaker invites "
-                "the listener to give them another task, ask another unspecified question, request help, or promises "
-                "to be available for unspecified assistance. Choose conversational if the sentence answers the topic, "
-                "asks about a specific subject, expresses emotion, or requests missing information necessary for the "
-                "current task. The distinction is what the sentence actually does, regardless of politeness or personality. "
-                "For instance, 'Anything else I could take care of?' solicits work; 'Did you enjoy the concert?' is "
-                "conversational; 'You can always ask me for more' solicits work; 'Which concert did you attend?' is "
-                "conversational. Evaluate only the quoted closing sentence, in its supplied context. "
-                "Preserve wording explicitly requested by the caller. Return solicit_work or conversational."
+                "Classify the closing sentence in the context of the caller's current words. "
+                "First, if the caller explicitly requested those words as a quotation, reading, or repetition, "
+                "choose conversational and preserve them. Otherwise choose one speech act. "
+                "solicit_work: offers further help, announces availability, volunteers an extra answer or optional "
+                "explanation, or invites the caller to ask for assistance. This includes conditional offers even when "
+                "they sound polite or relate broadly to the current subject. "
+                "new_agenda: asks or demands that the caller introduce an unspecified desire, purpose, need, task, "
+                "question, or new topic. This includes curt or friendly invitations. "
+                "conversational: directly answers or develops the actual subject, expresses emotion, returns a greeting "
+                "with a genuine question about the other person's state, or asks for missing information needed to "
+                "answer the current request. A completed thought can end without soliciting another exchange. "
+                "For instance, 'Feel free to come back if you need more support' is solicit_work; 'Tell me what brings "
+                "you here' is new_agenda; 'Did your headache ease?' and 'How have you been since the move?' are "
+                "conversational. If the caller requests that a sentence be read exactly, its function is a quotation. "
+                "Classify the closing sentence regardless of personality or politeness. Return solicit_work, "
+                "new_agenda, or conversational."
             )
             started = time.monotonic()
             activity_id = f"conversation-style-{time.monotonic_ns()}"
@@ -661,7 +668,7 @@ class NativeTurnRuntime:
                     messages = [{"role": "system", "content": instructions}, {"role": "user", "content":
                         json.dumps(data, ensure_ascii=False).replace("<", r"\u003c").replace(">", r"\u003e")}]
                     output = review_style(messages, cancelled=cancel, max_new_tokens=24)
-                    if not isinstance(output, str) or output.strip().casefold() != "solicit_work":
+                    if not isinstance(output, str) or output.strip().casefold() not in {"solicit_work", "new_agenda"}:
                         break
                     revised = True
                     if len(sentences) == 1:

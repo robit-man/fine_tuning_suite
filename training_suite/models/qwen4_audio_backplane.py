@@ -689,7 +689,20 @@ class Qwen4AudioBackplane:
         return self._conversation_assessment(messages, cancelled=cancelled, output_tokens=48)
 
     def review_public_speech(self, messages, *, cancelled, max_new_tokens):
-        return self._conversation_assessment(messages, cancelled=cancelled, output_tokens=max_new_tokens)
+        text = self._conversation_assessment(messages, cancelled=cancelled, output_tokens=max_new_tokens)
+        if text is None:
+            return None
+        candidate = text.strip()
+        if candidate.startswith("```") and candidate.endswith("```"):
+            candidate = candidate.partition("\n")[2][:-3].strip()
+        if candidate.startswith("{"):
+            try:
+                data = json.loads(candidate)
+            except ValueError:
+                return None
+            if isinstance(data, dict):
+                return data.get("act")
+        return candidate
 
     def classify_conversation_audio(self, messages, choices, *, media, cancelled, deliberate=False):
         system, *history = messages

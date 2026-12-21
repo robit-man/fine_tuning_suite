@@ -1,18 +1,18 @@
 {
   "id": "phosphor-runtime-conversation-20261220",
-  "revision": 2,
+  "revision": 3,
   "title": "Phosphor desktop recovery and conversational intent",
   "goal": "Restore missing desktop indicators and qualify native conversational admission and copied-draft recovery on Egg and the workstation.",
   "stages": [
     {
       "id": "tray-recovery",
       "title": "Restore supervised desktop indicators",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 6,
       "workflows": [
         "phosphor-tray-recovery"
       ],
-      "note": "Emergency tray hotfix restored both indicators and both registered with desktop notifier. Persistent user unit and autostart migration implemented; deployment and crash recovery pending."
+      "note": "Both exact candidate named user tray services survived forced crashes and re-registered one desktop indicator."
     },
     {
       "id": "semantic-recovery",
@@ -32,7 +32,27 @@
       "workflows": [
         "phosphor-conversation-live-qualification"
       ],
-      "note": "Frozen panel includes original incident PCM, original Talker ambient/direct questions, deliberate repetition, tool and follow-up tests. Deploy exact candidate and verify both tray supervisors."
+      "note": "0.4.72 recorded-input panel completed 29 cases. Main ambient silence and intentional repeat passed both; some direct/no-wake and follow-up cases failed. 0.4.73 adds positive evidence of address and a shorter native review path; exact deployed qualification next."
+    },
+    {
+      "id": "native-observatory",
+      "title": "Surface all native activity and visual controls",
+      "status": "running",
+      "estimate_minutes": 10,
+      "workflows": [
+        "phosphor-runtime-observatory-coverage"
+      ],
+      "note": "Memory and system lanes, unfiltered valid events, actual native clocks, paging, hue and brighter glow. Native GTK preview mapped and hue persistence verified. Installed candidate qualification pending."
+    },
+    {
+      "id": "personality-controls",
+      "title": "Native personality spectrum and affect guidance",
+      "status": "running",
+      "estimate_minutes": 8,
+      "workflows": [
+        "phosphor-personality-controls"
+      ],
+      "note": "Continuous evil-to-horny spectrum, independent traits, optional custom personality direction. Dynamic prompt and existing native affect controls on Egg and managed Prism."
     }
   ]
 }

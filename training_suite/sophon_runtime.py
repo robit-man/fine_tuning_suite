@@ -244,6 +244,7 @@ class NativeTurnRuntime:
         tool_timeout_s: float = 20.0,
         await_commit: Callable[[], bool] | None = None,
         conversation_disposition: bool = False,
+        activity_observer: Callable[..., None] | None = None,
     ) -> Iterator[NativeAssistantTurn | NativeToolResult | NativeSpeechFrame | NativeSpeechFailure]:
         """Optionally hold the first validated reply for the application's commit decision."""
         if not messages or messages[-1].get("role") != "user":
@@ -276,14 +277,28 @@ class NativeTurnRuntime:
                 return format_integers(text, language, verified_integers)
             return text
 
-        def execute(call, rejected):
-            if cancel.is_set():
-                return NativeToolResult(call, "cancelled", None), time.monotonic()
-            if rejected is not None:
-                return NativeToolResult(call, "error", rejected), time.monotonic()
-            assert dispatch is not None
-            result = dispatch(call, cancel)
-            return result, time.monotonic()
+        def execute(call, rejected, trace_round):
+            started = time.monotonic()
+            result = None
+            def trace_tool(phase, **extra):
+                if trace_round is not None:
+                    trace_round({"activity_event": "backend_tool_dispatch_" + ("started" if phase == "start" else "finished"),
+                                 "activity_id": call.id, "stage": "executor", "name": call.name,
+                                 "phase": phase, "monotonic_ns": time.monotonic_ns(), **extra})
+            trace_tool("start")
+            try:
+                if cancel.is_set():
+                    result = NativeToolResult(call, "cancelled", None)
+                elif rejected is not None:
+                    result = NativeToolResult(call, "error", rejected)
+                else:
+                    assert dispatch is not None
+                    result = dispatch(call, cancel)
+                return result, time.monotonic()
+            finally:
+                trace_tool("end", status=result.status if result is not None else "error",
+                           elapsed_s=time.monotonic()-started)
+
 
         defer_tool_speech = speak and not self.speak_tool_prefaces
         rounds = itertools.count() if max_tool_rounds is None else range(max_tool_rounds + 1)
@@ -305,6 +320,7 @@ class NativeTurnRuntime:
                 if conversation_disposition and media is not None and round_index == 0:
                     turn = self._complete_conversation_turn(
                         prompt, media, visible, prompt_audio_index, max_new_tokens, cancel, trace_round,
+                        activity_observer,
                     )
                 elif (self.progressive_speech and speak and language == "en"
                         and (not defer_tool_speech or not definitions)):
@@ -381,7 +397,7 @@ class NativeTurnRuntime:
                 try:
                     pending = [
                         (call, executor.submit(execute, call, rejected_calls.get(call.id) or
-                                               _check_tool_result_bindings(call, bindings, result_values)))
+                                               _check_tool_result_bindings(call, bindings, result_values), trace_round))
                         for call in turn.calls
                     ]
                     yield from speech_frames
@@ -424,7 +440,7 @@ class NativeTurnRuntime:
                     executor.shutdown(wait=False, cancel_futures=True)
 
     def _complete_conversation_turn(self, history, media, definitions, audio_index, max_new_tokens, cancel,
-                                    trace_decode):
+                                    trace_decode, activity_observer=None):
         """Resolve conversational intent before committing speech or any device action."""
         from sophon_harness.conversation_recovery import (
             CONTROL_GUIDANCE, CONTROL_TOOL, COPY_REPAIR, accumulated_reply, copied_caller_reply,
@@ -445,21 +461,39 @@ class NativeTurnRuntime:
 
         classify_audio = getattr(self.backplane, "classify_conversation_audio", None)
 
-        def assess(draft=None, *, acoustic=False):
+        def assess(draft=None, *, acoustic=False, evidence_only=False):
             if not isinstance(caller, str) or not caller.strip() or cancel.is_set():
                 return None
             messages, choices = intent_messages(
                 history, audio_index, caller, draft, recent_room_speech=recent_room_speech,
                 structured=getattr(self.backplane, "structured_conversation_intent", False),
             )
-            deliberate = bool(recent_room_speech) or draft is not None
-            structured_options = ({"room_context": bool(recent_room_speech),
+            deliberate = bool(recent_room_speech)
+            structured_options = ({"room_context": bool(recent_room_speech), "engaged_context": engaged_context,
                                    "action_review": bool(isinstance(draft, dict) and draft.get("actions"))}
                                   if getattr(self.backplane, "structured_conversation_intent", False) else {})
             started = time.monotonic()
+            activity_id = f"intent-{time.monotonic_ns()}"
+            stage = ("conversation_addressee" if evidence_only else
+                     "conversation_review" if draft is not None else "conversation_intent")
+            metadata = {"activity_id": activity_id, "stage": stage, "acoustic": acoustic,
+                        "draft_review": draft is not None}
+
+            def publish(phase, **extra):
+                event = "conversation_assessment_started" if phase == "start" else "conversation_assessment_finished"
+                if activity_observer is not None:
+                    activity_observer(event=event, phase=phase, **metadata, **extra)
+                if trace_decode is not None:
+                    trace_decode({"activity_event": event, "phase": phase, "monotonic_ns": time.monotonic_ns(),
+                                  **metadata, **extra})
+
+            publish("start")
             try:
                 classify = getattr(self.backplane, "classify_conversation", None)
-                if acoustic and callable(classify_audio):
+                if evidence_only:
+                    decision = self.backplane.classify_address_evidence(messages, media=media, cancelled=cancel)
+                    choices = ("elsewhere", "ambiguous")
+                elif acoustic and callable(classify_audio):
                     decision = classify_audio(messages, choices, media=media, cancelled=cancel, deliberate=deliberate,
                                               **structured_options)
                 elif callable(classify):
@@ -473,22 +507,37 @@ class NativeTurnRuntime:
             except (ValueError, RuntimeError, KeyError, TypeError) as error:
                 logger.warning("Native conversation assessment failed: %s", type(error).__name__)
                 decision = None
-            logger.info("Native conversation assessment: %s in %.3fs", decision, time.monotonic() - started)
+            elapsed = time.monotonic() - started
+            publish("end", decision=decision or "unresolved", elapsed_s=elapsed)
+            logger.info("Native conversation assessment: %s in %.3fs", decision, elapsed)
             from training_suite import live_transcript
             live_transcript.record("conversation_assessment", decision=decision, draft_review=draft is not None,
                                    acoustic=acoustic, elapsed_s=time.monotonic() - started)
             return decision
 
-        intent = assess()
-        if intent == "ignore" and callable(classify_audio):
-            # ASR is supporting evidence. Confirm suppression against the
-            # original projected audio before discarding a potential request.
+        def can_suppress():
+            if not callable(getattr(self.backplane, "classify_address_evidence", None)):
+                return True
+            return assess(acoustic=True, evidence_only=True) == "elsewhere"
+
+        text_intent = assess()
+        intent = text_intent
+        if intent in {"ignore", "uncertain"} and callable(classify_audio):
+            # ASR is supporting evidence. Resolve unclear addressees or proposed
+            # suppression against the original audio before committing a turn.
             confirmation = assess(acoustic=True)
-            intent = confirmation if confirmation in {"ignore", "repeat"} else "uncertain"
+            if confirmation in {"ignore", "repeat"}:
+                intent = confirmation
+            elif confirmation == "respond" and intent == "uncertain":
+                intent = "respond"
+            else:
+                intent = "uncertain"
         if cancel.is_set():
             return None
         if intent == "ignore":
-            return NativeAssistantTurn("", (), disposition="ignored")
+            if can_suppress():
+                return NativeAssistantTurn("", (), disposition="ignored")
+            intent = "uncertain"
 
         tools = [*definitions, CONTROL_TOOL]
         prompt, index = _with_system_notice(history, audio_index, CONTROL_GUIDANCE)
@@ -518,17 +567,20 @@ class NativeTurnRuntime:
                     copied = (turn.disposition == "intentional_repeat" or copied_caller_reply(turn.text, caller)
                               or accumulated_reply(turn.text, caller, previous)
                               or copied_previous_reply(turn.text, previous))
-                    review_required = (copied or intent == "uncertain" or bool(recent_room_speech)
-                                       or (attempt > 0 and bool(turn.calls)))
+                    review_required = (copied or (intent == "uncertain" and bool(recent_room_speech))
+                                       or (bool(turn.calls) and (intent == "uncertain" or bool(recent_room_speech)
+                                                                 or attempt > 0)))
                     if not review_required or (intent is None and not caller):
                         return turn
                     draft = {"speech": turn.text, "actions": [call.as_message_call() for call in turn.calls]}
-                    review = assess(draft)
+                    audio_review = text_intent == "ignore" and intent != "ignore" and callable(classify_audio)
+                    review = assess(draft, acoustic=audio_review)
                     if cancel.is_set():
                         return None
-                    if review == "ignore" and intent in {"respond", "repeat", "uncertain"} and callable(classify_audio):
+                    if (review == "ignore" and not audio_review and intent in {"respond", "repeat", "uncertain"}
+                            and callable(classify_audio)):
                         review = assess(draft, acoustic=True)
-                    if review == "ignore":
+                    if review == "ignore" and can_suppress():
                         return NativeAssistantTurn("", (), disposition="ignored")
                     if review == "accept":
                         return turn

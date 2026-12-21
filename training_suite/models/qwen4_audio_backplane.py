@@ -659,6 +659,20 @@ class Qwen4AudioBackplane:
         )}, *history]
         return self.classify_conversation(prompt, choices, media=media, cancelled=cancelled, deliberate=deliberate)
 
+    def classify_address_evidence(self, messages, *, media, cancelled):
+        # A missing name or question is not evidence of background speech.
+        # Check affirmative addressee evidence before suppressing an isolated
+        # conversational statement, using the original audio again.
+        _, user = messages
+        prompt = [{"role": "system", "content": (
+            "Is there positive evidence that the latest room speech is addressed to someone other than Phosphor, "
+            "or is part of a separate ongoing conversation between people? A normal personal statement, change "
+            "of subject, request without a wake word, or absence of a named addressee is ambiguous, not evidence "
+            "of unrelated speech. Use the attached audio, recognition hypothesis and recent context. "
+            "Return exactly ELSEWHERE or AMBIGUOUS."
+        )}, user]
+        return self.classify_conversation(prompt, ("elsewhere", "ambiguous"), media=media, cancelled=cancelled)
+
     def complete_turn(
         self, messages, *, media=None, tools=None, audio_index=None, max_new_tokens: int, cancelled: Event,
         on_speech_prefix=None, trace_decode=None, system_prefix_cache=None,

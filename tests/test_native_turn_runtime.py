@@ -434,7 +434,12 @@ def test_progressive_speech_overlaps_decode_and_then_dispatches_the_validated_to
     ]
     assert rest[0].calls == (call,)
     assert rest[1] == NativeSpeechFrame(b"\x00\x20")
-    assert traces == [(0, {"prompt_tokens": 1}), (1, {"prompt_tokens": 3})]
+    assert [(index, timing) for index, timing in traces if "activity_event" not in timing] == [
+        (0, {"prompt_tokens": 1}), (1, {"prompt_tokens": 3}),
+    ]
+    activity = [timing for _, timing in traces if timing.get("activity_id") == call.id]
+    assert [timing["phase"] for timing in activity] == ["start", "end"]
+    assert activity[-1]["status"] == "ok" and activity[-1]["elapsed_s"] >= 0
 
 
 def test_rejected_progressive_draft_cancels_decode_before_opening_the_talker():

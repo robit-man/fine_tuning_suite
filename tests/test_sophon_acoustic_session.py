@@ -163,3 +163,24 @@ def test_turn_timing_distinguishes_a_private_ready_draft_from_committed_pcm(capl
     assert times["staged"] <= times["encode_start"] <= times["encode_end"] <= times["model_start"] <= times["reply_ready"]
     assert (times["committed"] <= times["first_reply"] <= times["first_public_text"]
             <= times["first_nonzero_pcm"] <= times["worker_done"])
+
+
+def test_detached_interruption_uses_exact_audio_and_leaves_live_ring():
+    captured = []
+
+    def embed(pcm, _cancelled):
+        captured.append(pcm)
+        return object()
+
+    messages = [{"role": "user", "content": ""}]
+    frame, following = bytes(INPUT_FRAME_BYTES), b"\x12" * INPUT_FRAME_BYTES
+    with AcousticTurnSession(lambda *_a, **_k: iter(()), embed) as session:
+        session.append_audio(0, following)
+        generation = session.speech_stopped_pcm(messages, frame)
+        assert session.commit(generation)
+        assert session.receive(timeout=2).generation == generation
+        session.playback_finished(generation)
+        generation = session.speech_stopped(messages, through_seq=0)
+        assert session.commit(generation)
+        assert session.receive(timeout=2).generation == generation
+    assert captured == [frame, following]

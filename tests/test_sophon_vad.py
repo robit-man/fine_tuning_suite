@@ -65,3 +65,19 @@ def test_detector_checks_sequence_and_model_output():
         detector.feed(1, bytes(640))
     with pytest.raises(ValueError, match="outside"):
         detector.feed(0, bytes(640))
+
+
+def test_early_speculation_does_not_discard_short_spoken_turns():
+    predictions = chain(repeat(0.9, 6), repeat(0.05))
+    buffered = 0
+
+    def score(pcm):
+        nonlocal buffered
+        frames, buffered = divmod(buffered + len(pcm) // 2, 512)
+        return [next(predictions) for _ in range(frames)]
+
+    detector = SophonVoiceBoundaries(score, start_ms=128, draft_silence_ms=64,
+                                     commit_silence_ms=512, min_draft_speech_ms=320)
+    events = [event for sequence in range(50) for event in detector.feed(sequence, bytes(640))]
+    assert [event.kind for event in events] == ["speech_started", "draft", "commit"]
+    assert events[-2].detected_at_seq == events[-1].detected_at_seq

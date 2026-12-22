@@ -94,7 +94,7 @@ class SophonVoiceBoundaries:
         self, probabilities: Callable[[bytes], Sequence[float]], *,
         start_ms: int = 256, draft_silence_ms: int = 192, commit_silence_ms: int = 512,
         hold_decision: Callable[[tuple[float, ...]], bool] | None = None, hold_silence_ms: int = 1280,
-        on_speech_state: Callable[[bool], None] | None = None,
+        on_speech_state: Callable[[bool], None] | None = None, min_draft_speech_ms: int = 0,
     ) -> None:
         if (type(start_ms) is not int or start_ms <= 0 or type(draft_silence_ms) is not int
                 or type(commit_silence_ms) is not int or not 0 < draft_silence_ms < commit_silence_ms):
@@ -102,7 +102,11 @@ class SophonVoiceBoundaries:
         if hold_decision is not None and (type(hold_silence_ms) is not int or hold_silence_ms <= commit_silence_ms):
             raise ValueError("the adaptive hold must extend the normal commit delay")
         self._probabilities = probabilities
+        if type(min_draft_speech_ms) is not int or min_draft_speech_ms < 0:
+            raise ValueError("minimum draft speech must be a nonnegative duration")
         self._start_ms = start_ms
+        self._min_draft_speech_ms = min_draft_speech_ms
+        self._utterance_voiced_ms = 0
         self._draft_ms = draft_silence_ms
         self._commit_ms = commit_silence_ms
         self._turn_commit_ms = commit_silence_ms
@@ -141,8 +145,11 @@ class SophonVoiceBoundaries:
                 if self._activity is not None and len(self._activity) == self._activity.maxlen:
                     audio_prefix = tuple(self._activity)
                     self._voiced_activity = tuple(sum(audio_prefix[-size:]) / size for size in _ACTIVITY_WINDOW_FRAMES)
+                if self._speaking:
+                    self._utterance_voiced_ms += _VAD_FRAME_MS
                 if not self._speaking and self._voiced_ms >= self._start_ms:
                     self._speaking = True
+                    self._utterance_voiced_ms = self._voiced_ms
                     if self._on_speech_state is not None:
                         self._on_speech_state(True)
                     events.append(SpeechBoundary("speech_started", seq))
@@ -154,7 +161,9 @@ class SophonVoiceBoundaries:
                 if not self._speaking:
                     continue
                 self._silence_ms += _VAD_FRAME_MS
-                if self._draft_boundary is None and self._silence_ms >= self._draft_ms:
+                if (self._draft_boundary is None and self._silence_ms >= self._draft_ms
+                        and (self._utterance_voiced_ms >= self._min_draft_speech_ms
+                             or self._silence_ms >= self._commit_ms)):
                     self._turn_commit_ms = self._commit_ms
                     if self._hold_decision is not None and (
                         self._voiced_activity is None or self._hold_decision(self._voiced_activity)

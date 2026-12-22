@@ -93,6 +93,7 @@ class _Turn:
     cancelled: Event = field(default_factory=Event)
     committed: bool = False
     terminal_received: bool = False
+    consume_bytes: int | None = None
 
 
 class AcousticTurnSession:
@@ -212,6 +213,29 @@ class AcousticTurnSession:
             self._changed.notify_all()
             return turn.generation
 
+    def speech_stopped_pcm(self, messages: Sequence[dict], pcm: bytes) -> int:
+        """Stage an immutable captured utterance without consuming the live input ring.
+
+        Used when an interruption has been captured while another generation is
+        active, then explicitly admitted after an acoustic decision.
+        """
+        history = deepcopy(messages)
+        if not history or history[-1].get("role") != "user":
+            raise ValueError("native audio requires a user message")
+        if (not isinstance(pcm, bytes) or not pcm or len(pcm) % INPUT_FRAME_BYTES
+                or len(pcm) > self._max_input_bytes):
+            raise ValueError("detached audio must contain complete bounded input frames")
+        with self._changed:
+            self._require_open()
+            if self._active is not None:
+                raise RuntimeError("retire the previous turn before staging detached audio")
+            self._generation += 1
+            turn = _Turn(self._generation, history, pcm, consume_bytes=0)
+            self._active = self._pending = turn
+            self._trace(turn, "staged")
+            self._changed.notify_all()
+            return turn.generation
+
     def commit(self, generation: int) -> bool:
         """Release the current draft exactly once and retain later input frames."""
         with self._changed:
@@ -220,7 +244,7 @@ class AcousticTurnSession:
             if type(generation) is not int or turn is None or turn.generation != generation or turn.committed:
                 return False
             pcm_file = self._save_input_pcm(turn) if self._trace_input_pcm_dir is not None else None
-            del self._pcm[:len(turn.pcm)]
+            del self._pcm[:len(turn.pcm) if turn.consume_bytes is None else turn.consume_bytes]
             turn.committed = True
             self._trace(turn, "committed")
             self._changed.notify_all()

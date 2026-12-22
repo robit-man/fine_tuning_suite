@@ -1,6 +1,6 @@
 {
   "id": "nemotron-cascade3-export",
-  "revision": 5,
+  "revision": 6,
   "title": "Nemotron-Labs Cascade-3 30B-A3B — local GGUF export",
   "goal": "Download NVIDIA’s pinned checkpoint, export BF16 GGUF, produce Q8_0, block-32 Q4_0 and mixed Q4_K_M quantizations, qualify them and publish the exact model tags in the robit Ollama registry.",
   "stages": [
@@ -71,7 +71,7 @@
         "nemotron-cascade3-publish-q4_k_m",
         "nemotron-cascade3-publish-latest"
       ],
-      "note": "Legacy 1GB multipart streams failed repeatedly with HTTP 502, losing uncommitted transmitted bytes. Direct enabled user systemd uploader uses six 8 MiB ranges and persisted signed upload cursors in private state; real metadata committed and SHA-256 verified, first weight range acknowledged. Q4_0 first, then Q4_K_M/latest, then Q8_0. Dashboard counts acknowledged bytes only and derives measured ETA after transfer samples. All public manifest/config qualifications still required before completion."
+      "note": "Legacy 1GB multipart streams failed repeatedly with HTTP 502. The enabled direct user systemd uploader now chooses the best measured stable configuration: sixteen concurrent 8 MiB ranges with signed persisted cursors and adaptive reduction after repeated no-progress failures. Steady 6/12/16 comparisons verified up to 1.391 MB/s acknowledged throughput with zero retries. Q4_0 first, then Q4_K_M/latest, then Q8_0. Dashboard counts acknowledged bytes only and derives live ETA; all exact public manifests/configs must verify before completion."
     }
   ]
 }

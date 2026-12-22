@@ -535,7 +535,7 @@ class NativeTurnRuntime:
                                     acknowledge=False, release=None, language="en", public_speech_rendered=None):
         """Resolve conversational intent before committing speech or any device action."""
         from sophon_harness.conversation_recovery import (
-            CONTROL_GUIDANCE, CONTROL_NAME, CONTROL_TOOL, COPY_REPAIR, accumulated_reply, copied_caller_reply,
+            CONTROL_GUIDANCE, CONTROL_NAME, CONTROL_TOOL, COPY_REPAIR, NATURAL_CONVERSATION_GUIDANCE, accumulated_reply, copied_caller_reply,
             copied_previous_reply, intent_messages, repeated_reply_span, resolve_disposition,
         )
 
@@ -714,17 +714,26 @@ class NativeTurnRuntime:
                                 evidence.update({key:value for key,value in data.items() if key != "sentences"})
                                 evidence["reviewed_functions"] = roles
                                 messages = [{"role": "system", "content": (
-                                    "Answer the latest speaker as a direct conversational participant in your selected voice. "
-                                    "The preceding draft supplied no usable direct answer. Consider the intended meaning, actual current observations, "
-                                    "and the conversation. Give a concise substantive answer or a specific clarification. "
-                                    "Keep the response grounded in the relevant subject, including a genuine stance when asked for one. "
-                                    "Return JSON with reply containing only your spoken answer.")},
+                                    NATURAL_CONVERSATION_GUIDANCE + " " + evidence.get("speaking_preferences", "") + "\n\n"
+                                    "Answer the latest speaker in a direct conversational voice. Express a stance or reaction when the subject calls for one. "
+                                    "Use observed activity and memory for questions about experience. Give the relevant information or a specific "
+                                    "clarification, then finish the thought. Return JSON with reply containing only your spoken answer.")},
                                     {"role": "user", "content": json.dumps(evidence, ensure_ascii=False)}]
                                 replacement = regenerate(messages, cancelled=cancel, max_new_tokens=max(128, max_new_tokens))
                                 if (not isinstance(replacement,str) or not replacement.strip() or copied_caller_reply(replacement,caller)
                                         or repeated_reply_span(replacement) or any(copied_previous_reply(replacement, previous) for previous in previous_replies)):
                                     return None
-                                return validate_visible_turn(replace(turn,text=replacement.strip()))
+                                replacement_sentences = re.split(r"(?<=[.!?])\s+",replacement.strip())
+                                messages = [{"role":"system","content":review_instructions}, {"role":"user","content":
+                                    json.dumps({**data,"sentences":replacement_sentences},ensure_ascii=False).replace("<",r"\u003c").replace(">",r"\u003e")}]
+                                replacement_roles = review_sentences(messages,cancelled=cancel,max_new_tokens=min(384,24+8*len(replacement_sentences)))
+                                if (isinstance(replacement_roles,list) and len(replacement_roles)==len(replacement_sentences)
+                                        and all(isinstance(role,str) and role in valid_roles for role in replacement_roles)):
+                                    replacement_sentences = [sentence for sentence,role in zip(replacement_sentences,replacement_roles)
+                                                             if role not in {"unrequested_commentary","unsupported_claim","service_invitation"}]
+                                if not replacement_sentences:
+                                    return None
+                                return validate_visible_turn(replace(turn,text=" ".join(replacement_sentences)))
                             turn = validate_visible_turn(replace(turn, text=" ".join(kept)))
                         return turn
                 if not callable(review_style):

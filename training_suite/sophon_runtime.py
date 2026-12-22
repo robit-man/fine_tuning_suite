@@ -555,10 +555,12 @@ class NativeTurnRuntime:
 
         classify_audio = getattr(self.backplane, "classify_conversation_audio", None)
         acknowledgment = ""
+        clarification = ""
         capability_review = bool(definitions) and getattr(self.backplane, "review_capability_completion", False)
 
         def assess(draft=None, *, acoustic=False, evidence_only=False):
-            nonlocal acknowledgment
+            nonlocal acknowledgment, clarification
+            clarification = ""
             if cancel.is_set() or (not acoustic and (not isinstance(caller, str) or not caller.strip())):
                 return None
             review_options = {}
@@ -615,7 +617,11 @@ class NativeTurnRuntime:
                     decision, words = decision
                     if acknowledge and draft is None and isinstance(words, str):
                         acknowledgment = words.strip()
-                decision = decision if decision in choices else None
+                elif (draft is not None and isinstance(decision, tuple) and len(decision) == 2
+                      and decision[0] == "clarify" and isinstance(decision[1], str)):
+                    clarification = decision[1].strip()
+                    decision = "clarify" if clarification else None
+                decision = decision if decision in choices or (draft is not None and decision == "clarify") else None
             except (ValueError, RuntimeError, KeyError, TypeError) as error:
                 logger.warning("Native conversation assessment failed: %s", type(error).__name__)
                 decision = None
@@ -937,6 +943,15 @@ class NativeTurnRuntime:
                             review = assess(draft, acoustic=True)
                         if review == "ignore" and not continued_task and can_suppress():
                             return NativeAssistantTurn("", (), disposition="ignored")
+                        if review == "clarify" and clarification and not copied_caller_reply(clarification, caller):
+                            # The review model selected a concrete question about
+                            # the unresolved request. Let the operator resolve it
+                            # through normal conversation rather than retrying a
+                            # materially ambiguous action without new evidence.
+                            try:
+                                return validate_visible_turn(NativeAssistantTurn(clarification, (), disposition="clarification"))
+                            except NativeAssistantFormatError:
+                                pass
                         accepted = review == "accept"
                     if accepted:
                         final = finish_speech(turn, intent)

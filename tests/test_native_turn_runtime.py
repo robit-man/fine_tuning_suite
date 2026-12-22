@@ -625,6 +625,40 @@ def test_model_selected_acoustic_clarification_is_a_completed_response():
     assert turns == [NativeAssistantTurn(question, (), disposition="clarification")]
 
 
+def test_model_review_can_request_clarification_after_conflicting_tool_evidence():
+    pytest.importorskip("sophon_harness.conversation_recovery")
+    question = "Which Springfield did you mean?"
+    media = SimpleNamespace(user_text="Check the weather in Springfield.", admission_pcm=bytes(640))
+    actions = []
+
+    class Backplane:
+        prefer_acoustic_conversation_intent = True
+        review_capability_completion = True
+
+        def classify_conversation_audio(self, *_args, **_options):
+            return "respond"
+
+        def classify_conversation(self, _messages, choices, **_options):
+            return ("clarify", question) if "accept" in choices else "respond"
+
+        def complete_turn(self, messages, **_options):
+            if messages[-1]["role"] == "tool":
+                return NativeAssistantTurn("There are several matching locations.", ())
+            return NativeAssistantTurn("", (NativeToolCall("place", "weather", {"city":"Springfield"}),))
+
+    def dispatch(call, _cancel):
+        actions.append(call.name)
+        return NativeToolResult(call, "ok", {"locations":["Springfield, Illinois", "Springfield, Oregon"]})
+
+    runtime = NativeTurnRuntime(Backplane(), None)
+    definitions = [{"type":"function","function":{"name":"weather","parameters":{
+        "type":"object","properties":{"city":{"type":"string"}},"required":["city"]}}}]
+    events = list(runtime.run_committed_turn([{"role":"user","content":media.user_text}], media=media,
+        tools=definitions, dispatch=dispatch, speak=False, conversation_disposition=True))
+    assert actions == ["weather"]
+    assert events[-1] == NativeAssistantTurn(question, (), disposition="clarification")
+
+
 def test_uncertain_addressee_cannot_be_silenced_without_positive_evidence():
     pytest.importorskip("sophon_harness.conversation_recovery")
     from sophon_harness.conversation_recovery import CONTROL_NAME

@@ -564,6 +564,8 @@ class NativeTurnRuntime:
             review_options = {}
             if capability_review and draft is not None:
                 review_options["available_tools"] = tuple(tool["function"]["name"] for tool in definitions)
+            if recognition_review := getattr(media, "recognition_review", None):
+                review_options["recognition_review"] = recognition_review
             messages, choices = intent_messages(
                 history, audio_index, caller, draft, recent_room_speech=recent_room_speech,
                 structured=getattr(self.backplane, "structured_conversation_intent", False),
@@ -687,11 +689,18 @@ class NativeTurnRuntime:
                 publish_style("end", elapsed_s=time.monotonic() - started, revised=revised)
             return turn
 
-        text_intent = "respond" if continued_task else assess()
-        if text_intent is None and callable(classify_audio) and not continued_task:
-            text_intent = assess(acoustic=True)
-        intent = text_intent
-        if intent in {"ignore", "uncertain"} and callable(classify_audio):
+        acoustic_first = (not continued_task and callable(classify_audio)
+                          and getattr(self.backplane, "prefer_acoustic_conversation_intent", False)
+                          and bool(getattr(media, "admission_pcm", None)))
+        intent = "respond" if continued_task else assess(acoustic=acoustic_first)
+        text_intent = None if acoustic_first else intent
+        acoustic_assessed = acoustic_first and intent is not None
+        if intent is None and not continued_task:
+            if acoustic_first:
+                intent = text_intent = assess()
+            elif callable(classify_audio):
+                intent = text_intent = assess(acoustic=True)
+        if intent in {"ignore", "uncertain"} and callable(classify_audio) and not acoustic_assessed:
             # ASR is supporting evidence. Resolve unclear addressees or proposed
             # suppression against the original audio before committing a turn.
             confirmation = assess(acoustic=True)

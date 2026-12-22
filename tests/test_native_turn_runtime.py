@@ -570,3 +570,30 @@ def test_strict_turn_still_rejects_a_malformed_call():
             _USER, tools=_DEFINITIONS, dispatch=lambda call, _c: NativeToolResult(call, "ok", {}), speak=False,
             max_tool_rounds=2,
         ))
+
+
+def test_acoustic_first_backplane_assesses_original_audio_once_before_reply():
+    pytest.importorskip("sophon_harness.conversation_recovery")
+    assessments = []
+    media = SimpleNamespace(user_text="Which folder is open?", admission_pcm=bytes(640))
+
+    class Backplane:
+        prefer_acoustic_conversation_intent = True
+
+        def classify_conversation_audio(self, messages, choices, *, media, **options):
+            assessments.append("acoustic")
+            assert media.admission_pcm
+            return "respond"
+
+        def classify_conversation(self, *args, **options):
+            assessments.append("text")
+            return "respond"
+
+        def complete_turn(self, messages, **options):
+            return NativeAssistantTurn("The current folder is Downloads.", ())
+
+    runtime = NativeTurnRuntime(Backplane(), None)
+    turns = list(runtime.run_committed_turn([{"role": "user", "content": media.user_text}],
+                                           media=media, speak=False, conversation_disposition=True))
+    assert assessments == ["acoustic"]
+    assert turns == [NativeAssistantTurn("The current folder is Downloads.", ())]

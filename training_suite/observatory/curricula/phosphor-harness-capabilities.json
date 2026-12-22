@@ -152,6 +152,16 @@
         "phosphor-prism-native-closure-failure"
       ],
       "note": "New actual five-shell-inspection Playwright capability check failed to answer within 216.77s despite successful tool receipts. Preserve test and misses; native decoder about 4.4–4.5 tokens/s, avoid claiming realistic latency or complete model parity. Further qualification required; no fit is running."
+    },
+    {
+      "id": "egg-native-format-repair",
+      "title": "Recover Egg conversational speech and native tool protocol",
+      "status": "running",
+      "estimate_minutes": 6,
+      "workflows": [
+        "phosphor-egg-native-format-repair"
+      ],
+      "note": "0.4.88 public tarball verified; two recorded conversational turns completed. Device replay timed out after speech recognition misheard a term. On 0.4.89, verify typed uncertain-addressee routing and native task completion before publication."
     }
   ]
 }

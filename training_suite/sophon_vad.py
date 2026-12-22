@@ -95,6 +95,7 @@ class SophonVoiceBoundaries:
         start_ms: int = 256, draft_silence_ms: int = 192, commit_silence_ms: int = 512,
         hold_decision: Callable[[tuple[float, ...]], bool] | None = None, hold_silence_ms: int = 1280,
         on_speech_state: Callable[[bool], None] | None = None, min_draft_speech_ms: int = 0,
+        learned_turn_gate=None,
     ) -> None:
         if (type(start_ms) is not int or start_ms <= 0 or type(draft_silence_ms) is not int
                 or type(commit_silence_ms) is not int or not 0 < draft_silence_ms < commit_silence_ms):
@@ -102,6 +103,7 @@ class SophonVoiceBoundaries:
         if hold_decision is not None and (type(hold_silence_ms) is not int or hold_silence_ms <= commit_silence_ms):
             raise ValueError("the adaptive hold must extend the normal commit delay")
         self._probabilities = probabilities
+        self._turn_gate = learned_turn_gate
         if type(min_draft_speech_ms) is not int or min_draft_speech_ms < 0:
             raise ValueError("minimum draft speech must be a nonnegative duration")
         self._start_ms = start_ms
@@ -131,6 +133,8 @@ class SophonVoiceBoundaries:
         if type(seq) is not int or seq != self._next_seq or not isinstance(pcm, bytes) or len(pcm) != 2 * _INPUT_SAMPLES:
             raise ValueError("expected one contiguous 16 kHz mono PCM16LE frame")
         events = []
+        if self._turn_gate is not None:
+            self._turn_gate.append(seq, pcm)
         self._next_seq += 1
         for probability in self._probabilities(pcm):
             self._scored_samples += _VAD_SAMPLES
@@ -139,6 +143,8 @@ class SophonVoiceBoundaries:
             if self._activity is not None:
                 self._activity.append(probability >= 0.6)
             if probability >= 0.6:
+                if self._turn_gate is not None and self._speaking and self._silence_ms:
+                    self._turn_gate.resume()
                 self._voiced_ms += _VAD_FRAME_MS
                 self._silence_ms = 0
                 self._last_speech_sample = self._scored_samples
@@ -150,12 +156,16 @@ class SophonVoiceBoundaries:
                 if not self._speaking and self._voiced_ms >= self._start_ms:
                     self._speaking = True
                     self._utterance_voiced_ms = self._voiced_ms
+                    if self._turn_gate is not None:
+                        self._turn_gate.begin(seq)
                     if self._on_speech_state is not None:
                         self._on_speech_state(True)
                     events.append(SpeechBoundary("speech_started", seq))
                 elif self._draft_boundary is not None:
                     self._draft_boundary = None
                     events.append(SpeechBoundary("speech_resumed", seq))
+                if self._speaking and self._turn_gate is not None:
+                    self._turn_gate.observe(seq, 0, self._utterance_voiced_ms)
             elif probability < 0.35 or not self._speaking:
                 self._voiced_ms = 0
                 if not self._speaking:
@@ -171,7 +181,16 @@ class SophonVoiceBoundaries:
                         self._turn_commit_ms = self._hold_ms
                     self._draft_boundary = (self._last_speech_sample - 1) // _INPUT_SAMPLES
                     events.append(SpeechBoundary("draft", seq, self._draft_boundary))
-                if self._silence_ms >= self._turn_commit_ms:
+                if self._turn_gate is None:
+                    commit = self._silence_ms >= self._turn_commit_ms
+                else:
+                    self._turn_gate.observe(seq, self._silence_ms, self._utterance_voiced_ms)
+                    # A learned endpoint may release a speculative draft early,
+                    # but missing/slow decisions cannot strand a silent turn.
+                    last_speech = (self._last_speech_sample - 1) // _INPUT_SAMPLES
+                    commit = ((self._silence_ms >= 200 and self._turn_gate.ready(last_speech))
+                              or self._silence_ms >= max(self._turn_commit_ms, 2000))
+                if commit and self._draft_boundary is not None:
                     events.append(SpeechBoundary("commit", seq, self._draft_boundary))
                     self._speaking = False
                     if self._on_speech_state is not None:

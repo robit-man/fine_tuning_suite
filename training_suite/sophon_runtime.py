@@ -806,10 +806,17 @@ class NativeTurnRuntime:
                     and not any(copied_previous_reply(direct_reply, past) for past in prior_replies[-6:])):
                 try:
                     direct = validate_visible_turn(NativeAssistantTurn(direct_reply, ()))
-                    final = finish_speech(direct, intent)
-                    if final is not None and final.text:
-                        return final
-                except NativeAssistantFormatError:
+                    verify = getattr(self.backplane, "review_direct_acoustic_reply", None)
+                    verdict = (verify(caller, direct.text, definitions, media=media, cancelled=cancel)
+                               if callable(verify) else "review" if capability_review else "accept")
+                    if verdict == "task" and definitions:
+                        intent = "task"
+                        media.conversational = False
+                    elif verdict == "accept":
+                        final = finish_speech(direct, intent)
+                        if final is not None and final.text:
+                            return final
+                except (NativeAssistantFormatError, ValueError, RuntimeError):
                     pass
 
         admitted_task = intent == "task"

@@ -1,5 +1,7 @@
 # Training curricula
 
+The [duplex grafting SOP](DUPLEX_GRAFT_SOP.md) defines how to preserve the original Sophon learned turn decisions, overlapping private response preparation and deployed speech timing when replacing a model component.
+
 The [conversational alignment plan](CONVERSATION_ALIGNMENT_PLAN.md) registers the current two-model goal, the training comparisons, and the quantitative acceptance gates for naturalness, native tools, expressiveness, and duplex execution.
 
 

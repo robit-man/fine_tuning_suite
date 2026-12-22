@@ -709,6 +709,10 @@ def test_native_acoustic_admission_can_deliver_its_own_conversational_reply():
         def complete_turn(self, *args, **kwargs):
             pytest.fail("the native acoustic decision already supplied the response")
 
+        def review_direct_acoustic_reply(self, caller, reply, tools, **options):
+            calls.append("verify")
+            return "accept"
+
         def review_speech_sentences(self, messages, **options):
             calls.append("style")
             return ["requested_content"]
@@ -717,6 +721,45 @@ def test_native_acoustic_admission_can_deliver_its_own_conversational_reply():
         [{"role": "user", "content": media.user_text}], media=media, speak=False,
         conversation_disposition=True,
     ))
-    assert calls == ["admission", "style"]
+    assert calls == ["admission", "verify", "style"]
     assert turns == [NativeAssistantTurn(reply, ())]
     assert media.admitted_public_reply is None
+
+
+def test_unverified_direct_acoustic_reply_routes_to_native_device_work():
+    pytest.importorskip("sophon_harness.conversation_recovery")
+    media = SimpleNamespace(user_text="Check the current system state.", admission_pcm=bytes(640))
+    calls = []
+    definitions = [{"type": "function", "function": {"name": "inspect", "parameters": {"type": "object"}}}]
+
+    class Backplane:
+        prefer_acoustic_conversation_intent = True
+        review_capability_completion = True
+
+        def classify_conversation_audio(self, messages, choices, *, media, **options):
+            media.admitted_public_reply = "There are four open files."
+            return "respond"
+
+        def review_direct_acoustic_reply(self, caller, reply, tools, **options):
+            calls.append("verify")
+            return "task"
+
+        def classify_conversation(self, messages, choices, **options):
+            return "accept"
+
+        def complete_turn(self, messages, **kwargs):
+            if messages[-1]["role"] == "user":
+                return NativeAssistantTurn("", (NativeToolCall("inspect-1", "inspect", {}),))
+            return NativeAssistantTurn("The system reports two open files.", ())
+
+    def dispatch(call, cancelled):
+        calls.append(call.name)
+        return NativeToolResult(call, "ok", {"open_files": 2})
+
+    results = list(NativeTurnRuntime(Backplane()).run_committed_turn(
+        [{"role": "user", "content": media.user_text}], media=media, tools=definitions,
+        dispatch=dispatch, speak=False, conversation_disposition=True,
+    ))
+    assert calls == ["verify", "inspect"]
+    assert results[-1].text == "The system reports two open files."
+    assert all(getattr(result, "text", "") != "There are four open files." for result in results)

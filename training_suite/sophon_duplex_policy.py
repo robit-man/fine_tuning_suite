@@ -1,0 +1,187 @@
+"""The original DuplexJev acoustic encoder and a learned local turn readout."""
+from __future__ import annotations
+
+from collections import deque
+from dataclasses import dataclass
+import hashlib
+import json
+from pathlib import Path
+from queue import Empty, SimpleQueue
+import sys
+from threading import Thread
+from time import monotonic, monotonic_ns
+
+import numpy as np
+
+from training_suite.models.duplex_turn_readout import TURN_STATES
+from training_suite.sophon_acoustic_protocol import INPUT_FRAME_BYTES
+
+RATE = 16000
+WINDOW_FRAMES = 300
+
+
+def verify_file(root: Path, name: str, digest: str) -> Path:
+    path = root / name
+    with path.open("rb") as stream:
+        actual = hashlib.file_digest(stream, "sha256").hexdigest()
+    if actual != digest:
+        raise ValueError(f"duplex component checksum mismatch: {name}")
+    return path
+
+
+class DuplexAcousticEncoder:
+    """Load the exact native audio tower without loading the 4B language model."""
+
+    def __init__(self, root: Path, upstream_finetune: Path):
+        import torch
+        from safetensors.torch import load_file
+        from transformers import WhisperFeatureExtractor
+
+        source = upstream_finetune.resolve(strict=True)
+        if str(source) not in sys.path:
+            sys.path.insert(0, str(source))
+        from sophon_swift.configuration_qwen3_asr_encoder import Qwen3ASREncoderConfig
+        from sophon_swift.modeling_qwen3_asr_encoder import Qwen3ASREncoder, _get_feat_extract_output_lengths
+
+        root = root.resolve(strict=True)
+        metadata = json.loads((root / "encoder.json").read_text())
+        files = metadata["files"]
+        config_path = verify_file(root, "encoder-config.json", files["encoder-config.json"]["sha256"])
+        verify_file(root, "preprocessor_config.json", files["preprocessor_config.json"]["sha256"])
+        weights = verify_file(root, "encoder.safetensors", files["encoder.safetensors"]["sha256"])
+        config = Qwen3ASREncoderConfig.from_dict(json.loads(config_path.read_text()))
+        self.encoder = Qwen3ASREncoder(config).to(device="cpu", dtype=torch.bfloat16)
+        self.encoder.load_state_dict(load_file(weights, device="cpu"), strict=True)
+        self.encoder.eval()
+        self.extractor = WhisperFeatureExtractor.from_pretrained(root, local_files_only=True)
+        self.stack = int(metadata["stack_factor"])
+        self.output_lengths = _get_feat_extract_output_lengths
+        self.config = config
+
+    def features(self, pcm: bytes):
+        import torch
+
+        if not pcm or len(pcm) % 2:
+            raise ValueError("duplex turn PCM must be nonempty mono s16le")
+        waveform = np.frombuffer(pcm[-RATE * 2 * 6:], dtype="<i2").astype(np.float32) / 32768
+        # The source Swift processor right-pads each observed prefix to an
+        # integral number of mel-to-language positions before feature extraction.
+        step = 160 * self.config.encoder_ds_factor * self.stack
+        padded = -(-max(len(waveform), 320) // step) * step
+        waveform = np.pad(waveform, (0, padded - len(waveform)))
+        with torch.inference_mode():
+            extracted = self.extractor([waveform], sampling_rate=RATE, padding="longest", pad_to_multiple_of=160,
+                                       truncation=False, return_attention_mask=True, return_tensors="pt")
+            values = torch.as_tensor(extracted.input_features).to(dtype=torch.bfloat16)
+            lengths = torch.as_tensor(extracted.attention_mask).sum(-1).to(torch.int64)
+            frames = int(self.output_lengths(lengths, self.encoder.n_window)[0])
+            return self.encoder(values, audio_len=lengths).last_hidden_state[0, :frames].float()
+
+
+class LearnedDuplexTurnPolicy:
+    def __init__(self, root: Path, upstream_finetune: Path):
+        import torch
+        from safetensors.torch import load_file
+        from training_suite.models.duplex_turn_readout import DuplexTurnReadout
+
+        descriptor = json.loads((root / "readout.json").read_text())
+        if descriptor["states"] != list(TURN_STATES):
+            raise ValueError("unexpected learned duplex decision states")
+        self.threshold = float(descriptor["finished_threshold"])
+        if not 0 <= self.threshold <= 1:
+            raise ValueError("invalid calibrated duplex threshold")
+        self.encoder = DuplexAcousticEncoder(root, upstream_finetune)
+        self.readout = DuplexTurnReadout(descriptor["input_size"], descriptor["hidden_size"])
+        weights = verify_file(root, "readout.safetensors", descriptor["readout_sha256"])
+        self.readout.load_state_dict(load_file(weights, device="cpu"), strict=True)
+        self.readout.eval()
+
+    def __call__(self, pcm: bytes) -> dict[str, float]:
+        import torch
+
+        encoded = self.encoder.features(pcm)
+        with torch.inference_mode():
+            probabilities = self.readout(encoded[None], torch.tensor([len(encoded)])).softmax(-1)[0].tolist()
+        return dict(zip(TURN_STATES, probabilities))
+
+
+@dataclass(frozen=True)
+class TurnAssessment:
+    epoch: int
+    through_seq: int
+    silence_ms: int
+    activity_id: str
+    probabilities: dict[str, float] | None
+    elapsed_s: float
+
+
+class DuplexTurnGate:
+    """Run native turn inference concurrently with capture and speculative drafts."""
+
+    def __init__(self, scorer, *, log=None):
+        self.scorer = scorer
+        self.log = log or (lambda **_fields: None)
+        self.frames = deque(maxlen=WINDOW_FRAMES)
+        self.epoch = 0
+        self.start_seq = 0
+        self.last_checked = -1000
+        self.results = SimpleQueue()
+        self.inflight = False
+        self.latest = None
+
+    def append(self, seq, pcm):
+        if len(pcm) != INPUT_FRAME_BYTES:
+            raise ValueError("unexpected duplex PCM frame size")
+        self.frames.append((seq, pcm))
+
+    def begin(self, seq):
+        self.start_seq = max(0, seq - 20)
+        self.resume()
+
+    def resume(self):
+        self.epoch += 1
+        self.latest = None
+        self.last_checked = -1000
+
+    def observe(self, seq, silence_ms, voiced_ms):
+        try:
+            result = self.results.get_nowait()
+        except Empty:
+            pass
+        else:
+            self.inflight = False
+            if result.epoch == self.epoch:
+                self.latest = result
+        interval = 10 if silence_ms >= 200 else 50
+        if self.inflight or voiced_ms < 320 or seq - self.last_checked < interval or 0 < silence_ms < 200:
+            return
+        pcm = b"".join(frame for index, frame in self.frames if index >= self.start_seq)
+        if not pcm:
+            return
+        self.inflight, self.last_checked = True, seq
+        epoch = self.epoch
+        activity_id = f"duplex-{monotonic_ns()}"
+
+        def score():
+            started = monotonic()
+            try:
+                probabilities = self.scorer(pcm)
+            except (RuntimeError, ValueError, OSError) as error:
+                self.log(event="duplex_turn_assessment_failed", error_type=type(error).__name__)
+                probabilities = None
+            elapsed = monotonic() - started
+            self.results.put(TurnAssessment(epoch, seq, silence_ms, activity_id, probabilities, elapsed))
+            self.log(event="duplex_turn_assessed", activity_id=activity_id, phase="end",
+                     status="ok" if probabilities and epoch == self.epoch else "superseded" if probabilities else "error",
+                     probability_finished=probabilities.get("finished") if probabilities else None,
+                     probability_backchannel=probabilities.get("backchannel") if probabilities else None,
+                     silence_ms=silence_ms, elapsed_s=elapsed)
+
+        self.log(event="duplex_turn_assessment_started", activity_id=activity_id, phase="start", silence_ms=silence_ms, received_pcm_bytes=len(pcm))
+        Thread(target=score, name="phosphor-learned-duplex", daemon=True).start()
+
+    def ready(self, last_speech_seq):
+        result = self.latest
+        return bool(result and result.probabilities and result.silence_ms >= 200
+                    and result.through_seq >= last_speech_seq
+                    and result.probabilities.get("finished", 0.) >= self.scorer.threshold)

@@ -81,3 +81,68 @@ def test_early_speculation_does_not_discard_short_spoken_turns():
     events = [event for sequence in range(50) for event in detector.feed(sequence, bytes(640))]
     assert [event.kind for event in events] == ["speech_started", "draft", "commit"]
     assert events[-2].detected_at_seq == events[-1].detected_at_seq
+
+
+@pytest.mark.parametrize("ready, minimum, maximum", [(True, 180, 260), (False, 1980, 2060)])
+def test_learned_endpoint_releases_early_or_has_a_bounded_silent_fallback(ready, minimum, maximum):
+    predictions = chain(repeat(.9, 25), repeat(.05))
+    buffered = 0
+
+    def score(pcm):
+        nonlocal buffered
+        frames, buffered = divmod(buffered + len(pcm) // 2, 512)
+        return [next(predictions) for _ in range(frames)]
+
+    class Gate:
+        def append(self, *_):
+            pass
+
+        def begin(self, *_):
+            pass
+
+        def resume(self):
+            pass
+
+        def observe(self, seq, silence, voiced):
+            pass
+
+        def ready(self, *_):
+            return ready
+
+    detector = SophonVoiceBoundaries(score, start_ms=128, draft_silence_ms=64, min_draft_speech_ms=320,
+                                     learned_turn_gate=Gate())
+    events = [event for seq in range(170) for event in detector.feed(seq, bytes(640))]
+    assert [event.kind for event in events] == ["speech_started", "draft", "commit"]
+    delay = (events[2].detected_at_seq - events[2].through_seq) * 20
+    assert minimum <= delay <= maximum
+
+
+def test_learned_gate_does_not_release_an_earlier_acoustic_prefix():
+    from threading import Event
+    from time import monotonic, sleep
+    from training_suite.sophon_duplex_policy import DuplexTurnGate
+
+    entered, release = Event(), Event()
+
+    class Scorer:
+        threshold = .5
+
+        def __call__(self, pcm):
+            entered.set()
+            release.wait(1)
+            return {"finished": .99, "backchannel": 0.}
+
+    gate = DuplexTurnGate(Scorer())
+    for seq in range(25):
+        gate.append(seq, bytes(640))
+    gate.begin(0)
+    gate.observe(24, 220, 400)
+    assert entered.wait(1)
+    gate.resume()
+    release.set()
+    deadline = monotonic() + 1
+    while gate.inflight and monotonic() < deadline:
+        gate.observe(25, 32, 420)
+        sleep(.005)
+    assert not gate.inflight
+    assert not gate.ready(25)

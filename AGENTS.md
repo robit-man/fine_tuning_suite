@@ -72,6 +72,10 @@ Read `training_suite/AGENTS.md` when working in the training suite.
   misses and retries. Leave the requested work to the model. An operator
   intervention invalidates that trial as autonomous evidence.
 
+## Duplex model grafting
+
+- Follow [the duplex grafting SOP](experiments/phosphor-prism/DUPLEX_GRAFT_SOP.md) for every Sophon-derived model or component replacement. Preserve the original trained acoustic turn decision, overlapping private response preparation, native tool commit fencing, and voice activity telemetry. Qualify measured overlap, real microphone-to-speaker latency, and full capability retention on both model bundles before publishing.
+
 ## Speech engines
 
 - Use the original Sophon Talker with the pinned conditioning voice for Phosphor

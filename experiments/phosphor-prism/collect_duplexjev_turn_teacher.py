@@ -62,6 +62,28 @@ def causal_examples(receipt, inventory, *, partition, limit, seconds):
                "headset_sha256": track["sha256"]}, pcm
 
 
+def backchannel_examples(index, split, inventory, *, partition, limit):
+    meetings = set(json.loads(split.read_text())["splits"][partition]["meetings"])
+    tracks = {(row["meeting"], row["channel"]): row for row in json.loads(inventory.read_text())["tracks"]}
+    rows = [row for row in json.loads(index.read_text())["rows"] if row["meeting"] in meetings
+            and row["label"] == "backchannel" and (row["meeting"], row["channel"]) in tracks]
+    random.Random(42).shuffle(rows)
+    for row in rows[:limit or None]:
+        track = tracks[row["meeting"], row["channel"]]
+        start = max(0, round((row["start_s"] - .1) * RATE))
+        end = min(track["frames"], round((row["end_s"] + .2) * RATE))
+        with wave.open(str(inventory.parent / track["path"])) as audio:
+            if audio.getparams()[:3] != (1, 2, RATE) or audio.getnframes() != track["frames"]:
+                raise ValueError("backchannel source does not match its inventory")
+            audio.setpos(start)
+            pcm = audio.readframes(end - start)
+        if not pcm or len(pcm) != 2 * (end - start):
+            raise ValueError("truncated backchannel audio")
+        yield {"id": row["act_id"] + ":backchannel", "partition": partition, "meeting": row["meeting"],
+               "channel": row["channel"], "label": "backchannel", "start_sample": start, "end_sample": end,
+               "pcm_sha256": hashlib.sha256(pcm).hexdigest(), "headset_sha256": track["sha256"]}, pcm
+
+
 def load_teacher(model_dir, source, threads):
     import torch
 
@@ -141,14 +163,25 @@ def main():
     parser.add_argument("--seconds", type=float, default=6.)
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--features-dir", type=Path)
+    parser.add_argument("--floor-index", type=Path)
+    parser.add_argument("--split", type=Path)
     args = parser.parse_args()
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    examples = list(causal_examples(args.receipt, args.inventory, partition=args.partition,
-                                    limit=args.limit, seconds=args.seconds))
+    if args.floor_index is not None:
+        if args.split is None:
+            parser.error("backchannel examples require the pinned meeting split")
+        examples = list(backchannel_examples(args.floor_index, args.split, args.inventory,
+                                             partition=args.partition, limit=args.limit))
+    else:
+        examples = list(causal_examples(args.receipt, args.inventory, partition=args.partition,
+                                        limit=args.limit, seconds=args.seconds))
     metadata = {"teacher_config_sha256": hashlib.sha256((args.model / "config.json").read_bytes()).hexdigest(),
                 "teacher_index_sha256": hashlib.sha256((args.model / "model.safetensors.index.json").read_bytes()).hexdigest(),
                 "source_receipt_sha256": hashlib.sha256(args.receipt.read_bytes()).hexdigest(),
                 "source_inventory_sha256": hashlib.sha256(args.inventory.read_bytes()).hexdigest()}
+    if args.floor_index is not None:
+        metadata["floor_index_sha256"] = hashlib.sha256(args.floor_index.read_bytes()).hexdigest()
+        metadata["meeting_split_sha256"] = hashlib.sha256(args.split.read_bytes()).hexdigest()
     completed = set()
     if args.features_dir is not None:
         args.features_dir.mkdir(parents=True, exist_ok=True)

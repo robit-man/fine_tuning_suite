@@ -1,0 +1,155 @@
+"""Distill the original Sophon acoustic turn model on fixed meeting partitions."""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+from pathlib import Path
+import time
+
+import numpy as np
+import torch
+from torch.nn import functional as F
+from torch.utils.data import DataLoader, Dataset
+from safetensors.torch import save_file
+
+from training_suite.models.duplex_turn_readout import DuplexTurnReadout, TURN_STATES
+
+
+class Prefixes(Dataset):
+    def __init__(self, receipts, partition):
+        self.examples = []
+        for receipt in receipts:
+            for line in receipt.read_text().splitlines():
+                row = json.loads(line)
+                if row["partition"] != partition:
+                    raise ValueError(f"wrong partition in {receipt}")
+                directory = receipt.parent / ("train-features" if receipt.name == "full-train.jsonl" else receipt.stem + "-features")
+                feature = directory / row["feature_file"]
+                if hashlib.sha256(feature.read_bytes()).hexdigest() != row["feature_sha256"]:
+                    raise ValueError(f"changed encoder feature: {feature}")
+                values = np.load(feature, allow_pickle=False).astype(np.float32)
+                if values.ndim != 2 or not values.shape[0] or not np.isfinite(values).all():
+                    raise ValueError(f"invalid acoustic feature: {feature}")
+                probs = [row["teacher_probabilities"][key] for key in TURN_STATES]
+                label = {"speaker_handoff": 1, "within_act_pause": 0, "backchannel": 2}.get(row["label"], -1)
+                self.examples.append((row, torch.from_numpy(values), torch.tensor(probs), label))
+        if not self.examples or len({row[0]["id"] for row in self.examples}) != len(self.examples):
+            raise ValueError("empty or duplicate teacher inventory")
+        self.meetings = {row[0]["meeting"] for row in self.examples}
+        self.input_size = self.examples[0][1].shape[1]
+
+    def __len__(self):
+        return len(self.examples)
+
+    def __getitem__(self, index):
+        _, values, probs, label = self.examples[index]
+        return values, probs, label
+
+
+def collate(rows):
+    features, probs, labels = zip(*rows)
+    lengths = torch.tensor([value.shape[0] for value in features])
+    return (torch.nn.utils.rnn.pad_sequence(features, batch_first=True), lengths,
+            torch.stack(probs), torch.tensor(labels))
+
+
+def loss_fn(logits, teacher, labels):
+    soft = F.kl_div(F.log_softmax(logits, -1), teacher, reduction="batchmean")
+    endpoint = (labels == 0) | (labels == 1)
+    if endpoint.any():
+        log_odds = logits[endpoint, 0] - torch.logsumexp(logits[endpoint, 1:], -1)
+        soft = soft + F.binary_cross_entropy_with_logits(log_odds, labels[endpoint].float())
+    backchannels = labels == 2
+    if backchannels.any():
+        soft = soft + F.cross_entropy(logits[backchannels], labels[backchannels])
+    return soft
+
+
+@torch.inference_mode()
+def predict(model, dataset):
+    model.eval()
+    probabilities, teachers, labels = [], [], []
+    for features, lengths, teacher, label in DataLoader(dataset, batch_size=64, collate_fn=collate):
+        probabilities.append(model(features, lengths).softmax(-1))
+        teachers.append(teacher)
+        labels.append(label)
+    return tuple(torch.cat(rows).numpy() for rows in (probabilities, teachers, labels))
+
+
+def threshold_for(probabilities, labels, limit):
+    holds = [probabilities[labels == label, 0] for label in (0, 2) if (labels == label).any()]
+    if not holds:
+        raise ValueError("calibration requires independent hold examples")
+    # Preserve the existing false-fast-release budget separately for pauses
+    # and backchannels. The different family sizes must not dilute either gate.
+    candidates = np.unique(np.r_[0., *(np.nextafter(values, np.inf) for values in holds), 1.])
+    return float(next(value for value in candidates if all((values >= value).mean() <= limit for values in holds)))
+
+
+def metrics(probs, labels, threshold):
+    selected = probs[:, 0] >= threshold
+    result = {"threshold": threshold}
+    for label, name in ((0, "within_pause"), (1, "handoff"), (2, "backchannel")):
+        mask = labels == label
+        result[name] = {"count": int(mask.sum()), "releases": int((selected & mask).sum()),
+                        "release_rate": float(selected[mask].mean()) if mask.any() else None}
+    return result
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--train", type=Path, nargs="+", required=True)
+    parser.add_argument("--calibration", type=Path, nargs="+", required=True)
+    parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--epochs", type=int, default=16)
+    parser.add_argument("--threads", type=int, default=6)
+    parser.add_argument("--false-release-limit", type=float, default=.025)
+    args = parser.parse_args()
+    torch.set_num_threads(args.threads)
+    torch.manual_seed(42)
+    train, calibration = Prefixes(args.train, "train"), Prefixes(args.calibration, "calibration")
+    if train.meetings & calibration.meetings:
+        raise ValueError("teacher training and calibration meetings overlap")
+    args.output.mkdir(parents=True, exist_ok=True)
+    model = DuplexTurnReadout(train.input_size)
+    loader = DataLoader(train, batch_size=48, shuffle=True, collate_fn=collate)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=8e-4, weight_decay=.01)
+    best = None
+    for epoch in range(args.epochs):
+        model.train()
+        losses = []
+        start = time.monotonic()
+        for features, lengths, teacher, label in loader:
+            optimizer.zero_grad(set_to_none=True)
+            loss = loss_fn(model(features, lengths), teacher, label)
+            loss.backward()
+            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.)
+            optimizer.step()
+            losses.append(float(loss.detach()))
+        probs, teacher, labels = predict(model, calibration)
+        cutoff = threshold_for(probs, labels, args.false_release_limit)
+        scores = metrics(probs, labels, cutoff)
+        # Choose only on calibration data, retaining the existing false-release gate.
+        divergence = float(np.sum(teacher * (np.log(np.maximum(teacher, 1e-9)) - np.log(np.maximum(probs, 1e-9))), axis=1).mean())
+        score = (scores["handoff"]["releases"], -divergence)
+        if best is None or score > best[0]:
+            best = (score, cutoff, scores, divergence, epoch + 1)
+            save_file({name: tensor.detach().contiguous() for name, tensor in model.state_dict().items()},
+                      args.output / "readout.safetensors")
+        print(json.dumps({"epoch": epoch + 1, "total": args.epochs, "loss": float(np.mean(losses)),
+                          "calibration": scores, "kl": divergence, "elapsed_s": time.monotonic() - start}), flush=True)
+    teacher_cutoff = threshold_for(teacher, labels, args.false_release_limit)
+    descriptor = {"schema": 1, "architecture": "DuplexTurnReadout", "input_size": train.input_size, "hidden_size": 64,
+                  "states": list(TURN_STATES), "finished_threshold": best[1], "false_release_limit": args.false_release_limit,
+                  "calibration": best[2], "calibration_kl": best[3], "selected_epoch": best[4],
+                  "original_teacher_calibration": metrics(teacher, labels, teacher_cutoff),
+                  "training_count": len(train), "calibration_count": len(calibration),
+                  "training_receipts": [hashlib.sha256(path.read_bytes()).hexdigest() for path in args.train],
+                  "calibration_receipts": [hashlib.sha256(path.read_bytes()).hexdigest() for path in args.calibration],
+                  "readout_sha256": hashlib.sha256((args.output / "readout.safetensors").read_bytes()).hexdigest()}
+    (args.output / "readout.json").write_text(json.dumps(descriptor, indent=2, allow_nan=False) + "\n")
+
+
+if __name__ == "__main__":
+    main()

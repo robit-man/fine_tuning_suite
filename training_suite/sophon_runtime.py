@@ -706,7 +706,25 @@ class NativeTurnRuntime:
                             revised = True
                             kept = [sentence for index, sentence in enumerate(sentences) if index not in omitted]
                             if not kept:
-                                return None
+                                regenerate = getattr(self.backplane, "rephrase_public_speech", None)
+                                if not callable(regenerate):
+                                    return None
+                                conversation, _ = intent_messages(history, audio_index, caller, recent_room_speech=recent_room_speech, task_speech=True)
+                                evidence = json.loads(conversation[-1]["content"])
+                                evidence.update({key:value for key,value in data.items() if key != "sentences"})
+                                evidence["reviewed_functions"] = roles
+                                messages = [{"role": "system", "content": (
+                                    "Answer the latest speaker as a direct conversational participant in your selected voice. "
+                                    "The preceding draft supplied no usable direct answer. Consider the intended meaning, actual current observations, "
+                                    "and the conversation. Give a concise substantive answer or a specific clarification. "
+                                    "Keep the response grounded in the relevant subject, including a genuine stance when asked for one. "
+                                    "Return JSON with reply containing only your spoken answer.")},
+                                    {"role": "user", "content": json.dumps(evidence, ensure_ascii=False)}]
+                                replacement = regenerate(messages, cancelled=cancel, max_new_tokens=max(128, max_new_tokens))
+                                if (not isinstance(replacement,str) or not replacement.strip() or copied_caller_reply(replacement,caller)
+                                        or repeated_reply_span(replacement) or any(copied_previous_reply(replacement, previous) for previous in previous_replies)):
+                                    return None
+                                return validate_visible_turn(replace(turn,text=replacement.strip()))
                             turn = validate_visible_turn(replace(turn, text=" ".join(kept)))
                         return turn
                 if not callable(review_style):
@@ -915,7 +933,7 @@ class NativeTurnRuntime:
                         final = finish_speech(turn, intent)
                         if final is not None:
                             return final
-                        reason = "the entire draft solicited unspecified further work"
+                        reason = "the entire draft lacked substantive conversational content"
                     else:
                         reason = ("copied conversational draft" if copied else
                                   "response did not establish completion using available capabilities"
@@ -932,8 +950,9 @@ class NativeTurnRuntime:
                       "Use its actual error to choose appropriate new arguments or another available method."
                       if repeated_failure else
                       "Respond to the caller's actual subject in your own voice. Finish the thought and leave a pause. "
-                      "Your previous reply was only an invitation for another assignment. Give a substantive conversational response."
-                      if reason == "the entire draft solicited unspecified further work" else
+                      "Your previous reply contained unrelated commentary, unsupported claims or a service invitation. "
+                      "Give a substantive answer from the current evidence and your selected personality."
+                      if reason == "the entire draft lacked substantive conversational content" else
                       "Reconsider the latest request against your actual tool interfaces and current receipts. "
                       "Use any permitted method that can advance the request. Investigate uncertainty or a failed attempt, "
                       "and give final speech when you have a supported answer or a specific unresolved blocker."

@@ -721,6 +721,16 @@ class Qwen4AudioBackplane:
             return None
         return data.get("roles") if isinstance(data, dict) else None
 
+    def rephrase_public_speech(self, messages, *, cancelled, max_new_tokens):
+        text = self._conversation_assessment(messages, cancelled=cancelled, output_tokens=max_new_tokens)
+        if text is None:
+            return None
+        try:
+            data = json.loads(text.strip())
+        except ValueError:
+            return None
+        return data.get("reply") if isinstance(data, dict) else None
+
     def classify_conversation_audio(self, messages, choices, *, media, cancelled, deliberate=False):
         system, *history = messages
         prompt = [{**system, "content": system["content"] + (

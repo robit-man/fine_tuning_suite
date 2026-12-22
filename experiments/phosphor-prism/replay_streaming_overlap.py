@@ -1,0 +1,215 @@
+"""Qualify real native inference overlap using a scoped production service and paced PCM."""
+
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import shlex
+import signal
+import socket
+import subprocess
+from threading import Condition, Thread
+import time
+
+from replay_egg_duplex_barge import SpeakerMonitor, AUDIBLE_PEAK
+from training_suite.sophon_vad import SileroSpeechProbability
+
+
+class Service:
+    def __init__(self, process, log):
+        self.process = process
+        self.log = log
+        self.events = []
+        self.changed = Condition()
+        self.reader = Thread(target=self.read, daemon=True)
+        self.reader.start()
+
+    def read(self):
+        for line in self.process.stdout:
+            self.log.write(line)
+            self.log.flush()
+            if not line.startswith('{'):
+                continue
+            try:
+                row = json.loads(line)
+            except ValueError:
+                continue
+            if 'event' in row:
+                with self.changed:
+                    self.events.append({**row, 'observed_ns': time.monotonic_ns()})
+                    self.changed.notify_all()
+
+    def wait(self, predicate, seconds):
+        end = time.monotonic() + seconds
+        with self.changed:
+            while True:
+                result = predicate(self.events)
+                if result is not None:
+                    return result
+                if self.process.poll() is not None or time.monotonic() >= end:
+                    raise TimeoutError('production service missed a required milestone')
+                self.changed.wait(min(.2, max(0., end - time.monotonic())))
+
+
+def event(rows, name):
+    return next((row for row in rows if row['event'] == name), None)
+
+
+def send_recording(endpoint, pcm, vad):
+    # Preserve the original waveform and pace each frame against the capture clock.
+    data = bytes(8000) + pcm + bytes(96000)
+    speech = []
+    stream = vad.fork()
+    packets = []
+    with socket.socket(socket.AF_UNIX, socket.SOCK_DGRAM) as sender:
+        sender.settimeout(3)
+        start = time.monotonic_ns()
+        for index, offset in enumerate(range(0, len(data), 640)):
+            frame = data[offset:offset + 640].ljust(640, b'\0')
+            sender.sendto(frame, endpoint)
+            now = time.monotonic_ns()
+            packets.append(now)
+            probabilities = stream(frame)
+            if probabilities and max(probabilities) >= .5:
+                speech.append(now)
+            time.sleep(max(0., (start + (index + 1) * 20_000_000 - time.monotonic_ns()) / 1e9))
+    return {'first_packet_ns': packets[0], 'last_packet_ns': packets[-1],
+            'speech_start_ns': speech[0] if speech else None,
+            'speech_end_ns': speech[-1] if speech else None,
+            'voiced_packet_ns': speech, 'packet_count': len(packets)}
+
+
+def score(rows, capture, monitor):
+    started = [r for r in rows if r['event'] == 'voice_model_started']
+    finished = {r.get('request_id'): r for r in rows if r['event'] == 'voice_model_timing'}
+    commits = {r['generation']: r['observed_ns'] for r in rows if r['event'] == 'turn_committed'}
+    requests = []
+    for row in started:
+        began = row['observed_ns']
+        end = finished.get(row.get('request_id'), {}).get('observed_ns')
+        commit = commits.get(row.get('generation'))
+        requests.append({**row, 'end_ns': end, 'before_commit': commit is not None and began < commit,
+                         'before_last_voiced_frame': capture['speech_end_ns'] is not None and began < capture['speech_end_ns'],
+                         'voiced_frames_during_request': sum(began <= t <= (end or began) for t in capture['voiced_packet_ns'])})
+    first = event(rows, 'first_non_silent_pcm')
+    terminal = [r for r in rows if r['event'] in ('turn_complete', 'turn_failed', 'turn_ignored')]
+    audible = next((b for b in monitor.blocks if b['peak'] >= AUDIBLE_PEAK and
+                    b['read_ns'] >= capture['first_packet_ns']), None)
+    return {'requests': requests, 'commits': commits, 'capture': capture,
+            'first_pcm_after_commit_s': first.get('after_turn_commit_s') if first else None,
+            'first_speaker_after_speech_s': (audible['read_ns'] - capture['speech_end_ns']) / 1e9
+            if audible and capture['speech_end_ns'] is not None else None,
+            'speaker_audible': audible is not None, 'terminal': terminal,
+            'replies': [r.get('text') for r in rows if r['event'] == 'voice_reply_prepared'],
+            'tool_calls': [r for r in rows if r['event'] in ('tool_dispatch', 'tool_dispatch_end')],
+            'precommit_tool_calls': [r for r in rows if r['event'] == 'tool_dispatch' and
+                                     r['observed_ns'] < commits.get(r.get('generation'), float('inf'))],
+            'scope': 'paced PCM into deployed production capture loop; private PipeWire speaker monitor; event receipt clock'}
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--runtime', type=Path, required=True)
+    parser.add_argument('--panel', type=Path, required=True)
+    parser.add_argument('--out', type=Path, required=True)
+    parser.add_argument('--gpu', required=True)
+    parser.add_argument('--context', type=int, default=8192)
+    parser.add_argument('--talker-memory-mib', type=int, required=True)
+    args = parser.parse_args()
+    args.out.mkdir(parents=True, exist_ok=True)
+    root = args.out / 'runtime'
+    root.mkdir(mode=0o700)
+    state = root / 'state'
+    state.mkdir(mode=0o700)
+    source_name, sink_name = 'phosphor_overlap_input', 'phosphor_overlap_output'
+    modules = []
+    process = None
+    service = None
+    log = None
+    try:
+        for name in (source_name, sink_name):
+            modules.append(subprocess.check_output(['pactl', 'load-module', 'module-null-sink',
+                                                    'sink_name=' + name, 'rate=48000'], text=True).strip())
+        profile = json.loads((args.runtime / 'current/ornith-profile.example.json').read_text())
+        profile.update(live_validation_audio=True, log_voice_diagnostics=True)
+        (root / 'profile.json').write_text(json.dumps(profile) + '\n')
+        original = (args.runtime / 'service.env').read_text().splitlines()
+        talker_python = next(shlex.split(line.partition('=')[2])[0] for line in original
+                             if line.startswith('talker_python='))
+        # Use the released Talker's own memory budget flag on a shared GPU.
+        # The stock launcher otherwise sizes its warmup against total card VRAM.
+        wrapper = root / 'talker-python'
+        wrapper.write_text('#!/bin/sh\nexec ' + shlex.quote(talker_python) +
+                           ' "$@" --memory-mib ' + str(args.talker_memory_mib) + '\n')
+        wrapper.chmod(0o700)
+        changes = {'state': str(state), 'profile': str(root / 'profile.json'), 'microphone': source_name + '.monitor',
+                   'speaker': sink_name, 'gpu': args.gpu, 'context': str(args.context), 'performance_profile': 'auto',
+                   'talker_python': str(wrapper)}
+        (root / 'service.env').write_text('\n'.join(
+            line.partition('=')[0] + '=' + shlex.quote(changes[line.partition('=')[0]])
+            if line.partition('=')[0] in changes else line for line in original) + '\n')
+        os.chmod(root / 'service.env', 0o600)
+        vad = SileroSpeechProbability(args.runtime / 'sources/sophon_realtime/e2e/config/silero_vad.onnx')
+        log = (args.out / 'service.log').open('w', buffering=1)
+        process = subprocess.Popen(['bash', str(args.runtime / 'current/scripts/run_service.sh'),
+                                    str(root / 'service.env'), '--scoped'], stdout=subprocess.PIPE,
+                                   stderr=subprocess.STDOUT, text=True)
+        service = Service(process, log)
+        ready = service.wait(lambda rows: event(rows, 'voice_validation_ready'), 300)
+        service.wait(lambda rows: event(rows, 'listening'), 60)
+        (args.out / 'ready').write_text(str(process.pid) + '\n')
+        panel = json.loads(args.panel.read_text())
+        for index, case in enumerate(panel):
+            pcm = (args.panel.parent / case['pcm']).read_bytes()
+            if hashlib.sha256(pcm).hexdigest() != case['sha256']:
+                raise ValueError('frozen input waveform changed')
+            directory = args.out / case['id']
+            directory.mkdir()
+            start = len(service.events)
+            with SpeakerMonitor(sink_name, directory / 'speaker.wav', sample_rate=24000) as monitor:
+                time.sleep(.2)
+                capture = send_recording(ready['socket'], pcm, vad)
+                try:
+                    service.wait(lambda rows: next((r for r in rows[start:] if r['event'] in
+                                 ('turn_complete', 'turn_failed', 'turn_ignored')), None), 240)
+                    fault = None
+                except TimeoutError as error:
+                    fault = str(error)
+                time.sleep(.3)
+            rows = service.events[start:]
+            result = score(rows, capture, monitor)
+            result.update(case=case, error=fault, independent_processors=len(os.sched_getaffinity(0)))
+            (directory / 'events.json').write_text(json.dumps(rows, indent=2) + '\n')
+            (directory / 'summary.json').write_text(json.dumps(result, indent=2) + '\n')
+            print(json.dumps({'done': index + 1, 'total': len(panel), 'case': case['id'], 'error': fault,
+                              'requests': len(result['requests']), 'first_pcm_s': result['first_pcm_after_commit_s'],
+                              'requests_before_last_voice': sum(r['before_last_voiced_frame'] for r in result['requests'])}),
+                  flush=True)
+            if fault:
+                break
+    finally:
+        if process is not None and process.poll() is None:
+            process.terminate()
+            try:
+                process.wait(timeout=25)
+            except subprocess.TimeoutExpired:
+                process.kill()
+                process.wait()
+        if service is not None:
+            service.reader.join(timeout=5)
+        if log is not None:
+            log.close()
+        for module in reversed(modules):
+            subprocess.run(['pactl', 'unload-module', module], check=False)
+
+
+def stop_requested(_signum, _frame):
+    raise KeyboardInterrupt('Qualification stop requested')
+
+
+if __name__ == '__main__':
+    signal.signal(signal.SIGTERM, stop_requested)
+    main()

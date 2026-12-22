@@ -1,0 +1,62 @@
+{
+  "id": "muse-glimmer-port",
+  "revision": 2,
+  "title": "Muse-Glimmer 1.5 30B OBLITERATED — Ollama port",
+  "goal": "Preserve the upstream imatrix Q4_K_M, Q8_0, and BF16 visual projector artifacts, qualify actual Ollama text, native reasoning/tools and vision, then publish exact unprefixed Ollama tags.",
+  "stages": [
+    {
+      "id": "download",
+      "title": "Download and cryptographically verify pinned upstream GGUFs",
+      "status": "running",
+      "estimate_minutes": 24,
+      "workflows": [
+        "muse-glimmer-download",
+        "muse-glimmer-source-check"
+      ],
+      "note": "Official OBLITERATUS revision 6c732bc158e2bbc2f1beb2a450114edc2eaec3a0 already contains imatrix-guided Q4_K_M, Q8_0, and untouched BF16 visual projector; reuse exact source files."
+    },
+    {
+      "id": "inspect",
+      "title": "Inspect tensor metadata, tokenizer, template and projector",
+      "status": "planned",
+      "estimate_minutes": 5,
+      "workflows": [
+        "muse-glimmer-inspect",
+        "muse-glimmer-compatible-runner",
+        "muse-glimmer-official-runtime"
+      ],
+      "note": "Official Ollama v0.40.25 (release 8a71c43) supports Muse 1.5 and its native glimmer-1.5 renderer reference is byte-for-byte upstream Jinja. CPU-only runtime archive SHA-256 verified; source header count independently verified. Full text/projector comparison follows final source download."
+    },
+    {
+      "id": "register",
+      "title": "Register unprefixed local Ollama tags",
+      "status": "planned",
+      "estimate_minutes": 6,
+      "workflows": [
+        "muse-glimmer-register"
+      ]
+    },
+    {
+      "id": "qualify",
+      "title": "Qualify actual Ollama conversation, thinking, tools and visual input",
+      "status": "planned",
+      "estimate_minutes": 15,
+      "workflows": [
+        "muse-glimmer-qualify"
+      ]
+    },
+    {
+      "id": "publish",
+      "title": "Publish exact unprefixed Q4_K_M, Q8_0 and latest",
+      "status": "waiting",
+      "estimate_minutes": 1500,
+      "workflows": [
+        "muse-glimmer-publish",
+        "muse-glimmer-publish-q4_k_m",
+        "muse-glimmer-publish-latest",
+        "muse-glimmer-publish-q8_0"
+      ],
+      "note": "Enabled independent publication supervisor waits for exact local qualification and prior Nemotron completion. Three distinct source GGUF blobs total 50,747,785,376 bytes, Q4_K_M first then latest alias then Q8_0. Use proven resumable 8 MiB direct registry uploader with adaptive workers; live queue plus transfer ETA."
+    }
+  ]
+}

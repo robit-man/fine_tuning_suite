@@ -1,6 +1,6 @@
 {
   "id": "phosphor-voice",
-  "revision": 1740,
+  "revision": 1741,
   "title": "Phosphor - voice training",
   "goal": "Qualify the original Sophon Talker with the pinned voice for natural affect, pronunciation and cadence. Verify interruption and brief acknowledgments on the live microphone-to-speaker path before deployment.",
   "targets": [
@@ -9794,6 +9794,15 @@
         "phosphor-voice-native-e2-provider-rich-runtime-package"
       ],
       "note": "/eval/fine-tuning-suite/sophon-voice/receipts/graded-protected-adjacent.0Y9Byo/corrected-affect-response.us0SxNvk/native-e2-provider-rich-release.CarwgoGB. Operator listened to original provider-rich and repair100 PCM, approved provider-rich endpoint after wider affectation trial. Exact active native E2 full-weight package and all 280 original-PCM outputs verified before replacing both HF speech E2 bundle components. Preserve full strict independent cohort misses; user listening approval separately documented. Standalone CUDA merge differed for 4 ff.ff.2 tensors; actual original runtime module export and fresh-process package replay verified 280/280 exact PCM and mel. 3,173,884,452 bytes (unchanged size), 21 changed/588 unchanged tensors. Both HF active weight repos updated and anonymous metadata verified. Local normal updater downloaded both active bundle copies to matching SHA. Phosphor 8d906d3f15ca9957b8f635ccf6078a2da7b77e49, Prism 871f1251c6d7f719c19b8b5ad114c5e00f587fcc."
+    },
+    {
+      "id": "isolated-approved-native-e2-publication",
+      "title": "Publish the approved native E2 voice checkpoint independently",
+      "status": "done",
+      "workflows": [
+        "phosphor-voice-isolated-publication"
+      ],
+      "note": "Public cudabenchmarktest/phosphor-voice at a39c9b97d3968c645030f2d00907c4e2a622f681. Exactly one 3,173,884,452-byte weight file, matched to both active bundle revisions and verified anonymously by SHA-256 4f094c2a1f0190eb3fd33a338a9c559c556d13e52c714149f8806a55223fe5e3. Matching E2 configuration and release metadata included. Receipt: /eval/fine-tuning-suite/sophon-voice/isolated-publication-20261221/verified.json."
     },
     {
       "id": "parity-native-e2-live-affect-deployment",

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 32,
+  "revision": 33,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -179,9 +179,10 @@
       "status": "running",
       "estimate_minutes": 18,
       "workflows": [
-        "phosphor-neural-commits"
+        "phosphor-neural-commits",
+        "phosphor-portal-memory-receipt-repair"
       ],
-      "note": "Actual Egg native idle worker approved two records (54.948 and 57.122 s). Exact local CPU GGUF recovered related unseen procedure in 38.037 ms and qualified offline version in 22.758 s. Initial task baseline asked filename clarification, then fabricated prior action; recorded-validation memory opt-in and actual execution receipt capture implemented. Source-backed retry and previously unseen matched transfer/control pending."
+      "note": "Actual Egg native idle worker approved eight compressed records before the retry. Exact local CPU GGUF recovered related unseen procedure in 38.037 ms and qualified offline version in 22.758 s. Initial task baseline asked filename clarification, then fabricated prior action; retry misheard the folder and timed out after 361.164 s with seven shell calls, four errors, no archive. Direct tool portal mislabeled failed return receipts and bypassed recorded-input provenance. Adapter ddd2656 and harness 68cf7a0 correct ownership and immutable recording tags; three focused tests and actual HTTP endpoint integration passed. Full adapter candidate 6619 tests passed, one missing num2words dependency resolved and failing test passed separately; 372 harness tests passed. Egg 0.4.104 upgrade and new independent recorded-input baseline/transfer/control pending."
     }
   ]
 }

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 41,
+  "revision": 42,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -194,6 +194,16 @@
         "phosphor-laptop-latency-diagnosis"
       ],
       "note": "Observed actual 0.4.112 laptop turn 128.956 seconds until first speaker PCM; two 8k-token native requests repeated prefill and brief generation, plus sequential admission/review. RTX 3080 Laptop 16 GiB, 15,971 MiB allocated; balanced profile chosen host KV at 65,536 tokens. Prepare matched recorded-input conversation and device inspection under existing balanced and automatic performance profiles to measure actual GPU placement and voice turn. Balanced recorded-input control first audible 87.779 s; second actual multimodal projector CUDA OOM abort with no speech. Auto profile 16,384 GPU KV first audible 62.909 s; recognized an extra phrase and second task used real system snapshot, but all three final reviews rejected, final turn failed at 277.657 s. GPU peaked 98 C and 15,887/15,983 MiB reported during auto trial. Harness 0.4.113 idle speech allocator release, discrete reserve/headroom check, abort recovery, adaptive desktop profile, compact discovery menu and detailed thinking/prefill/review telemetry. Source 6a47d3c pushed and exact candidate installed on laptop, matched panel in progress. 381 full harness tests and 15 subtests; 102 targeted checks after review telemetry. 0.4.113 measured post-speech idle CUDA reclamation 1,241,513,984 bytes first turn, 1,241,513,984 bytes acknowledgment, 1,287,651,328 bytes final. Both candidate turns completed; compact 10-tool requests 5,120 and 5,457 tokens vs previous 8,059 and 9,154. Recorded task review mistakenly denied support although actual shell evidence returned 16 twice, subsequent draft explicitly named both checks and passed. 0.4.114 binds the native call arguments to exact bounded structured receipts. Fresh single-turn recorded-input test accepted first review, acknowledged 30.999 s, final prepared 134.640 s, final complete 175.949 s, verified 16 processors; no CUDA crash, restored about 1.3 GiB GPU headroom. This is a successful end-to-end recorded-input run with actual speaker PCM; not a physical microphone or interactive latency gate. Full 382 tests and 15 subtests passed. Remaining serial inference time and thermal slowdown are material; no low-latency target established. Normal microphone restored, 0.4.114 active, public npm exact archive matched local SHA-256 4cbdd5946a1e28214b17d02812c3c23b0522f2bb76a04feb252847b1a8a03fb1. Subsequent physical microphone activity repeatedly cancelled pending inference after new speech detections. This diagnosis and tested memory/receipt fixes are complete; low-latency and semantic interruption qualification remain open requirements for further runtime work."
+    },
+    {
+      "id": "duplex-recovery",
+      "title": "Restore speculative voice turns and model-controlled interruption",
+      "status": "running",
+      "estimate_minutes": 18,
+      "workflows": [
+        "phosphor-live-duplex-repair"
+      ],
+      "note": "Actual laptop live 0.4.114 invocation 102 committed, 99 cancelled, one completed, one failed; no CUDA OOM. Original Sophon duplex plugin starts private reply drafts on 50 ms silence and uses trained short turn-check readouts before release. Current Ornith path has separate transcript/verbose admission/review and unconditional VAD cancellation. Implement bounded compact acoustic decisions and preserve committed work while pre-reply speech is evaluated. Restore early drafts in both harness paths. True incremental acoustic encoder/thinker parity remains a separate architectural qualification."
     }
   ]
 }

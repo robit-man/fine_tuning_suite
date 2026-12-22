@@ -157,11 +157,11 @@
       "id": "egg-native-format-repair",
       "title": "Recover Egg conversational speech and native tool protocol",
       "status": "running",
-      "estimate_minutes": 8,
+      "estimate_minutes": 30,
       "workflows": [
         "phosphor-egg-native-format-repair"
       ],
-      "note": "0.4.95 replay completed 4/5, broad awareness failed after draft-review retries. 0.4.96 provides actual runtime trace summaries and specific correction feedback. Exact installed candidate is under recorded-input production qualification."
+      "note": "Sustained deployed recorded-input panel on 0.4.99 exposed a style-all-removed failure and actual memory-pressure recovery (1346 MiB free, 1536 MiB reserve). 0.4.101 persisted the measured 32768-token cap, completed three regression replies and native 12-processor inspection; two actual speaker captures decoded with zero word errors on independent base/small ASR. 0.4.103 actual task-memory baseline retry and 13 further scenarios pending."
     },
     {
       "id": "egg-perception-memory",
@@ -171,17 +171,17 @@
       "workflows": [
         "phosphor-identity-memory"
       ],
-      "note": "Component models qualified; observed identity lane operates on Egg. 0.4.95 reply overclaimed room coverage and another turn failed awareness. 0.4.96 exposes measured observation scope and recent activity. Same production panel, no additional serial ETA."
+      "note": "CPU face, speaker and CLIP encoders qualified. 0.4.101 actual room question bounded the response to empty observed camera frames. Physical identity enrollment and broader cross-modal recall remain to qualify. Shared production panel."
     },
     {
       "id": "neural-commits-integration",
       "title": "Integrate model-bound neural commits and qualify recovery across sessions",
       "status": "running",
-      "estimate_minutes": 3,
+      "estimate_minutes": 18,
       "workflows": [
         "phosphor-neural-commits"
       ],
-      "note": "Native Ornith GGUF component readouts verified on held-out prompts, procedure and correction; warm compact readout 35\u201340 ms. Native CPU compiler installed on Egg (private source pinned and provisioned). Idle worker and memory pressure check after production panel."
+      "note": "Actual Egg native idle worker approved two records (54.948 and 57.122 s). Exact local CPU GGUF recovered related unseen procedure in 38.037 ms and qualified offline version in 22.758 s. Initial task baseline asked filename clarification, then fabricated prior action; recorded-validation memory opt-in and actual execution receipt capture implemented. Source-backed retry and previously unseen matched transfer/control pending."
     }
   ]
 }

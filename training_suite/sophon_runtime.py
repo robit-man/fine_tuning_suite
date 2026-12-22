@@ -844,7 +844,9 @@ class NativeTurnRuntime:
                 elif turn.disposition == "ignored":
                     if intent in (None, "uncertain") and (not caller or can_suppress()):
                         return turn
-                    reason = "native silence conflicted with an addressed request"
+                    reason = "native silence lacked evidence that speech was addressed elsewhere"
+                    allow_disposition = False
+                    tools = available
                 elif not turn.text.strip() and not turn.calls:
                     reason = "empty conversational draft"
                 else:

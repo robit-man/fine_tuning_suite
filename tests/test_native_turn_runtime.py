@@ -623,3 +623,35 @@ def test_model_selected_acoustic_clarification_is_a_completed_response():
                     tools=_DEFINITIONS, dispatch=lambda *_: pytest.fail("No ambiguous action may be dispatched"),
                     speak=False, conversation_disposition=True))
     assert turns == [NativeAssistantTurn(question, (), disposition="clarification")]
+
+
+def test_uncertain_addressee_cannot_be_silenced_without_positive_evidence():
+    pytest.importorskip("sophon_harness.conversation_recovery")
+    from sophon_harness.conversation_recovery import CONTROL_NAME
+
+    media = SimpleNamespace(user_text="What are you doing?", admission_pcm=bytes(640))
+    attempts = []
+
+    class Backplane:
+        prefer_acoustic_conversation_intent = True
+
+        def classify_conversation_audio(self, _messages, choices, **_options):
+            return "accept" if "accept" in choices else "uncertain"
+
+        def classify_conversation(self, _messages, choices, **_options):
+            return "accept" if "accept" in choices else "uncertain"
+
+        def classify_address_evidence(self, *_args, **_options):
+            return "ambiguous"
+
+        def complete_turn(self, _messages, *, tools, **_options):
+            attempts.append([tool["function"]["name"] for tool in tools])
+            if len(attempts) == 1:
+                return NativeAssistantTurn("", (NativeToolCall("silence", CONTROL_NAME, {"action": "ignore"}),))
+            return NativeAssistantTurn("I'm listening to you.", ())
+
+    runtime = NativeTurnRuntime(Backplane(), None)
+    result = list(runtime.run_committed_turn([{"role": "user", "content": media.user_text}], media=media,
+                                            speak=False, conversation_disposition=True))
+    assert result == [NativeAssistantTurn("I'm listening to you.", ())]
+    assert CONTROL_NAME in attempts[0] and CONTROL_NAME not in attempts[1]

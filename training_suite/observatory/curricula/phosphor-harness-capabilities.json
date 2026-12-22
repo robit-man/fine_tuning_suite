@@ -203,7 +203,21 @@
       "workflows": [
         "phosphor-live-duplex-repair"
       ],
-      "note": "Actual laptop live 0.4.114 invocation 102 committed, 99 cancelled, one completed, one failed; no CUDA OOM. Original Sophon duplex plugin starts private reply drafts on 50 ms silence and uses trained short turn-check readouts before release. Current Ornith path has separate transcript/verbose admission/review and unconditional VAD cancellation. Implement bounded compact acoustic decisions and preserve committed work while pre-reply speech is evaluated. Restore early drafts in both harness paths. True incremental acoustic encoder/thinker parity remains a separate architectural qualification."
+      "note": "Actual laptop live 0.4.114 invocation 102 committed, 99 cancelled, one completed, one failed; no CUDA OOM. Original Sophon duplex plugin starts private reply drafts on 50 ms silence and uses trained short turn-check readouts before release. Current Ornith path has separate transcript/verbose admission/review and unconditional VAD cancellation. Implement bounded compact acoustic decisions and preserve committed work while pre-reply speech is evaluated. Restore early drafts in both harness paths. True incremental acoustic encoder/thinker parity remains a separate architectural qualification. 0.4.115 actual physical turn confirmed native inference begins before commit, but rich serial speech review failed. Missing interruption capture-end telemetry held the tray on Hearing speech; 0.4.116 exact laptop candidate restored correct phase transition, first live turn still failed delayed review. Compact native admission now being changed to produce natural conversational speech or an actual task acknowledgment directly, retaining rich fallback and verified tool receipts."
+    },
+    {
+      "id": "duplexjev-transfer",
+      "title": "Transfer original DuplexJev acoustic turn weights into both Phosphor bundles",
+      "status": "running",
+      "estimate_minutes": 38,
+      "workflows": [
+        "phosphor-duplexjev-teacher",
+        "phosphor-duplexjev-distill-data",
+        "phosphor-duplexjev-readout-fit",
+        "phosphor-duplexjev-calibration",
+        "phosphor-duplexjev-bundle-qualification"
+      ],
+      "note": "CPU pilot on exact 4B Para native acoustic model, 24/24 original four-way probability vectors, warm median 0.840 s. At 0.5 finished threshold: 0/12 within-act false releases, 4/12 speaker handoff releases. Native 4B full-length output preserved. Collect 1,506 training-only labeled ICSI causal windows with native encoder embeddings and four-way soft labels, fit compact temporal decision readout with original frozen encoder, calibrate and test on disjoint meeting partitions and independent backchannel/overlap conditions. Qualify device-aware runtime, real microphone and speaker, original model retention, exact bundle manifest before publication. Full incremental continuous inference and original duplex timing remain unqualified."
     }
   ]
 }

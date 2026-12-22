@@ -689,3 +689,34 @@ def test_uncertain_addressee_cannot_be_silenced_without_positive_evidence():
                                             speak=False, conversation_disposition=True))
     assert result == [NativeAssistantTurn("I'm listening to you.", ())]
     assert CONTROL_NAME in attempts[0] and CONTROL_NAME not in attempts[1]
+
+
+def test_native_acoustic_admission_can_deliver_its_own_conversational_reply():
+    pytest.importorskip("sophon_harness.conversation_recovery")
+    reply = "Thick clouds scatter sunlight, leaving their undersides darker."
+    media = SimpleNamespace(user_text="Why are rain clouds dark?", admission_pcm=bytes(640))
+    calls = []
+
+    class Backplane:
+        prefer_acoustic_conversation_intent = True
+        review_capability_completion = True
+
+        def classify_conversation_audio(self, messages, choices, *, media, **options):
+            calls.append("admission")
+            media.admitted_public_reply = reply
+            return "respond"
+
+        def complete_turn(self, *args, **kwargs):
+            pytest.fail("the native acoustic decision already supplied the response")
+
+        def review_speech_sentences(self, messages, **options):
+            calls.append("style")
+            return ["requested_content"]
+
+    turns = list(NativeTurnRuntime(Backplane()).run_committed_turn(
+        [{"role": "user", "content": media.user_text}], media=media, speak=False,
+        conversation_disposition=True,
+    ))
+    assert calls == ["admission", "style"]
+    assert turns == [NativeAssistantTurn(reply, ())]
+    assert media.admitted_public_reply is None

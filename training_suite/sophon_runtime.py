@@ -793,6 +793,25 @@ class NativeTurnRuntime:
                 return NativeAssistantTurn("", (), disposition="ignored")
             intent = "uncertain" if recent_room_speech else "respond"
 
+        # The acoustic model may already have generated a direct, addressed
+        # conversational reply in the same native decision. Preserve its words
+        # and check the existing echo/history guards before ordinary delivery.
+        # Requests routed to tools and ambiguous input keep the full path.
+        direct_reply = getattr(media, "admitted_public_reply", None)
+        if intent == "respond" and direct_reply and not continued_task:
+            media.admitted_public_reply = None
+            prior_replies = [message["content"] for message in history[:audio_index]
+                             if message.get("role") == "assistant" and isinstance(message.get("content"), str)]
+            if (not copied_caller_reply(direct_reply, caller) and not repeated_reply_span(direct_reply)
+                    and not any(copied_previous_reply(direct_reply, past) for past in prior_replies[-6:])):
+                try:
+                    direct = validate_visible_turn(NativeAssistantTurn(direct_reply, ()))
+                    final = finish_speech(direct, intent)
+                    if final is not None and final.text:
+                        return final
+                except NativeAssistantFormatError:
+                    pass
+
         admitted_task = intent == "task"
         if admitted_task:
             intent = "respond"

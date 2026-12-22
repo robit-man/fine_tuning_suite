@@ -793,6 +793,9 @@ class NativeTurnRuntime:
                 return NativeAssistantTurn("", (), disposition="ignored")
             intent = "uncertain" if recent_room_speech else "respond"
 
+        # Admission may select a better acoustically supported recognition.
+        # Reuse that exact caller text for the reply and receipt verification.
+        caller = getattr(media, "transcript_evidence", None) or getattr(media, "user_text", None) or caller
         # The acoustic model may already have generated a direct, addressed
         # conversational reply in the same native decision. Preserve its words
         # and check the existing echo/history guards before ordinary delivery.

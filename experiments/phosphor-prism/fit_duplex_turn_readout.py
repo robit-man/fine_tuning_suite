@@ -77,6 +77,21 @@ def predict(model, dataset):
     return tuple(torch.cat(rows).numpy() for rows in (probabilities, teachers, labels))
 
 
+def event_probabilities(probabilities, labels, dataset):
+    """Use the maximum release probability over every observed prefix of an event."""
+    grouped = {}
+    for index, (record, *_other) in enumerate(dataset.examples):
+        event = ":".join(record["id"].split(":")[:2])
+        key = (record["meeting"], event)
+        existing = grouped.get(key)
+        if existing is not None and labels[existing] != labels[index]:
+            raise ValueError("one conversational event has conflicting annotations")
+        if existing is None or probabilities[index, 0] > probabilities[existing, 0]:
+            grouped[key] = index
+    indices = list(grouped.values())
+    return probabilities[indices], labels[indices]
+
+
 def threshold_for(probabilities, labels, limit):
     holds = [probabilities[labels == label, 0] for label in (0, 2) if (labels == label).any()]
     if not holds:
@@ -105,11 +120,15 @@ def main():
     parser.add_argument("--epochs", type=int, default=16)
     parser.add_argument("--threads", type=int, default=6)
     parser.add_argument("--false-release-limit", type=float, default=.025)
+    parser.add_argument("--calibration-release-limit", type=float)
     parser.add_argument("--learning-rate", type=float, default=8e-4)
     parser.add_argument("--dropout", type=float, default=0.)
     parser.add_argument("--teacher-weight", type=float, default=1.)
     parser.add_argument("--architecture", choices=("DuplexTurnReadout", "DuplexPooledReadout"), default="DuplexTurnReadout")
     args = parser.parse_args()
+    calibration_limit = args.false_release_limit if args.calibration_release_limit is None else args.calibration_release_limit
+    if not 0 <= calibration_limit <= args.false_release_limit:
+        parser.error("calibration budget must fit the registered false-release gate")
     torch.set_num_threads(args.threads)
     torch.manual_seed(42)
     train, calibration = Prefixes(args.train, "train"), Prefixes(args.calibration, "calibration")
@@ -132,8 +151,9 @@ def main():
             optimizer.step()
             losses.append(float(loss.detach()))
         probs, teacher, labels = predict(model, calibration)
-        cutoff = threshold_for(probs, labels, args.false_release_limit)
-        scores = metrics(probs, labels, cutoff)
+        event_probs, event_labels = event_probabilities(probs, labels, calibration)
+        cutoff = threshold_for(event_probs, event_labels, calibration_limit)
+        scores = metrics(event_probs, event_labels, cutoff)
         # Choose only on calibration data, retaining the existing false-release gate.
         divergence = float(np.sum(teacher * (np.log(np.maximum(teacher, 1e-9)) - np.log(np.maximum(probs, 1e-9))), axis=1).mean())
         score = (scores["handoff"]["releases"], -divergence)
@@ -143,11 +163,13 @@ def main():
                       args.output / "readout.safetensors")
         print(json.dumps({"epoch": epoch + 1, "total": args.epochs, "loss": float(np.mean(losses)),
                           "calibration": scores, "kl": divergence, "elapsed_s": time.monotonic() - start}), flush=True)
-    teacher_cutoff = threshold_for(teacher, labels, args.false_release_limit)
+    teacher_events, teacher_labels = event_probabilities(teacher, labels, calibration)
+    teacher_cutoff = threshold_for(teacher_events, teacher_labels, calibration_limit)
     descriptor = {"schema": 1, "architecture": args.architecture, "input_size": train.input_size, "hidden_size": 64,
                   "states": list(TURN_STATES), "finished_threshold": best[1], "false_release_limit": args.false_release_limit,
+                  "calibration_release_limit": calibration_limit,
                   "calibration": best[2], "calibration_kl": best[3], "selected_epoch": best[4],
-                  "original_teacher_calibration": metrics(teacher, labels, teacher_cutoff),
+                  "original_teacher_calibration": metrics(teacher_events, teacher_labels, teacher_cutoff),
                   "training_count": len(train), "calibration_count": len(calibration),
                   "training_options": {"learning_rate": args.learning_rate, "dropout": args.dropout, "teacher_weight": args.teacher_weight},
                   "training_receipts": [hashlib.sha256(path.read_bytes()).hexdigest() for path in args.train],

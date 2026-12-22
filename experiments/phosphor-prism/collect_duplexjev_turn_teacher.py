@@ -36,7 +36,7 @@ def original_question(marker, tokens):
     return question + "\n\nAnswer with only the letter of the correct option.", order
 
 
-def causal_examples(receipt, inventory, *, partition, limit, seconds):
+def causal_examples(receipt, inventory, *, partition, limit, seconds, pause_ms=200):
     tracks = {(row["meeting"], row["channel"]): row for row in json.loads(inventory.read_text())["tracks"]}
     rows = [row for row in json.loads(receipt.read_text())["examples"] if row["split"] == partition]
     # A deterministic, balanced prefix is suitable for the initial pilot.
@@ -46,7 +46,7 @@ def causal_examples(receipt, inventory, *, partition, limit, seconds):
     selected = [row for pair in zip(*groups.values()) for row in pair]
     for row in selected[:limit or None]:
         track = tracks[row["meeting"], row["channel"]]
-        end_s = min(row["boundary_s"] + .2, row["next_speech_s"], track["frames"] / RATE)
+        end_s = min(row["boundary_s"] + pause_ms / 1000, row["next_speech_s"], track["frames"] / RATE)
         end = round(end_s * RATE)
         start = max(0, end - round(seconds * RATE))
         with wave.open(str(inventory.parent / track["path"])) as audio:
@@ -56,10 +56,13 @@ def causal_examples(receipt, inventory, *, partition, limit, seconds):
             pcm = audio.readframes(end - start)
         if not pcm or len(pcm) != 2 * (end - start):
             raise ValueError("incomplete causal audio window")
-        yield {"id": row["act_id"] + ":" + str(row["boundary_s"]), "partition": partition,
+        identity = row["act_id"] + ":" + str(row["boundary_s"])
+        if pause_ms != 200 or seconds != 6.:
+            identity += f":{start}:{end}"
+        yield {"id": identity, "partition": partition,
                "meeting": row["meeting"], "channel": row["channel"], "label": row["kind"],
-               "start_sample": start, "end_sample": end, "pcm_sha256": hashlib.sha256(pcm).hexdigest(),
-               "headset_sha256": track["sha256"]}, pcm
+               "start_sample": start, "end_sample": end, "checkpoint_delay_ms": round((end / RATE - row["boundary_s"]) * 1000, 3),
+               "pcm_sha256": hashlib.sha256(pcm).hexdigest(), "headset_sha256": track["sha256"]}, pcm
 
 
 def backchannel_examples(index, split, inventory, *, partition, limit):
@@ -161,6 +164,7 @@ def main():
     parser.add_argument("--partition", choices=("train", "calibration", "test"), default="train")
     parser.add_argument("--limit", type=int, default=24)
     parser.add_argument("--seconds", type=float, default=6.)
+    parser.add_argument("--pause-ms", type=int, default=200)
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--features-dir", type=Path)
     parser.add_argument("--floor-index", type=Path)
@@ -174,7 +178,7 @@ def main():
                                              partition=args.partition, limit=args.limit))
     else:
         examples = list(causal_examples(args.receipt, args.inventory, partition=args.partition,
-                                        limit=args.limit, seconds=args.seconds))
+                                        limit=args.limit, seconds=args.seconds, pause_ms=args.pause_ms))
     metadata = {"teacher_config_sha256": hashlib.sha256((args.model / "config.json").read_bytes()).hexdigest(),
                 "teacher_index_sha256": hashlib.sha256((args.model / "model.safetensors.index.json").read_bytes()).hexdigest(),
                 "source_receipt_sha256": hashlib.sha256(args.receipt.read_bytes()).hexdigest(),

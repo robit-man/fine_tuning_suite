@@ -568,6 +568,8 @@ class NativeTurnRuntime:
                 review_options["recognition_review"] = recognition_review
             if perception := getattr(media, "perception_observation", None):
                 review_options["perception_evidence"] = perception.summary()
+            if runtime_state := getattr(media, "runtime_state", None):
+                review_options["runtime_state"] = runtime_state
             messages, choices = intent_messages(
                 history, audio_index, caller, draft, recent_room_speech=recent_room_speech,
                 structured=getattr(self.backplane, "structured_conversation_intent", False),

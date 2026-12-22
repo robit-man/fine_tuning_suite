@@ -566,6 +566,8 @@ class NativeTurnRuntime:
                 review_options["available_tools"] = tuple(tool["function"]["name"] for tool in definitions)
             if recognition_review := getattr(media, "recognition_review", None):
                 review_options["recognition_review"] = recognition_review
+            if perception := getattr(media, "perception_observation", None):
+                review_options["perception_evidence"] = perception.summary()
             messages, choices = intent_messages(
                 history, audio_index, caller, draft, recent_room_speech=recent_room_speech,
                 structured=getattr(self.backplane, "structured_conversation_intent", False),
@@ -821,6 +823,14 @@ class NativeTurnRuntime:
                     turn = replace(turn, disposition=None)
                 public_text = _public_task_text(turn)
                 validate_visible_turn(replace(turn, text=public_text))
+                recognition = getattr(media, "recognition_review", None) or {}
+                if (intent == "respond" and turn.disposition == "clarification" and not turn.calls
+                        and recognition.get("resolution") == "clarify"
+                        and public_text.strip() == recognition.get("clarifying_question", "").strip()):
+                    # The native model already resolved conflicting acoustic
+                    # hypotheses by selecting this precise question. It is a
+                    # completed clarification, not an unfinished device task.
+                    return turn
             except NativeAssistantFormatError as error:
                 reason = str(error)
             else:

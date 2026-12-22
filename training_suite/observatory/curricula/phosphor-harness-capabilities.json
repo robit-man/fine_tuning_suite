@@ -162,6 +162,26 @@
         "phosphor-egg-native-format-repair"
       ],
       "note": "0.4.88 public tarball verified; two recorded conversational turns completed. Device replay timed out after speech recognition misheard a term. On 0.4.89, verify typed uncertain-addressee routing and native task completion before publication."
+    },
+    {
+      "id": "egg-perception-memory",
+      "title": "Qualify cross-modal identity, scene and internal-state memory",
+      "status": "running",
+      "estimate_minutes": 12,
+      "workflows": [
+        "phosphor-identity-memory"
+      ],
+      "note": "CPU CAM++ speaker, compact face recognition and CLIP semantic retrieval assets pinned. Actual model-component checks underway; identity lane and local enrollment integrated. Next verify released Egg runtime."
+    },
+    {
+      "id": "neural-commits-integration",
+      "title": "Integrate model-bound neural commits and qualify recovery across sessions",
+      "status": "pending",
+      "estimate_minutes": 30,
+      "workflows": [
+        "phosphor-neural-commits"
+      ],
+      "note": "Research repositories pinned. Native exact-claim compatibility and verification against actual GGUF are required before deploying any learned readout."
     }
   ]
 }

@@ -597,3 +597,29 @@ def test_acoustic_first_backplane_assesses_original_audio_once_before_reply():
                                            media=media, speak=False, conversation_disposition=True))
     assert assessments == ["acoustic"]
     assert turns == [NativeAssistantTurn("The current folder is Downloads.", ())]
+
+
+def test_model_selected_acoustic_clarification_is_a_completed_response():
+    pytest.importorskip("sophon_harness.conversation_recovery")
+    question = "Which connection did you mean?"
+    media = SimpleNamespace(user_text="Check the connection.", admission_pcm=bytes(640),
+                            recognition_review={"resolution": "clarify", "clarifying_question": question})
+
+    class Backplane:
+        prefer_acoustic_conversation_intent = True
+        review_capability_completion = True
+
+        def classify_conversation_audio(self, *_args, **_options):
+            return "respond"
+
+        def classify_conversation(self, *_args, **_options):
+            pytest.fail("A model-selected acoustic clarification must be delivered without an unrelated task-completion review")
+
+        def complete_turn(self, *_args, **_options):
+            return NativeAssistantTurn(question, (), disposition="clarification")
+
+    runtime = NativeTurnRuntime(Backplane(), None)
+    turns = list(runtime.run_committed_turn([{"role": "user", "content": media.user_text}], media=media,
+                    tools=_DEFINITIONS, dispatch=lambda *_: pytest.fail("No ambiguous action may be dispatched"),
+                    speak=False, conversation_disposition=True))
+    assert turns == [NativeAssistantTurn(question, (), disposition="clarification")]

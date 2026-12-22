@@ -639,7 +639,9 @@ class NativeTurnRuntime:
 
         def finish_speech(turn, intent):
             review_style = getattr(self.backplane, "review_public_speech", None)
-            if (not callable(review_style) or not turn.text or turn.calls or intent == "repeat" or cancel.is_set()):
+            review_sentences = getattr(self.backplane, "review_speech_sentences", None)
+            if ((not callable(review_style) and not callable(review_sentences)) or not turn.text or turn.calls
+                    or intent == "repeat" or cancel.is_set()):
                 return turn
             instructions = (
                 "Classify the closing sentence in the context of the caller's current words. "
@@ -672,6 +674,41 @@ class NativeTurnRuntime:
             publish_style("start")
             revised = False
             try:
+                if callable(review_sentences):
+                    sentences = re.split(r"(?<=[.!?])\s+", turn.text.strip())
+                    review_instructions = (
+                        "Review the whole spoken reply as a conversational participant before delivering it. "
+                        "Keep every sentence that supplies requested information, a relevant clarification, emotion, or personality. "
+                        "Keep relevant concrete limitations supported by the actual request and preserve requested quotations. "
+                        "Select only whole sentences that add unnecessary assistant-service invitations, an unrelated new agenda, "
+                        "or unrequested abstract commentary about the speaker's own nature, category, or comparisons with other speakers. "
+                        "When the caller uses ordinary language about an internal process, relevant observations and the speaker's "
+                        "natural perspective are the substance. Extra argument about terminology, existence or identity is unnecessary "
+                        "unless the caller specifically requested that explanation. Keep accurate observations and uncertainty. "
+                        "When observation evidence is supplied, keep claims that are within its measured coverage. "
+                        "A sentence that asserts an unmeasured state or identity can be omitted when the remaining sentences "
+                        "still answer with the actual observation. "
+                        "Only select a sentence if the remaining reply is coherent and preserves the requested substance. "
+                        "Return JSON with omit, an array of zero-based sentence indices to omit. Return an empty array if the reply is appropriate."
+                    )
+                    data = {"latest_caller": caller, "sentences": sentences}
+                    if perception := getattr(media, "perception_observation", None):
+                        data["identity_observations"] = perception.summary()
+                    if runtime_state := getattr(media, "runtime_state", None):
+                        data["observed_runtime_state"] = runtime_state
+                    messages = [{"role": "system", "content": review_instructions}, {"role": "user", "content":
+                        json.dumps(data, ensure_ascii=False).replace("<", r"\u003c").replace(">", r"\u003e")}]
+                    omitted = review_sentences(messages, cancelled=cancel, max_new_tokens=min(256, 24 + 4 * len(sentences)))
+                    if (isinstance(omitted, list) and all(type(index) is int and 0 <= index < len(sentences) for index in omitted)):
+                        if omitted:
+                            revised = True
+                            kept = [sentence for index, sentence in enumerate(sentences) if index not in omitted]
+                            if not kept:
+                                return None
+                            turn = validate_visible_turn(replace(turn, text=" ".join(kept)))
+                        return turn
+                if not callable(review_style):
+                    return turn
                 # Let the resident model judge the function of each closing sentence.
                 # Retain its exact preceding speech and affect cues, without rewriting facts.
                 while turn.text.strip() and not cancel.is_set():

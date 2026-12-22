@@ -13,7 +13,7 @@ from torch.nn import functional as F
 from torch.utils.data import DataLoader, Dataset
 from safetensors.torch import save_file
 
-from training_suite.models.duplex_turn_readout import DuplexTurnReadout, TURN_STATES
+from training_suite.models.duplex_turn_readout import make_turn_readout, TURN_STATES
 
 
 class Prefixes(Dataset):
@@ -54,8 +54,8 @@ def collate(rows):
             torch.stack(probs), torch.tensor(labels))
 
 
-def loss_fn(logits, teacher, labels):
-    soft = F.kl_div(F.log_softmax(logits, -1), teacher, reduction="batchmean")
+def loss_fn(logits, teacher, labels, *, teacher_weight=1.0):
+    soft = teacher_weight * F.kl_div(F.log_softmax(logits, -1), teacher, reduction="batchmean")
     endpoint = (labels == 0) | (labels == 1)
     if endpoint.any():
         log_odds = logits[endpoint, 0] - torch.logsumexp(logits[endpoint, 1:], -1)
@@ -105,6 +105,10 @@ def main():
     parser.add_argument("--epochs", type=int, default=16)
     parser.add_argument("--threads", type=int, default=6)
     parser.add_argument("--false-release-limit", type=float, default=.025)
+    parser.add_argument("--learning-rate", type=float, default=8e-4)
+    parser.add_argument("--dropout", type=float, default=0.)
+    parser.add_argument("--teacher-weight", type=float, default=1.)
+    parser.add_argument("--architecture", choices=("DuplexTurnReadout", "DuplexPooledReadout"), default="DuplexTurnReadout")
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
     torch.manual_seed(42)
@@ -112,9 +116,9 @@ def main():
     if train.meetings & calibration.meetings:
         raise ValueError("teacher training and calibration meetings overlap")
     args.output.mkdir(parents=True, exist_ok=True)
-    model = DuplexTurnReadout(train.input_size)
+    model = make_turn_readout(args.architecture, train.input_size, dropout=args.dropout)
     loader = DataLoader(train, batch_size=48, shuffle=True, collate_fn=collate)
-    optimizer = torch.optim.AdamW(model.parameters(), lr=8e-4, weight_decay=.01)
+    optimizer = torch.optim.AdamW(model.parameters(), lr=args.learning_rate, weight_decay=.01)
     best = None
     for epoch in range(args.epochs):
         model.train()
@@ -122,7 +126,7 @@ def main():
         start = time.monotonic()
         for features, lengths, teacher, label in loader:
             optimizer.zero_grad(set_to_none=True)
-            loss = loss_fn(model(features, lengths), teacher, label)
+            loss = loss_fn(model(features, lengths), teacher, label, teacher_weight=args.teacher_weight)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.)
             optimizer.step()
@@ -140,11 +144,12 @@ def main():
         print(json.dumps({"epoch": epoch + 1, "total": args.epochs, "loss": float(np.mean(losses)),
                           "calibration": scores, "kl": divergence, "elapsed_s": time.monotonic() - start}), flush=True)
     teacher_cutoff = threshold_for(teacher, labels, args.false_release_limit)
-    descriptor = {"schema": 1, "architecture": "DuplexTurnReadout", "input_size": train.input_size, "hidden_size": 64,
+    descriptor = {"schema": 1, "architecture": args.architecture, "input_size": train.input_size, "hidden_size": 64,
                   "states": list(TURN_STATES), "finished_threshold": best[1], "false_release_limit": args.false_release_limit,
                   "calibration": best[2], "calibration_kl": best[3], "selected_epoch": best[4],
                   "original_teacher_calibration": metrics(teacher, labels, teacher_cutoff),
                   "training_count": len(train), "calibration_count": len(calibration),
+                  "training_options": {"learning_rate": args.learning_rate, "dropout": args.dropout, "teacher_weight": args.teacher_weight},
                   "training_receipts": [hashlib.sha256(path.read_bytes()).hexdigest() for path in args.train],
                   "calibration_receipts": [hashlib.sha256(path.read_bytes()).hexdigest() for path in args.calibration],
                   "readout_sha256": hashlib.sha256((args.output / "readout.safetensors").read_bytes()).hexdigest()}

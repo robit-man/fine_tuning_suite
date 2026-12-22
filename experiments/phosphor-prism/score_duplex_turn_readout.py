@@ -11,7 +11,7 @@ import torch
 from safetensors.torch import load_file
 
 from fit_duplex_turn_readout import Prefixes, metrics, predict
-from training_suite.models.duplex_turn_readout import DuplexTurnReadout
+from training_suite.models.duplex_turn_readout import make_turn_readout
 
 
 def main():
@@ -26,7 +26,7 @@ def main():
     checkpoint = args.checkpoint / "readout.safetensors"
     if hashlib.sha256(checkpoint.read_bytes()).hexdigest() != descriptor["readout_sha256"]:
         raise ValueError("frozen readout checksum mismatch")
-    model = DuplexTurnReadout(descriptor["input_size"], descriptor["hidden_size"])
+    model = make_turn_readout(descriptor["architecture"], descriptor["input_size"], descriptor["hidden_size"])
     model.load_state_dict(load_file(checkpoint), strict=True)
     data = Prefixes(args.test, "test")
     probabilities, teacher, labels = predict(model, data)

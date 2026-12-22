@@ -82,7 +82,7 @@ class LearnedDuplexTurnPolicy:
     def __init__(self, root: Path, upstream_finetune: Path):
         import torch
         from safetensors.torch import load_file
-        from training_suite.models.duplex_turn_readout import DuplexTurnReadout
+        from training_suite.models.duplex_turn_readout import make_turn_readout
 
         descriptor = json.loads((root / "readout.json").read_text())
         if descriptor["states"] != list(TURN_STATES):
@@ -91,7 +91,7 @@ class LearnedDuplexTurnPolicy:
         if not 0 <= self.threshold <= 1:
             raise ValueError("invalid calibrated duplex threshold")
         self.encoder = DuplexAcousticEncoder(root, upstream_finetune)
-        self.readout = DuplexTurnReadout(descriptor["input_size"], descriptor["hidden_size"])
+        self.readout = make_turn_readout(descriptor["architecture"], descriptor["input_size"], descriptor["hidden_size"])
         weights = verify_file(root, "readout.safetensors", descriptor["readout_sha256"])
         self.readout.load_state_dict(load_file(weights, device="cpu"), strict=True)
         self.readout.eval()

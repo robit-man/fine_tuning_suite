@@ -1,6 +1,6 @@
 {
   "id": "muse-glimmer-port",
-  "revision": 4,
+  "revision": 5,
   "title": "Muse-Glimmer 1.5 30B OBLITERATED \u2014 Ollama port",
   "goal": "Preserve the upstream imatrix Q4_K_M, Q8_0, and BF16 visual projector artifacts, qualify actual Ollama text, native reasoning/tools and vision, then publish exact unprefixed Ollama tags.",
   "stages": [
@@ -49,16 +49,16 @@
     },
     {
       "id": "publish",
-      "title": "Publish exact unprefixed Q4_K_M, Q8_0 and latest",
+      "title": "Publish exact Q4_K_M, Q8_0 and latest under robit/",
       "status": "waiting",
-      "estimate_minutes": 0,
+      "estimate_minutes": 1400,
       "workflows": [
         "muse-glimmer-publish",
         "muse-glimmer-publish-q4_k_m",
         "muse-glimmer-publish-latest",
         "muse-glimmer-publish-q8_0"
       ],
-      "note": "Both original model quantizations and projector qualified locally. Public raw library namespace is blocked by the documented account-prefix requirement and observed Nemotron denial. Supervisor stopped before transferring Muse weights. All local manifests and original content retained. Awaiting public namespace decision; ETA unavailable."
+      "note": "User authorized public account namespace after raw library denied manifest publication. Public target robit/muse-glimmer-1.5-30b-obliterated. Exact original local manifests are used. Supervisor resumed queue after Nemotron; shared projector uploaded once. Estimated queue and transfer times follow observed throughput."
     }
   ]
 }

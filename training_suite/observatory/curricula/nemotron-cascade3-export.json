@@ -1,6 +1,6 @@
 {
   "id": "nemotron-cascade3-export",
-  "revision": 7,
+  "revision": 8,
   "title": "Nemotron-Labs Cascade-3 30B-A3B \u2014 local GGUF export",
   "goal": "Download NVIDIA\u2019s pinned checkpoint, export BF16 GGUF, produce Q8_0, block-32 Q4_0 and mixed Q4_K_M quantizations, qualify them and publish the exact model tags in the robit Ollama registry.",
   "stages": [
@@ -61,9 +61,9 @@
     },
     {
       "id": "publish",
-      "title": "Publish Nemotron-Labs-Cascade-3-30B-A3B to the public Ollama library",
-      "status": "waiting",
-      "estimate_minutes": 0,
+      "title": "Publish qualified Nemotron quantizations to robit/",
+      "status": "running",
+      "estimate_minutes": 700,
       "workflows": [
         "nemotron-cascade3-publish",
         "nemotron-cascade3-publish-q8_0",
@@ -71,7 +71,7 @@
         "nemotron-cascade3-publish-q4_k_m",
         "nemotron-cascade3-publish-latest"
       ],
-      "note": "All 17,977,126,112 Q4_0 weight bytes committed and checked. Authenticated exact manifest PUT to library/nemotron-labs-cascade-3-30b-a3b returned HTTP 403 ACCESS_DENIED after repeated attempts; no public manifest verified. Ollama public push documentation requires the authenticated account namespace. Supervisor stopped after confirming denial; local manifests, blobs and resumable checkpoints preserved. Awaiting public namespace decision; ETA unavailable."
+      "note": "The authenticated raw library manifest PUT returned HTTP 403 ACCESS_DENIED. Identical exact Q4_0 manifest under robit/nemotron-labs-cascade-3-30b-a3b returned HTTP 200 and passed unauthenticated exact manifest/config verification, reusing all 17,977,126,112 previously committed weight bytes. User authorized account namespace; supervisor restarted with 16 measured stable 8 MiB workers, Q4_K_M/latest then Q8_0. Exact local raw tags remain registered. Actual rate supplies ETA."
     }
   ]
 }

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 42,
+  "revision": 43,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -209,8 +209,7 @@
     {
       "id": "duplexjev-transfer",
       "title": "Transfer original DuplexJev acoustic turn weights into both Phosphor bundles",
-      "status": "running",
-      "estimate_minutes": 38,
+      "status": "waiting",
       "workflows": [
         "phosphor-duplexjev-teacher",
         "phosphor-duplexjev-distill-data",
@@ -230,9 +229,11 @@
         "phosphor-duplexjev-multi-check-data",
         "phosphor-duplexjev-multi-check-calibration",
         "phosphor-duplexjev-multi-check-fit",
-        "phosphor-duplexjev-candor-transfer"
+        "phosphor-duplexjev-candor-transfer",
+        "phosphor-duplexjev-ami-transfer",
+        "phosphor-duplexjev-multi-check-regression"
       ],
-      "note": "CPU pilot on exact 4B Para native acoustic model, 24/24 original four-way probability vectors, warm median 0.840 s. At 0.5 finished threshold: 0/12 within-act false releases, 4/12 speaker handoff releases. Native 4B full-length output preserved. Collect 1,506 training-only labeled ICSI causal windows with native encoder embeddings and four-way soft labels, fit compact temporal decision readout with original frozen encoder, calibrate and test on disjoint meeting partitions and independent backchannel/overlap conditions. Qualify device-aware runtime, real microphone and speaker, original model retention, exact bundle manifest before publication. Full incremental continuous inference and original duplex timing remain unqualified. Exact original 297 native encoder tensors exported and compared without any change, 184,653,952 parameters, 369,337,792-byte safetensors. Isolated CPU native encoder reproduced four complete cached teacher representations bit-for-bit, 0.283\u20130.314 s warm on two workstation CPU threads. Added 300 train and 130 independent calibration backchannels. Trial 63/67 handoff releases but 4/67 pause false releases under combined threshold; corrected calibration to enforce the existing 2.5% limit independently per family. Full fit and frozen test pending. Frozen full-data selected readout epoch 1, SHA256 6d74887d36b28180f78fd101ea642b406a54a43b273c6aa92567a718be897bc1, independent 1038-case holdout: 138/269 handoffs, 8/269 pause false releases (2.974% vs 2.5% gate), 0/500 backchannels. Readout does not meet all acoustic gates; keep private. Real short caller replay demonstrated concurrent learned acoustic inference while input arrived and a speculative draft at a short pause, but defaulted to 2 s fallback. Follow-up curriculum broadens prefix length and decision timing using training-only meetings, with new independent CANDOR event-level qualification. Prism live CUDA scope currently unavailable on GPU1."
+      "note": "CPU pilot on exact 4B Para native acoustic model, 24/24 original four-way probability vectors, warm median 0.840 s. At 0.5 finished threshold: 0/12 within-act false releases, 4/12 speaker handoff releases. Native 4B full-length output preserved. Collect 1,506 training-only labeled ICSI causal windows with native encoder embeddings and four-way soft labels, fit compact temporal decision readout with original frozen encoder, calibrate and test on disjoint meeting partitions and independent backchannel/overlap conditions. Qualify device-aware runtime, real microphone and speaker, original model retention, exact bundle manifest before publication. Full incremental continuous inference and original duplex timing remain unqualified. Exact original 297 native encoder tensors exported and compared without any change, 184,653,952 parameters, 369,337,792-byte safetensors. Isolated CPU native encoder reproduced four complete cached teacher representations bit-for-bit, 0.283\u20130.314 s warm on two workstation CPU threads. Added 300 train and 130 independent calibration backchannels. Trial 63/67 handoff releases but 4/67 pause false releases under combined threshold; corrected calibration to enforce the existing 2.5% limit independently per family. Full fit and frozen test pending. Frozen full-data selected readout epoch 1, SHA256 6d74887d36b28180f78fd101ea642b406a54a43b273c6aa92567a718be897bc1, independent 1038-case holdout: 138/269 handoffs, 8/269 pause false releases (2.974% vs 2.5% gate), 0/500 backchannels. Readout does not meet all acoustic gates; keep private. Real short caller replay demonstrated concurrent learned acoustic inference while input arrived and a speculative draft at a short pause, but defaulted to 2 s fallback. Follow-up curriculum broadens prefix length and decision timing using training-only meetings, with new independent CANDOR event-level qualification. Prism live CUDA scope currently unavailable on GPU1. Second frozen readout 0e364fea0274e5c850290cdd00395e995ac53c3c404e710437ffeacc02e2250a trained on 2,406 rows, calibration 44/67 handoffs, 0/67 pause and 0/130 backchannel false releases. Fresh CANDOR 335 recordings: 4/277 premature pause intervals (1.444%) vs VAD 262/277, all 119 clean turns committed with four early, median/p95 non-early handoff latency 1990/2140 ms vs VAD 490/590 ms. Fresh AMI 87 independent backchannels, zero false releases. Regression on previously used 1,038 ICSI clips yields 7/269 pause early releases (2.602%, above 2.5% gate), 129/269 handoffs, zero of 500 backchannels. Preserve the misses and hold bundle activation. Current device qualification waits for GPU1 capacity and the Eggs to return from their operator-requested UPS sleep. Full streaming acoustic/Thinker state and timing need further alignment."
     }
   ]
 }

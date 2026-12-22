@@ -719,7 +719,7 @@ class Qwen4AudioBackplane:
             data = json.loads(candidate)
         except ValueError:
             return None
-        return data.get("omit") if isinstance(data, dict) else None
+        return data.get("roles") if isinstance(data, dict) else None
 
     def classify_conversation_audio(self, messages, choices, *, media, cancelled, deliberate=False):
         system, *history = messages

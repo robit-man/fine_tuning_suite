@@ -677,19 +677,19 @@ class NativeTurnRuntime:
                 if callable(review_sentences):
                     sentences = re.split(r"(?<=[.!?])\s+", turn.text.strip())
                     review_instructions = (
-                        "Review the whole spoken reply as a conversational participant before delivering it. "
-                        "Keep every sentence that supplies requested information, a relevant clarification, emotion, or personality. "
-                        "Keep relevant concrete limitations supported by the actual request and preserve requested quotations. "
-                        "Select only whole sentences that add unnecessary assistant-service invitations, an unrelated new agenda, "
-                        "or unrequested abstract commentary about the speaker's own nature, category, or comparisons with other speakers. "
-                        "When the caller uses ordinary language about an internal process, relevant observations and the speaker's "
-                        "natural perspective are the substance. Extra argument about terminology, existence or identity is unnecessary "
-                        "unless the caller specifically requested that explanation. Keep accurate observations and uncertainty. "
-                        "When observation evidence is supplied, keep claims that are within its measured coverage. "
-                        "A sentence that asserts an unmeasured state or identity can be omitted when the remaining sentences "
-                        "still answer with the actual observation. "
-                        "Only select a sentence if the remaining reply is coherent and preserves the requested substance. "
-                        "Return JSON with omit, an array of zero-based sentence indices to omit. Return an empty array if the reply is appropriate."
+                        "Classify the conversational function of every sentence independently, in order. "
+                        "requested_content: supplies information, concrete limitations, relevant uncertainty, or clarification requested by the caller. "
+                        "relevant_expression: emotional, personal or stylistic expression that furthers the actual subject. "
+                        "unrequested_commentary: introduces an unrelated agenda, discusses the speaker's own category or terminology, "
+                        "or makes a comparison to other kinds of speakers without the caller asking for that explanation. "
+                        "An ordinary question about an experience asks for the activity, observation or memory that the words refer to. "
+                        "A discussion of whether the words apply to the speaker is unrequested commentary unless the caller actually "
+                        "asks about the term's definition or the speaker's category. This holds even when other sentences answer correctly. "
+                        "unsupported_claim: asserts a state, identity or outcome beyond the provided observation evidence or its coverage. "
+                        "service_invitation: solicits further work or an unspecified new topic. "
+                        "uncertain: the sentence combines important requested content and another function that cannot be separated safely. "
+                        "Preserve explicitly requested quotations as requested_content. Return JSON with roles, exactly one of these "
+                        "six labels for each sentence in its original order."
                     )
                     data = {"latest_caller": caller, "sentences": sentences}
                     if perception := getattr(media, "perception_observation", None):
@@ -698,8 +698,10 @@ class NativeTurnRuntime:
                         data["observed_runtime_state"] = runtime_state
                     messages = [{"role": "system", "content": review_instructions}, {"role": "user", "content":
                         json.dumps(data, ensure_ascii=False).replace("<", r"\u003c").replace(">", r"\u003e")}]
-                    omitted = review_sentences(messages, cancelled=cancel, max_new_tokens=min(256, 24 + 4 * len(sentences)))
-                    if (isinstance(omitted, list) and all(type(index) is int and 0 <= index < len(sentences) for index in omitted)):
+                    roles = review_sentences(messages, cancelled=cancel, max_new_tokens=min(384, 24 + 8 * len(sentences)))
+                    valid_roles = {"requested_content", "relevant_expression", "unrequested_commentary", "unsupported_claim", "service_invitation", "uncertain"}
+                    if isinstance(roles, list) and len(roles) == len(sentences) and all(isinstance(role, str) and role in valid_roles for role in roles):
+                        omitted = {index for index, role in enumerate(roles) if role in {"unrequested_commentary", "unsupported_claim", "service_invitation"}}
                         if omitted:
                             revised = True
                             kept = [sentence for index, sentence in enumerate(sentences) if index not in omitted]

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 34,
+  "revision": 35,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -177,13 +177,13 @@
       "id": "neural-commits-integration",
       "title": "Integrate model-bound neural commits and qualify recovery across sessions",
       "status": "running",
-      "estimate_minutes": 18,
+      "estimate_minutes": 40,
       "workflows": [
         "phosphor-neural-commits",
         "phosphor-portal-memory-receipt-repair",
         "phosphor-egg-autonomous-transfer-panel"
       ],
-      "note": "Actual Egg native idle worker approved eight compressed records before the retry. Exact local CPU GGUF recovered related unseen procedure in 38.037 ms and qualified offline version in 22.758 s. Initial task baseline asked filename clarification, then fabricated prior action; retry misheard the folder and timed out after 361.164 s with seven shell calls, four errors, no archive. Direct tool portal mislabeled failed return receipts and bypassed recorded-input provenance. Adapter ddd2656 corrects ownership and immutable recording tags; three focused tests and actual HTTP endpoint integration passed. Full adapter candidate 6619 tests passed, one missing num2words dependency resolved and failing test passed separately. Harness 0.4.105 (31654ba) reuses exact previously authorized private Git objects after unrelated source revision changes. 373 harness tests and 15 subtests passed; Egg fresh startup verified same native binding with 8 ready, 10 pending, zero failed. Device-side phosphor-qualification-105 service and local observer are running a new independent recorded-input baseline, source-linked conditional transfer/control and 15-case continuation. No successful unseen task transfer or wall-time improvement established yet."
+      "note": "Actual Egg native idle worker approved eight compressed records before the retry. Exact local CPU GGUF recovered related unseen procedure in 38.037 ms and qualified offline version in 22.758 s. Initial task baseline asked filename clarification, then fabricated prior action; retry misheard the folder and timed out after 361.164 s with seven shell calls, four errors, no archive. Direct tool portal mislabeled failed return receipts and bypassed recorded-input provenance. Adapter ddd2656 corrects ownership and immutable recording tags; three focused tests and actual HTTP endpoint integration passed. Full adapter candidate 6619 tests passed, one missing num2words dependency resolved and failing test passed separately. Harness 0.4.105 (31654ba) reuses exact previously authorized private Git objects after unrelated source revision changes. 373 harness tests and 15 subtests passed; Egg fresh startup verified same native binding with 8 ready, 10 pending, zero failed. Device-side phosphor-qualification-105 service and local observer are running a new independent recorded-input baseline, source-linked conditional transfer/control and 15-case continuation. No successful unseen task transfer or wall-time improvement established yet. Subsequent native trial: actual Egg archive workflow produced byte-verified Reports/review.zip and immutable source event 433 with user transcript 429. Harness 0.4.109 stored observed procedure 390b9f67ca009a26282d1ade, preserving uncertain semantic annotations. 0.4.111 coordinated idle backplane release with context monitoring; actual CPU learner approved the procedure in 65.72 seconds. Fresh unseen Invoices trial recalled that exact fact in 15.4 ms but failed after 400.634 s with no output archive. Disabled-recall Notes control produced the exact archive in 173.003 s with three tool receipts, one error, and failed final speech after 307.171 s. Both transcripts misrecognized text as tax. No whole-task speedup established. 0.4.112 permits model-selected clarification for materially conflicting observations, with 379 harness and 87 suite tests passing. Fresh counterbalanced recorded-input control and learned transfer prepared with independent plain-text fixtures; broader conversation panel follows. All requested actions remain model-owned."
     }
   ]
 }

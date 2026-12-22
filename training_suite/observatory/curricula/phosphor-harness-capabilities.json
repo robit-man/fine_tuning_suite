@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 38,
+  "revision": 39,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -189,11 +189,11 @@
       "id": "latency-repair",
       "title": "Diagnose and qualify laptop response latency",
       "status": "running",
-      "estimate_minutes": 15,
+      "estimate_minutes": 8,
       "workflows": [
         "phosphor-laptop-latency-diagnosis"
       ],
-      "note": "Observed actual 0.4.112 laptop turn 128.956 seconds until first speaker PCM; two 8k-token native requests repeated prefill and brief generation, plus sequential admission/review. RTX 3080 Laptop 16 GiB, 15,971 MiB allocated; balanced profile chosen host KV at 65,536 tokens. Prepare matched recorded-input conversation and device inspection under existing balanced and automatic performance profiles to measure actual GPU placement and voice turn."
+      "note": "Observed actual 0.4.112 laptop turn 128.956 seconds until first speaker PCM; two 8k-token native requests repeated prefill and brief generation, plus sequential admission/review. RTX 3080 Laptop 16 GiB, 15,971 MiB allocated; balanced profile chosen host KV at 65,536 tokens. Prepare matched recorded-input conversation and device inspection under existing balanced and automatic performance profiles to measure actual GPU placement and voice turn. Balanced recorded-input control first audible 87.779 s; second actual multimodal projector CUDA OOM abort with no speech. Auto profile 16,384 GPU KV first audible 62.909 s; recognized an extra phrase and second task used real system snapshot, but all three final reviews rejected, final turn failed at 277.657 s. GPU peaked 98 C and 15,887/15,983 MiB reported during auto trial. Harness 0.4.113 idle speech allocator release, discrete reserve/headroom check, abort recovery, adaptive desktop profile, compact discovery menu and detailed thinking/prefill/review telemetry. Source 6a47d3c pushed and exact candidate installed on laptop, matched panel in progress. 381 full harness tests and 15 subtests; 102 targeted checks after review telemetry."
     }
   ]
 }

@@ -1,49 +1,51 @@
 {
   "id": "muse-glimmer-port",
-  "revision": 2,
+  "revision": 3,
   "title": "Muse-Glimmer 1.5 30B OBLITERATED — Ollama port",
   "goal": "Preserve the upstream imatrix Q4_K_M, Q8_0, and BF16 visual projector artifacts, qualify actual Ollama text, native reasoning/tools and vision, then publish exact unprefixed Ollama tags.",
   "stages": [
     {
       "id": "download",
       "title": "Download and cryptographically verify pinned upstream GGUFs",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 24,
       "workflows": [
         "muse-glimmer-download",
         "muse-glimmer-source-check"
       ],
-      "note": "Official OBLITERATUS revision 6c732bc158e2bbc2f1beb2a450114edc2eaec3a0 already contains imatrix-guided Q4_K_M, Q8_0, and untouched BF16 visual projector; reuse exact source files."
+      "note": "All 14 selected pinned upstream files, 50,776,176,633 bytes, verified cryptographically at revision 6c732bc158e2bbc2f1beb2a450114edc2eaec3a0."
     },
     {
       "id": "inspect",
       "title": "Inspect tensor metadata, tokenizer, template and projector",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 5,
       "workflows": [
         "muse-glimmer-inspect",
         "muse-glimmer-compatible-runner",
         "muse-glimmer-official-runtime"
       ],
-      "note": "Official Ollama v0.40.25 (release 8a71c43) supports Muse 1.5 and its native glimmer-1.5 renderer reference is byte-for-byte upstream Jinja. CPU-only runtime archive SHA-256 verified; source header count independently verified. Full text/projector comparison follows final source download."
+      "note": "Both upstream text GGUFs have exact paired 731-tensor inventories and source Jinja; BF16 projector is Muse-Glimmer 1.5. Verified 13 safetensors headers (29,776,626,688 source parameters) and both 104 synthesized F32 Q/K norm vectors accounting for all 13,312 extra GGUF elements. Official 0.40.25 runtime verified."
     },
     {
       "id": "register",
       "title": "Register unprefixed local Ollama tags",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 6,
       "workflows": [
         "muse-glimmer-register"
-      ]
+      ],
+      "note": "Unprefixed Q4_K_M/latest 21,134,834,336 bytes, Q8_0 33,465,772,126 bytes. Shared exact BF16 projector. Native glimmer-1.5 renderer, glimmer parser, requires 0.40.25, explicit completion/vision/tools/thinking labels."
     },
     {
       "id": "qualify",
       "title": "Qualify actual Ollama conversation, thinking, tools and visual input",
-      "status": "planned",
+      "status": "done",
       "estimate_minutes": 15,
       "workflows": [
         "muse-glimmer-qualify"
-      ]
+      ],
+      "note": "12/12 actual Ollama 0.40.25 CPU-only checks across both quantizations: exact source renderer, direct answer, parsed reasoning, typed tool call, grounded tool result, image recognition. All 3 local tags pass suite capability gate. Initial evaluator JSON key miss retained and corrected using unchanged actual output."
     },
     {
       "id": "publish",
@@ -56,7 +58,7 @@
         "muse-glimmer-publish-latest",
         "muse-glimmer-publish-q8_0"
       ],
-      "note": "Enabled independent publication supervisor waits for exact local qualification and prior Nemotron completion. Three distinct source GGUF blobs total 50,747,785,376 bytes, Q4_K_M first then latest alias then Q8_0. Use proven resumable 8 MiB direct registry uploader with adaptive workers; live queue plus transfer ETA."
+      "note": "Independent enabled direct publication awaits existing Nemotron completion. 50,747,785,376 unique weight bytes; Q4_K_M then latest alias then Q8_0. Live queue-inclusive estimate reports measured prior transfer and estimated own transfer without double-counting. No public manifest verified yet."
     }
   ]
 }

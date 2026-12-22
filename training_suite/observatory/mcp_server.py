@@ -44,10 +44,11 @@ TOOLS = [
       "note": {"type": "string"}, "workflows": {"type": "array", "items": {"type": "string"}},
       "estimate_minutes": {"type": "number"},
       "remaining_minutes": {"type": "number", "minimum": 0,
-                            "description": "Revised running-stage estimate from now. Zero clears it."},
+                            "description": "Revised stage estimate from now. Zero clears it."},
       "measured_remaining_seconds": {"type": "number", "minimum": 0,
                                      "description": "Part of the revised ETA measured from the current phase's live rate."},
-      "remaining_workflow": {"type": "string", "description": "Apply the revision only while this workflow runs."}},
+      "remaining_workflow": {"type": "string", "description": "Apply the revision only while this workflow runs (or waits with a queue-inclusive estimate)."},
+      "remaining_includes_wait": {"type": "boolean", "description": "True when the revised estimate covers both the queue from now and subsequent work; overlap other active stages."}},
      ["curriculum", "stage"]),
     ("observe_curriculum", "Define or replace a curriculum: id, title, goal, targets, stages "
      "[{id,title,status,workflows,estimate_minutes,note}], optional sources.",

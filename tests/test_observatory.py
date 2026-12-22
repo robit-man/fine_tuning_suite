@@ -970,3 +970,67 @@ def test_audition_rejects_stale_pin_and_serializes_generation(tmp_path, monkeypa
     assert len(calls) == 1
     with pytest.raises(ValueError, match='identifier'):
         audition.audio_file('../other')
+
+
+def test_explicit_waiting_queue_eta_overlaps_other_active_work(tmp_path, monkeypatch):
+    now = 1000
+    monkeypatch.setattr(time, "time", lambda: now)
+    snapshot = tmp_path / "state.json"
+    store = Store(snapshot)
+    store.curriculum({"id": "port", "stages": [
+        {"id": "qualify", "estimate_minutes": 2},
+        {"id": "publish", "status": "waiting", "estimate_minutes": 25},
+    ]})
+    store.report({"workflow": "qualify", "curriculum": "port", "stage": "qualify", "status": "running"})
+    store.report({"workflow": "publish", "curriculum": "port", "stage": "publish", "status": "waiting"})
+    store.stage("port", "publish", remaining_minutes=5, measured_remaining_seconds=180,
+                remaining_includes_wait=True)
+    view = store.view()["curricula"][0]
+    assert view["stages"][1]["status"] == "waiting"
+    assert view["stages"][1]["eta_kind"] == "revised-live"
+    assert view["timed_waiting"]
+    assert view["remaining_seconds"] == 300
+    assert view["measured_seconds"] == 180 and view["planned_seconds"] == 120
+    now += 20
+    restored = Store(snapshot)
+    assert restored.view()["curricula"][0]["remaining_seconds"] == 280
+    restored.stage("port", "publish", remaining_minutes=4, measured_remaining_seconds=120,
+                   remaining_includes_wait=True)
+    updated = restored.view()["curricula"][0]
+    assert updated["remaining_seconds"] == 240
+    assert updated["measured_seconds"] == 120 and updated["planned_seconds"] == 120
+    restored.report({"workflow": "qualify", "status": "done"})
+    waiting_only = restored.view()["curricula"][0]
+    assert waiting_only["timed_waiting"] and waiting_only["remaining_seconds"] == 240
+
+
+def test_http_stage_report_forwards_queue_inclusive_revision():
+    from http.server import ThreadingHTTPServer
+    from threading import Thread
+    from types import SimpleNamespace
+    from urllib.request import Request, urlopen
+    from training_suite.observatory.server import handler
+
+    store = Store()
+    store.curriculum({"id": "port", "stages": [{"id": "publish", "estimate_minutes": 20}]})
+    store.report({"workflow": "publish", "curriculum": "port", "stage": "publish", "status": "waiting"})
+    observatory = SimpleNamespace(store=store, watcher=None)
+    server = ThreadingHTTPServer(("127.0.0.1", 0), handler(observatory))
+    thread = Thread(target=server.serve_forever, daemon=True)
+    thread.start()
+    try:
+        body = {"curriculum": "port", "stage": "publish", "status": "waiting",
+                "remaining_minutes": 5, "remaining_includes_wait": True,
+                "measured_remaining_seconds": 180}
+        url = f"http://127.0.0.1:{server.server_port}/api/stage"
+        request = Request(url, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
+        with urlopen(request, timeout=5) as response:
+            assert json.load(response)["ok"]
+        view = store.view()["curricula"][0]
+        assert view["timed_waiting"]
+        assert 298 <= view["remaining_seconds"] <= 300
+        assert view["stages"][0]["eta_kind"] == "revised-live"
+    finally:
+        server.shutdown()
+        server.server_close()
+        thread.join()

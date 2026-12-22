@@ -69,8 +69,8 @@ A curriculum reload preserves that countdown and its note for the same unfinishe
 the estimate while it applies. When the estimate stops applying, the stage shows its own note again.
 Use `status=waiting` for an open review or admission gate. Active work still appears under that stage, and
 the stage returns to waiting when its workflows finish until a stage report records the gate decision.
-When the only unfinished workflow is waiting, the stage retains its full planned duration. Its countdown
-begins when a workflow reports running. Unknown admission time makes the curriculum estimate partial.
+When the only unfinished workflow is waiting, the stage retains its full planned duration until a workflow reports running. Unknown admission time makes the curriculum estimate partial.
+Use a JSON stage report with `remaining_includes_wait: true` and `remaining_minutes` when the estimate includes both the wait from now and the work that follows. This countdown starts at the time of the report and overlaps other active stages instead of adding their time twice.
 
 Run the placement probe from the Observatory checkout after sourcing a workload's environment. A pinned
 environment can change the working directory and cause Python to load an older copy of `training_suite`.
@@ -138,10 +138,9 @@ The `observe_fit` MCP tool does the same. Neither needs the daemon.
 - **Planned**: a stage with no measured rate counts its `estimate_minutes`. While it runs, the time it has already
   run is subtracted, and it shows *over estimate* once that runs out. Stages that haven't started don't shrink.
   A failed stage needs a recovery plan before contributing to the remaining time.
-- **Revised**: a running stage with a reported `remaining_minutes` counts down from the time of that report.
+- **Revised**: a running stage with a reported `remaining_minutes` counts down from the time of that report. A waiting stage with a queue-inclusive revision does the same.
   Use it to cover the whole stage when measured workflow ETAs cover only individual steps.
-- The hero shows both parts. When nothing in the curriculum is running, it says **clock stopped**, because only
-  running stages move it. A `server` workflow (a decoder, a site) doesn't count as progress.
+- The hero shows both parts. When nothing in the curriculum is running, it says **clock stopped**, because only running stages and explicit queue-inclusive revisions move it. A `server` workflow (a decoder, a site) doesn't count as progress.
 - A stage links the workflows it lists, plus every workflow that reports its `curriculum` and `stage`.
 
 ## Feeds

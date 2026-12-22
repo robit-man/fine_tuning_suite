@@ -145,7 +145,7 @@ class Store:
 
     def stage(self, curriculum_id: str, stage_id: str, *, remaining_minutes: float | None = None,
               remaining_workflow: str | None = None, measured_remaining_seconds: float | None = None,
-              **fields) -> None:
+              remaining_includes_wait: bool = False, **fields) -> None:
         if remaining_minutes is not None and (not isinstance(remaining_minutes, (int, float))
                                               or not math.isfinite(remaining_minutes) or remaining_minutes < 0):
             raise ValueError("remaining_minutes must be a finite nonnegative number")
@@ -158,6 +158,8 @@ class Store:
             or not 0 <= measured_remaining_seconds <= round(remaining_minutes * 60, 6)
         ):
             raise ValueError("measured_remaining_seconds must fit within a positive remaining_minutes estimate")
+        if not isinstance(remaining_includes_wait, bool) or (remaining_includes_wait and not remaining_minutes):
+            raise ValueError("remaining_includes_wait requires a boolean and a positive remaining_minutes estimate")
         with self.lock:
             for stage in self.curricula[curriculum_id]["stages"]:
                 if stage["id"] == stage_id:
@@ -166,6 +168,10 @@ class Store:
                     if remaining_minutes:
                         now = time.time()
                         stage["estimated_end"] = now + remaining_minutes * 60
+                        if remaining_includes_wait:
+                            stage["estimated_includes_wait"] = True
+                        else:
+                            stage.pop("estimated_includes_wait", None)
                         stage.pop("estimated_measured_end", None)
                         if measured_remaining_seconds is not None:
                             stage["estimated_measured_end"] = now + measured_remaining_seconds
@@ -178,6 +184,7 @@ class Store:
                             stage.pop("estimated_workflow", None)
                     elif remaining_minutes == 0 or fields.get("status") in ("done", "skipped", "failed"):
                         stage.pop("estimated_end", None)
+                        stage.pop("estimated_includes_wait", None)
                         stage.pop("estimated_measured_end", None)
                         stage.pop("estimated_workflow", None)
                         stage.pop("estimated_note", None)
@@ -223,6 +230,7 @@ class Store:
         """
         stages, measured, planned, known = [], 0.0, 0.0, True
         running_total = running_measured = 0.0
+        timed_waiting = False
         active = [w for w in workflows.values() if w.get("curriculum") == curriculum["id"]]
         by_stage = {}
         for workflow in active:
@@ -240,8 +248,10 @@ class Store:
             estimated_end = stage.get("estimated_end")
             estimated_measured_end = stage.pop("estimated_measured_end", None)
             estimate_note = stage.pop("estimated_note", None)
+            includes_wait = stage.get("estimated_includes_wait", False)
+            estimate_states = ("running", "waiting") if includes_wait else ("running",)
             active_estimate = estimated_end is not None and (
-                estimate_owner is None or any(w["id"] == estimate_owner and w["status"] == "running" for w in linked)
+                estimate_owner is None or any(w["id"] == estimate_owner and w["status"] in estimate_states for w in linked)
             )
             current = [w for w in status_workflows if w["status"] in ("running", "stale")]
             started = current or [w for w in status_workflows if w["status"] not in ("pending", "waiting")]
@@ -253,7 +263,8 @@ class Store:
                     stage["status"] = "running"
                 elif "waiting" in states:
                     stage["status"] = "waiting"
-                    known = False
+                    if not (includes_wait and active_estimate):
+                        known = False
                 elif stage.get("status") != "waiting":
                     if "failed" in states:
                         stage["status"] = "failed"
@@ -267,6 +278,10 @@ class Store:
                         if w["status"] in ("pending", "running", "stale", "waiting")]
                 stage["eta_seconds"] = max((eta for eta in etas if eta is not None), default=None)
                 stage["eta_partial"] = stage["eta_seconds"] is not None and None in etas
+            # Only an explicit estimate covering the entire queue and work
+            # may count down while waiting. It overlaps other active stages;
+            # ordinary queued estimates keep their full planned durations.
+            waiting_estimate = stage.get("status") == "waiting" and includes_wait and active_estimate
             planned_left = stage.get("estimate_minutes")
             elapsed_plan = stage.get("status") == "running" and stage.get("started") is not None
             if planned_left is not None:
@@ -276,7 +291,7 @@ class Store:
             elif stage.get("status") in ("done", "skipped"):
                 if stage.get("started") and stage.get("finished"):
                     stage["actual_seconds"] = round(stage["finished"] - stage["started"])
-            elif stage.get("status") == "running" and active_estimate and (
+            elif (stage.get("status") == "running" or waiting_estimate) and active_estimate and (
                 estimated_end > now or stage.get("eta_seconds") is None
             ):
                 left = estimated_end - now
@@ -284,6 +299,7 @@ class Store:
                 stage["eta_kind"] = "revised-estimate"
                 stage["eta_is_estimate"] = True
                 stage["left_seconds"] = round(max(left, 0))
+                timed_waiting = timed_waiting or (waiting_estimate and left > 0)
                 if estimate_note is not None:
                     stage["note"] = estimate_note
                 stage_planned = max(left, 0)
@@ -316,7 +332,7 @@ class Store:
                     known = False
             else:
                 known = False
-            if stage.get("status") == "running":
+            if stage.get("status") == "running" or waiting_estimate:
                 running_total = max(running_total, stage_measured + stage_planned)
                 running_measured = max(running_measured, stage_measured)
             else:
@@ -332,6 +348,7 @@ class Store:
         last = max((w.get("updated", 0) for w in active if w.get("kind") != "server"), default=None)
         return {**curriculum, "stages": stages, "remaining_seconds": round(measured + planned),
                 "measured_seconds": round(measured), "planned_seconds": round(planned), "remaining_complete": known,
+                "timed_waiting": timed_waiting,
                 "running": [w["id"] for w in running], "idle_since": None if running else last}
 
     def save(self) -> None:

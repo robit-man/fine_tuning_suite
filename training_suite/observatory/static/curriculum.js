@@ -28,7 +28,8 @@ function curriculumCard(c, workflows) {
   const running = c.running.map(id => workflows[id]).filter(w => w?.status === "running");
   const measured = Math.max(0, ...running.map(w => w.eta_seconds || 0));
   const remaining = c.remaining_seconds > 0 ? c.remaining_seconds : measured;
-  const heading = complete ? "Run ended" : running.length ? (remaining ? duration(remaining) : "ETA unavailable") : "Clock stopped";
+  const clockActive = running.length > 0 || c.timed_waiting;
+  const heading = complete ? "Run ended" : clockActive ? (remaining ? duration(remaining) : "ETA unavailable") : "Clock stopped";
   const queued = c.running.length - running.length;
   const progress = total ? `${done} / ${total} stages done` : "";
   const displayed = c.active_stages || [];
@@ -36,10 +37,10 @@ function curriculumCard(c, workflows) {
   const completion = total ? 100 * (done + skipped) / total : 0;
   return `<section class="card curriculum" data-curriculum="${esc(c.id)}">
     <div class="cur-head"><div><h1 class="cur-title">${esc(c.title)}</h1><p class="cur-goal">${esc(c.goal || "")}</p></div>
-      <div class="hero"><div class="l hero-label">${running.length && remaining ? (c.remaining_complete ? "Estimated time to goal" : "Time to goal · partial estimate") : "Run state"}</div>
+      <div class="hero"><div class="l hero-label">${clockActive && remaining ? (c.remaining_complete ? "Estimated time to goal" : "Time to goal · partial estimate") : "Run state"}</div>
         <div class="n">${esc(heading)}</div>
         <div class="hero-counts">${running.length ? `<span class="moving"><i class="live-point"></i>${running.length} running</span>` : ""}${queued ? `<span class="queued">${queued} waiting</span>` : ""}</div></div></div>
-    ${running.length && remaining ? `<div class="eta-breakdown"><div><span>Measured work</span><strong>${duration(c.measured_seconds || measured)}</strong></div><div><span>Planned work</span><strong>${duration(c.planned_seconds || 0)}</strong></div></div>` : ""}
+    ${clockActive && remaining ? `<div class="eta-breakdown"><div><span>Measured work</span><strong>${duration(c.measured_seconds || measured)}</strong></div><div><span>Planned work</span><strong>${duration(c.planned_seconds || 0)}</strong></div></div>` : ""}
     ${total ? `<div class="completion-head"><span>${progress}</span><span>${skipped ? `${skipped} skipped · ` : ""}${failed ? `${failed} failed · ` : ""}${completion.toFixed(1)}% done or skipped</span></div><div class="completion-track"><i style="width:${completion}%"></i></div>` : ""}
     ${displayed.map(stage => `<div class="next-stage"><b><i class="live-point"></i> Current stage</b><div class="stage-title">${esc(stage.title)}</div>${stage.note ? `<details class="stage-notes" data-stage-note="${esc(stage.id)}"><summary>Stage notes</summary><div class="stage-description">${esc(stage.note)}</div></details>` : ""}</div>`).join("")}
     ${c.active_stage_count > displayed.length ? `<p class="stage-description">${c.active_stage_count - displayed.length} more active stages in Curriculum stages.</p>` : ""}

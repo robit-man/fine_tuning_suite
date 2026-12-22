@@ -50,7 +50,7 @@ def main():
         began = time.monotonic()
         probabilities = scorer(pcm)
         rows.append({'annotation': row['annotation'], 'meeting': row['meeting'], 'pcm_sha256': hashlib.sha256(pcm).hexdigest(),
-                     'probabilities': probabilities, 'released': probabilities['finished'] >= scorer.threshold,
+                     'probabilities': probabilities, 'released': probabilities['finished'] >= scorer.threshold_at(200),
                      'elapsed_s': time.monotonic() - began})
         print(json.dumps({'completed': len(rows), 'total': receipt['all_selected']['labels']['Backchannel']}), flush=True)
     count = len(rows)

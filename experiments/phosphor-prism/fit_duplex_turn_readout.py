@@ -112,6 +112,29 @@ def metrics(probs, labels, threshold):
     return result
 
 
+def causal_schedule(probabilities, labels, dataset):
+    """Calibrate monotone release thresholds at measured causal delays with zero calibration false releases."""
+    delays = (200, 350, 500, 800)
+    observed = np.array([row.get("checkpoint_delay_ms", 200) for row, *_ in dataset.examples])
+    buckets = np.clip(np.searchsorted(delays, observed + 10, side="right") - 1, 0, len(delays) - 1)
+    holds = labels != 1
+    backchannels = probabilities[labels == 2, 0]
+    backchannel_floor = float(backchannels.max()) if backchannels.size else 0.
+    thresholds = []
+    for index in range(len(delays)):
+        values = probabilities[holds & (buckets == index), 0]
+        floor = max(backchannel_floor, float(values.max()) if values.size else 0.)
+        thresholds.append(min(1., float(np.nextafter(np.float32(floor), np.float32(np.inf)))))
+    # A later check must never demand a stronger confidence than an earlier one.
+    thresholds = np.maximum.accumulate(thresholds[::-1])[::-1]
+    margin = probabilities.copy()
+    margin[:, 0] = probabilities[:, 0] - thresholds[buckets]
+    event_probs, event_labels = event_probabilities(margin, labels, dataset)
+    scores = metrics(event_probs, event_labels, 0.)
+    schedule = [{"silence_ms": delay, "threshold": float(value)} for delay, value in zip(delays, thresholds)]
+    return schedule, scores
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--train", type=Path, nargs="+", required=True)
@@ -125,6 +148,7 @@ def main():
     parser.add_argument("--dropout", type=float, default=0.)
     parser.add_argument("--teacher-weight", type=float, default=1.)
     parser.add_argument("--architecture", choices=("DuplexTurnReadout", "DuplexPooledReadout"), default="DuplexTurnReadout")
+    parser.add_argument("--causal-schedule", action="store_true")
     args = parser.parse_args()
     calibration_limit = args.false_release_limit if args.calibration_release_limit is None else args.calibration_release_limit
     if not 0 <= calibration_limit <= args.false_release_limit:
@@ -154,15 +178,19 @@ def main():
         event_probs, event_labels = event_probabilities(probs, labels, calibration)
         cutoff = threshold_for(event_probs, event_labels, calibration_limit)
         scores = metrics(event_probs, event_labels, cutoff)
+        schedule = None
+        if args.causal_schedule:
+            schedule, scores = causal_schedule(probs, labels, calibration)
         # Choose only on calibration data, retaining the existing false-release gate.
         divergence = float(np.sum(teacher * (np.log(np.maximum(teacher, 1e-9)) - np.log(np.maximum(probs, 1e-9))), axis=1).mean())
         score = (scores["handoff"]["releases"], -divergence)
         if best is None or score > best[0]:
-            best = (score, cutoff, scores, divergence, epoch + 1)
+            best = (score, cutoff, scores, divergence, epoch + 1, schedule)
             save_file({name: tensor.detach().contiguous() for name, tensor in model.state_dict().items()},
                       args.output / "readout.safetensors")
         print(json.dumps({"epoch": epoch + 1, "total": args.epochs, "loss": float(np.mean(losses)),
-                          "calibration": scores, "kl": divergence, "elapsed_s": time.monotonic() - start}), flush=True)
+                          "calibration": scores, "causal_schedule": schedule, "kl": divergence,
+                          "elapsed_s": time.monotonic() - start}), flush=True)
     teacher_events, teacher_labels = event_probabilities(teacher, labels, calibration)
     teacher_cutoff = threshold_for(teacher_events, teacher_labels, calibration_limit)
     descriptor = {"schema": 1, "architecture": args.architecture, "input_size": train.input_size, "hidden_size": 64,
@@ -175,6 +203,8 @@ def main():
                   "training_receipts": [hashlib.sha256(path.read_bytes()).hexdigest() for path in args.train],
                   "calibration_receipts": [hashlib.sha256(path.read_bytes()).hexdigest() for path in args.calibration],
                   "readout_sha256": hashlib.sha256((args.output / "readout.safetensors").read_bytes()).hexdigest()}
+    if best[5] is not None:
+        descriptor["causal_schedule"] = best[5]
     (args.output / "readout.json").write_text(json.dumps(descriptor, indent=2, allow_nan=False) + "\n")
 
 

@@ -11,6 +11,11 @@ from pathlib import Path
 from typing import Any
 
 from training_suite.training.audio_bridge_data import AUDIO_BRIDGE_DATASET_SCHEMA
+from training_suite.sophon_speculative_response import (
+    DIRECT_AUDIO_RESPONSE_INSTRUCTION,
+    DIRECT_AUDIO_RESPONSE_PROMPT,
+    DIRECT_AUDIO_RESPONSE_V2_PROMPT,
+)
 from training_suite.training.omni_encoder_bridge import (
     FrozenOmniAudioLanguageAdapter,
     load_bridge_checkpoint,
@@ -134,20 +139,41 @@ class AudioBridgeCollator:
         )
         self.end_ids = tokenizer.encode("<|im_end|>\n", add_special_tokens=False)
 
-    def _tokenize_target(self, target: str) -> tuple[list[int], list[int], list[int]]:
+    def _tokenize_target(self, target: str, objective: str = "media_perception") -> tuple[list[int], list[int], list[int]]:
+        if objective not in {"media_perception", "direct_audio_response", "direct_audio_response_v2"}:
+            raise ValueError(f"unknown audio bridge objective: {objective}")
+        system_prompt = MEDIA_SYSTEM_PROMPT
+        instruction = MEDIA_INSTRUCTION
+        if objective != "media_perception":
+            system_prompt = (DIRECT_AUDIO_RESPONSE_V2_PROMPT if objective == "direct_audio_response_v2"
+                             else DIRECT_AUDIO_RESPONSE_PROMPT)
+            instruction = DIRECT_AUDIO_RESPONSE_INSTRUCTION
         if self.inkling:
             return tokenize_inkling_audio_turn(
                 self.tokenizer,
-                instruction=MEDIA_INSTRUCTION,
+                instruction=instruction,
                 answer=target,
-                system_prompt=MEDIA_SYSTEM_PROMPT,
+                system_prompt=system_prompt,
                 reasoning_effort="none",
+            )
+        prefix_ids = self.prefix_ids
+        suffix_prompt_ids = self.suffix_prompt_ids
+        if objective != "media_perception":
+            # Keep the existing native audio embedding position and assistant
+            # prefill. Only the supervised instruction/answer objective changes.
+            prefix_ids = self.tokenizer.encode(
+                f"<|im_start|>system\n{system_prompt}<|im_end|>\n<|im_start|>user\n",
+                add_special_tokens=False,
+            )
+            suffix_prompt_ids = self.tokenizer.encode(
+                MEDIA_SUFFIX_PROMPT.replace(MEDIA_INSTRUCTION, instruction),
+                add_special_tokens=False,
             )
         answer_ids = self.tokenizer.encode(target, add_special_tokens=False) + self.end_ids
         return (
-            self.prefix_ids,
-            self.suffix_prompt_ids + answer_ids,
-            [-100] * len(self.suffix_prompt_ids) + answer_ids,
+            prefix_ids,
+            suffix_prompt_ids + answer_ids,
+            [-100] * len(suffix_prompt_ids) + answer_ids,
         )
 
     def __call__(self, records: list[dict[str, Any]]) -> dict[str, Any]:
@@ -167,7 +193,9 @@ class AudioBridgeCollator:
             if int(sample_rate) != 16_000 or getattr(samples, "ndim", 1) != 1:
                 raise ValueError(f"audio is not 16 kHz mono: {record['audio_path']}")
             audio_values.append(samples)
-            prefix, suffix, labels = self._tokenize_target(str(record["assistant_target"]))
+            prefix, suffix, labels = self._tokenize_target(
+                str(record["assistant_target"]), record.get("objective", "media_perception")
+            )
             prefix_rows.append(prefix)
             suffix_rows.append(suffix)
             suffix_label_rows.append(labels)
@@ -307,18 +335,25 @@ def _validation_loss(
     *,
     device: str,
     batches: int,
+    objective_losses: dict[str, float] | None = None,
 ) -> float:
     import torch
 
     if not records:
         raise ValueError("validation split is empty")
     losses = []
+    grouped: dict[str, list[float]] = {}
     adapter.bridge.eval()
     for record in records[:batches]:
         with torch.no_grad():
             result = adapter(**_move_batch(collator([record]), device))
-        losses.append(float(result.loss.detach().cpu()))
+        value = float(result.loss.detach().cpu())
+        losses.append(value)
+        if objective_losses is not None:
+            grouped.setdefault(record.get("objective", "media_perception"), []).append(value)
     adapter.bridge.train()
+    if objective_losses is not None:
+        objective_losses.update({key: sum(values) / len(values) for key, values in grouped.items()})
     return sum(losses) / len(losses)
 
 
@@ -386,7 +421,9 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
     bridge = load_bridge_checkpoint(
         Path(config.initial_checkpoint),
         device=config.device,
-        dtype=torch.float32 if collator.inkling else dtype,
+        dtype=torch.float32 if collator.inkling or any(
+            row.get("objective") in {"direct_audio_response", "direct_audio_response_v2"} for row in train_records
+        ) else dtype,
     )
     adapter = FrozenOmniAudioLanguageAdapter(audio_encoder, language, bridge)
     adapter.bridge.train()
@@ -404,18 +441,21 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
         weight_decay=config.weight_decay,
     )
 
+    initial_objectives: dict[str, float] = {}
     initial_validation = _validation_loss(
         adapter,
         validation_records,
         collator,
         device=config.device,
         batches=config.validation_batches,
+        objective_losses=initial_objectives,
     )
     best_validation = initial_validation
     best_step = 0
     initial_event = {
         "step": 0,
         "validation_loss": initial_validation,
+        "validation_objective_losses": initial_objectives,
         "sanity_check": "pass",
         "checkpoint_role": "initialized-rollback",
     }
@@ -469,16 +509,19 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
         }
         check_due = step % config.check_interval == 0 or step == config.max_steps
         if check_due:
+            objective_losses: dict[str, float] = {}
             validation = _validation_loss(
                 adapter,
                 validation_records,
                 collator,
                 device=config.device,
                 batches=config.validation_batches,
+                objective_losses=objective_losses,
             )
             if not math.isfinite(validation):
                 raise RuntimeError(f"non-finite validation loss at step {step}")
             event["validation_loss"] = validation
+            event["validation_objective_losses"] = objective_losses
             event["sanity_check"] = "pass"
             checkpoint_dir = destination / f"checkpoint-{step:06d}"
             save_bridge_checkpoint(

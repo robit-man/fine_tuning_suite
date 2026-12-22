@@ -73,12 +73,25 @@ def screen(args):
     # This independent CPU ASR is an evaluation process, not part of Prism.
     from faster_whisper import WhisperModel
     from num2words import num2words
+    import numpy as np
 
     source = args.data.read_bytes()
     rendered = json.loads(args.renders.read_text())
     if sha256(source) != rendered["source_sha256"]:
         raise ValueError("fixture source differs from the render manifest")
-    model = WhisperModel(str(args.model), device="cpu", compute_type="int8", cpu_threads=3, local_files_only=True)
+    with (args.model / "model.bin").open("rb") as file:
+        asr_hash = file_digest(file, "sha256").hexdigest()
+    previous = None
+    if args.prior_screen:
+        previous = json.loads(args.prior_screen.read_text())
+        if (previous["source_sha256"] != sha256(source) or previous["renders_sha256"] != sha256(args.renders.read_bytes())
+                or previous["model_sha256"] != asr_hash):
+            raise ValueError("the cached transcription screen has different provenance")
+    model = None if previous else WhisperModel(str(args.model), device="cpu", compute_type="int8", cpu_threads=3, local_files_only=True)
+
+    def normalize_numbers(text):
+        return re.sub(r"\b[0-9]{1,2}\b", lambda match: num2words(int(match[0])), text)
+
     outcomes, counts = {}, Counter()
     for row in json.loads(source)["rows"]:
         name = row["id"]
@@ -87,21 +100,32 @@ def screen(args):
         digest = sha256(path.read_bytes())
         if digest != recording["waveform_sha256"]:
             raise ValueError(f"the screened waveform changed for {name}")
-        segments, _ = model.transcribe(str(path), language="en", beam_size=5, condition_on_previous_text=False)
-        observed = " ".join(segment.text.strip() for segment in segments)
+        if previous:
+            cached = previous["outcomes"][name]
+            if cached["waveform_sha256"] != digest:
+                raise ValueError(f"cached ASR waveform changed for {name}")
+            observed = cached["transcript"]
+        else:
+            with wave.open(str(path), "rb") as stream:
+                if (stream.getnchannels(), stream.getsampwidth(), stream.getframerate()) != (1, 2, 16000):
+                    raise ValueError(f"expected original mono 16 kHz PCM16 for {name}")
+                audio = np.frombuffer(stream.readframes(stream.getnframes()), dtype="<i2").astype(np.float32) / 32768
+            segments, _ = model.transcribe(audio, language="en", beam_size=5, condition_on_previous_text=False)
+            observed = " ".join(segment.text.strip() for segment in segments)
         wer = word_error_rate(row["request"], observed)
         # Digit spelling does not change which operand was said.
-        normalized = word_error_rate(row["request"], re.sub(r"\b[0-9]{1,2}\b",
-                                                           lambda match: num2words(int(match[0])), observed))
+        normalized = word_error_rate(normalize_numbers(row["request"]), normalize_numbers(observed))
         outcomes[name] = {"waveform_sha256": digest, "transcript": observed, "word_error_rate": wer,
                           "number_normalized_word_error_rate": normalized}
         counts[f"{row['split']}_attempted"] += 1
         counts[f"{row['split']}_exact"] += int(normalized == 0)
-    with (args.model / "model.bin").open("rb") as file:
-        asr_hash = file_digest(file, "sha256").hexdigest()
+        print(json.dumps({"id": name, "done": len(outcomes), "total": len(rendered["recordings"]),
+                          "passed": normalized == 0}), flush=True)
     with args.output.open("x") as stream:
         json.dump({"source_sha256": sha256(source), "renders_sha256": sha256(args.renders.read_bytes()),
-                   "model_sha256": asr_hash, "counts": counts, "outcomes": outcomes}, stream, indent=2)
+                   "model_sha256": asr_hash, "normalization": "both_reference_and_hypothesis",
+                   "cached_recognitions": len(outcomes) if previous else 0,
+                   "counts": counts, "outcomes": outcomes}, stream, indent=2)
         stream.write("\n")
     print(json.dumps(counts))
 
@@ -121,6 +145,7 @@ if __name__ == "__main__":
     reuse.add_argument("--extend", nargs=2, type=Path, metavar=("PREVIOUS_DATA", "PREVIOUS_RENDERS"))
     generate.add_argument("--repair-split", choices=("train", "validation", "holdout"), default="validation")
     inspect.add_argument("--renders", required=True, type=Path)
+    inspect.add_argument("--prior-screen", type=Path)
     inspect.add_argument("--model", required=True, type=Path)
     options = cli.parse_args()
     {"render": render, "screen": screen}[options.action](options)

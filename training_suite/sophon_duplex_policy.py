@@ -90,6 +90,12 @@ class LearnedDuplexTurnPolicy:
         self.threshold = float(descriptor["finished_threshold"])
         if not 0 <= self.threshold <= 1:
             raise ValueError("invalid calibrated duplex threshold")
+        self.schedule = tuple((int(row["silence_ms"]), float(row["threshold"]))
+                              for row in descriptor.get("causal_schedule", ()))
+        if self.schedule and (self.schedule[0][0] != 200 or
+                any(not 0 <= threshold <= 1 for _, threshold in self.schedule) or
+                any(a[0] >= b[0] or a[1] < b[1] for a, b in zip(self.schedule, self.schedule[1:]))):
+            raise ValueError("invalid causal duplex threshold schedule")
         self.encoder = DuplexAcousticEncoder(root, upstream_finetune)
         self.readout = make_turn_readout(descriptor["architecture"], descriptor["input_size"], descriptor["hidden_size"])
         weights = verify_file(root, "readout.safetensors", descriptor["readout_sha256"])
@@ -103,6 +109,9 @@ class LearnedDuplexTurnPolicy:
         with torch.inference_mode():
             probabilities = self.readout(encoded[None], torch.tensor([len(encoded)])).softmax(-1)[0].tolist()
         return dict(zip(TURN_STATES, probabilities))
+
+    def threshold_at(self, silence_ms):
+        return next((threshold for delay, threshold in reversed(self.schedule) if silence_ms >= delay), self.threshold)
 
 
 @dataclass(frozen=True)
@@ -182,6 +191,9 @@ class DuplexTurnGate:
 
     def ready(self, last_speech_seq):
         result = self.latest
+        threshold = self.scorer.threshold
+        if result and callable(getattr(self.scorer, "threshold_at", None)):
+            threshold = self.scorer.threshold_at(result.silence_ms)
         return bool(result and result.probabilities and result.silence_ms >= 200
                     and result.through_seq >= last_speech_seq
-                    and result.probabilities.get("finished", 0.) >= self.scorer.threshold)
+                    and result.probabilities.get("finished", 0.) >= threshold)

@@ -30,7 +30,17 @@ def main():
     model.load_state_dict(load_file(checkpoint), strict=True)
     data = Prefixes(args.test, "test")
     probabilities, teacher, labels = predict(model, data)
-    selected = metrics(probabilities, labels, descriptor["finished_threshold"])
+    schedule = descriptor.get("causal_schedule")
+    if schedule:
+        margins = probabilities.copy()
+        for index, (row, *_) in enumerate(data.examples):
+            delay = row.get("checkpoint_delay_ms", 200)
+            threshold = next((entry["threshold"] for entry in reversed(schedule) if entry["silence_ms"] <= delay),
+                             schedule[0]["threshold"])
+            margins[index, 0] -= threshold
+        selected = metrics(margins, labels, 0.)
+    else:
+        selected = metrics(probabilities, labels, descriptor["finished_threshold"])
     original = metrics(teacher, labels, descriptor["original_teacher_calibration"]["threshold"])
     kld = float(np.sum(teacher * (np.log(np.maximum(teacher, 1e-9)) - np.log(np.maximum(probabilities, 1e-9))), axis=1).mean())
     result = {"checkpoint_sha256": descriptor["readout_sha256"], "test_receipts": [hashlib.sha256(p.read_bytes()).hexdigest() for p in args.test],

@@ -599,6 +599,43 @@ def test_acoustic_first_backplane_assesses_original_audio_once_before_reply():
     assert turns == [NativeAssistantTurn("The current folder is Downloads.", ())]
 
 
+@pytest.mark.parametrize("commit_allowed", [True, False])
+def test_speculative_pcm_is_prepared_privately_and_release_remains_fenced(commit_allowed):
+    pytest.importorskip("sophon_harness.conversation_recovery")
+    started = Event()
+    pcm = bytes(640)
+    answer = "The sun is out."
+    media = SimpleNamespace(user_text="What's the sky like in the story?", admission_pcm=pcm,
+                            speculative_response={"decision": "reply", "speech": answer},
+                            admitted_public_reply=None, speculative_reply_verified=False)
+
+    class Backplane:
+        prefer_acoustic_conversation_intent = True
+
+        def classify_conversation_audio(self, *_args, **_options):
+            assert started.wait(2), "private PCM should be rendered during review"
+            media.admitted_public_reply = answer
+            media.speculative_reply_verified = True
+            return "respond"
+
+        def complete_turn(self, *_args, **_options):
+            pytest.fail("a verified native response requires no second generation")
+
+    class Speech:
+        def frames(self, text, _language, *, cancelled):
+            assert text == answer
+            started.set()
+            yield pcm
+
+    runtime = NativeTurnRuntime(Backplane(), Speech())
+    result = list(runtime.run_committed_turn([{"role": "user", "content": media.user_text}], media=media,
+                 conversation_disposition=True, await_commit=lambda: commit_allowed))
+    if commit_allowed:
+        assert result == [NativeAssistantTurn(answer, ()), NativeSpeechFrame(pcm)]
+    else:
+        assert result == []
+
+
 def test_model_selected_acoustic_clarification_is_a_completed_response():
     pytest.importorskip("sophon_harness.conversation_recovery")
     question = "Which connection did you mean?"
@@ -657,6 +694,42 @@ def test_model_review_can_request_clarification_after_conflicting_tool_evidence(
         tools=definitions, dispatch=dispatch, speak=False, conversation_disposition=True))
     assert actions == ["weather"]
     assert events[-1] == NativeAssistantTurn(question, (), disposition="clarification")
+
+
+def test_completed_task_speech_repair_keeps_original_native_receipt():
+    pytest.importorskip("sophon_harness.conversation_recovery")
+    import json
+
+    media = SimpleNamespace(user_text="Read the field from the device.", admission_pcm=bytes(640))
+    actions = []
+
+    class Backplane:
+        prefer_acoustic_conversation_intent = True
+        review_capability_completion = True
+
+        def classify_conversation_audio(self, *_args, **_options):
+            return "respond"
+
+        def review_completed_task(self, messages, **_options):
+            evidence = json.loads(messages[-1]["content"])
+            assert evidence["current_task_receipts"][0]["result"]["field"] == "north"
+            return "repair", "The field reads north."
+
+        def complete_turn(self, messages, **_options):
+            if messages[-1]["role"] == "tool":
+                return NativeAssistantTurn("The field reads south.", ())
+            return NativeAssistantTurn("", (NativeToolCall("read", "inspect", {}),))
+
+    def dispatch(call, _cancel):
+        actions.append(call.name)
+        return NativeToolResult(call, "ok", {"field": "north"})
+
+    definitions = [{"type": "function", "function": {"name": "inspect", "parameters": {"type": "object"}}}]
+    events = list(NativeTurnRuntime(Backplane(), None).run_committed_turn(
+        [{"role": "user", "content": media.user_text}], media=media, tools=definitions,
+        dispatch=dispatch, speak=False, conversation_disposition=True))
+    assert actions == ["inspect"]
+    assert events[-1] == NativeAssistantTurn("The field reads north.", ())
 
 
 def test_uncertain_addressee_cannot_be_silenced_without_positive_evidence():

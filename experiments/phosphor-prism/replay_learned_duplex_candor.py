@@ -66,7 +66,7 @@ class MeasuredClockGate:
     def ready(self, last_speech_seq):
         return bool(self.latest and self.latest['silence_ms'] >= 200
                     and self.latest['through_seq'] >= last_speech_seq
-                    and self.latest['probabilities']['finished'] >= self.scorer.threshold)
+                    and self.latest['probabilities']['finished'] >= self.scorer.threshold_at(self.latest['silence_ms']))
 
 
 def replay(pcm, vad, scorer):

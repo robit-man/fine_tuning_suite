@@ -14,7 +14,8 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import ExitStack, closing
 from dataclasses import dataclass, replace
 from functools import partial
-from threading import Event
+from queue import Empty, Full, Queue
+from threading import Event, Thread
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
 from training_suite.models.native_turn import (
@@ -127,6 +128,59 @@ class NativeSpeechFailure:
 @dataclass(frozen=True)
 class NativeSpeechSegmentDone:
     """The public speech accompanying a tool round has finished rendering."""
+
+
+class _HeldSpeech:
+    """Prepare bounded private PCM while the native draft is being reviewed."""
+
+    _END = object()
+
+    def __init__(self, text, render, parent_cancelled, notify):
+        self.text = text
+        self.cancelled = Event()
+        self.parent_cancelled = parent_cancelled
+        self.queue = Queue(maxsize=8)
+        self.thread = Thread(target=contextvars.copy_context().run,
+                             args=(self._render, render, notify), daemon=True)
+        self.thread.start()
+
+    def _put(self, value):
+        while not self.cancelled.is_set() and not self.parent_cancelled.is_set():
+            try:
+                self.queue.put(value, timeout=.05)
+                return True
+            except Full:
+                pass
+        return False
+
+    def _render(self, render, notify):
+        first = True
+        try:
+            with closing(render(self.cancelled)) as source:
+                for frame in source:
+                    if first and isinstance(frame, NativeSpeechFrame) and frame.pcm:
+                        notify()
+                        first = False
+                    if not self._put(frame):
+                        break
+        except Exception as error:
+            self._put(NativeSpeechFailure(str(error), type(error).__name__))
+        finally:
+            self._put(self._END)
+
+    def frames(self):
+        while not self.cancelled.is_set() and not self.parent_cancelled.is_set():
+            try:
+                value = self.queue.get(timeout=.05)
+            except Empty:
+                continue
+            if value is self._END:
+                return
+            yield value
+
+    def close(self):
+        self.cancelled.set()
+        self.thread.join(timeout=1)
 
 
 @dataclass(frozen=True)
@@ -382,12 +436,31 @@ class NativeTurnRuntime:
             trace_round = partial(trace_decode, round_index) if trace_decode is not None else None
             with ExitStack() as resources:
                 continuing = None
+                held_speech = None
+
+                def prepare_private_speech(text):
+                    nonlocal held_speech
+                    if not speak or held_speech is not None or cancel.is_set():
+                        return
+                    def notify():
+                        if activity_observer is not None:
+                            activity_observer(event="speculative_speech_pcm")
+                    held_speech = _HeldSpeech(text, lambda stop: self._speech(text, language, stop), cancel, notify)
+                    resources.callback(held_speech.close)
+
+                def discard_private_speech():
+                    nonlocal held_speech
+                    if held_speech is not None:
+                        held_speech.close()
+                        held_speech = None
+
                 if conversation_disposition and media is not None and (round_index == 0 or not self.progressive_speech):
                     turn = yield from self._complete_conversation_turn(
                         prompt, media, visible, prompt_audio_index, max_new_tokens, cancel, trace_round,
                         activity_observer, continued_task=round_index > 0, failed_calls=failed_calls,
                         acknowledge=task_speech and round_index == 0, release=release, language=language,
                         public_speech_rendered=public_speech_rendered,
+                        prepare_private_speech=prepare_private_speech, discard_private_speech=discard_private_speech,
                     )
                 elif (self.progressive_speech and speak and language == "en"
                         and (not defer_tool_speech or not definitions)):
@@ -446,6 +519,8 @@ class NativeTurnRuntime:
                 if task_speech and turn.calls:
                     public_text = _public_task_text(replace(turn, calls=tuple(call for call in turn.calls
                                                                             if call.id not in rejected_calls)))
+                if held_speech is not None and (turn.calls or speech_text(public_text) != held_speech.text):
+                    discard_private_speech()
                 # Keep the model's tool round in history without treating its text as a user-facing reply.
                 yield NativeAssistantTurn("", turn.calls) if tool_preface else replace(turn, text=public_text)
                 if cancel.is_set():
@@ -454,6 +529,8 @@ class NativeTurnRuntime:
                     final_text, frames = continuing
                     final_text.set_result(speech_text(public_text))
                     speech_frames = (frame for frame in frames if frame is not None)
+                elif held_speech is not None:
+                    speech_frames = held_speech.frames()
                 elif speak and public_text and not tool_preface:
                     speech_frames = resources.enter_context(closing(self._speech(speech_text(public_text), language, cancel)))
                 else:
@@ -532,19 +609,32 @@ class NativeTurnRuntime:
 
     def _complete_conversation_turn(self, history, media, definitions, audio_index, max_new_tokens, cancel,
                                     trace_decode, activity_observer=None, *, continued_task=False, failed_calls=(),
-                                    acknowledge=False, release=None, language="en", public_speech_rendered=None):
+                                    acknowledge=False, release=None, language="en", public_speech_rendered=None,
+                                    prepare_private_speech=None, discard_private_speech=None):
         """Resolve conversational intent before committing speech or any device action."""
         from sophon_harness.conversation_recovery import (
             CONTROL_GUIDANCE, CONTROL_NAME, CONTROL_TOOL, COPY_REPAIR, NATURAL_CONVERSATION_GUIDANCE, accumulated_reply, copied_caller_reply,
             copied_previous_reply, intent_messages, repeated_reply_span, resolve_disposition,
         )
 
+        if not continued_task:
+            prepare_speculative = getattr(self.backplane, "prepare_speculative_conversation_media", None)
+            if callable(prepare_speculative):
+                prepare_speculative(history, audio_index, media, cancel)
         prepare_media = getattr(self.backplane, "prepare_conversation_media", None)
         if callable(prepare_media):
             prepare_media(media)
         if cancel.is_set():
             return None
         caller = getattr(media, "transcript_evidence", None) or getattr(media, "user_text", None)
+        proposal = getattr(media, "speculative_response", None)
+        if (prepare_private_speech is not None and proposal and proposal.get("decision") == "reply"
+                and proposal.get("speech") and not copied_caller_reply(proposal["speech"], caller)):
+            try:
+                provisional = validate_visible_turn(NativeAssistantTurn(proposal["speech"], ()))
+                prepare_private_speech(provisional.text)
+            except (NativeAssistantFormatError, ValueError):
+                pass
         logger = logging.getLogger(__name__)
         # A short, session-local record of unaddressed room speech helps tell
         # ongoing side conversations from a new request. It is never passed to
@@ -556,11 +646,13 @@ class NativeTurnRuntime:
         classify_audio = getattr(self.backplane, "classify_conversation_audio", None)
         acknowledgment = ""
         clarification = ""
+        reviewed_replacement = ""
         capability_review = bool(definitions) and getattr(self.backplane, "review_capability_completion", False)
 
         def assess(draft=None, *, acoustic=False, evidence_only=False):
-            nonlocal acknowledgment, clarification
+            nonlocal acknowledgment, clarification, reviewed_replacement
             clarification = ""
+            reviewed_replacement = ""
             if cancel.is_set() or (not acoustic and (not isinstance(caller, str) or not caller.strip())):
                 return None
             review_options = {}
@@ -600,15 +692,19 @@ class NativeTurnRuntime:
             publish("start")
             try:
                 classify = getattr(self.backplane, "classify_conversation", None)
+                review_task = getattr(self.backplane, "review_completed_task", None)
+                decision = None
+                if continued_task and isinstance(draft, dict) and not draft.get("actions") and callable(review_task):
+                    decision = review_task(messages, cancelled=cancel)
                 if evidence_only:
                     decision = self.backplane.classify_address_evidence(messages, media=media, cancelled=cancel)
                     choices = ("elsewhere", "ambiguous")
-                elif acoustic and callable(classify_audio):
+                elif decision is None and acoustic and callable(classify_audio):
                     decision = classify_audio(messages, choices, media=media, cancelled=cancel, deliberate=deliberate,
                                               **structured_options)
-                elif callable(classify):
+                elif decision is None and callable(classify):
                     decision = classify(messages, choices, cancelled=cancel, deliberate=deliberate, **structured_options)
-                else:
+                elif decision is None:
                     # The miniature text-only native turn avoids the acoustic
                     # decoder's tendency to reproduce the caller's waveform.
                     assessed = self._complete_turn(messages, None, [], None, 256, cancel)
@@ -621,7 +717,11 @@ class NativeTurnRuntime:
                       and decision[0] == "clarify" and isinstance(decision[1], str)):
                     clarification = decision[1].strip()
                     decision = "clarify" if clarification else None
-                decision = decision if decision in choices or (draft is not None and decision == "clarify") else None
+                elif (draft is not None and isinstance(decision, tuple) and len(decision) == 2
+                      and decision[0] == "repair" and isinstance(decision[1], str)):
+                    reviewed_replacement = decision[1].strip()
+                    decision = "repair" if reviewed_replacement else None
+                decision = decision if decision in choices or (draft is not None and decision in {"clarify", "repair", "accept_verified"}) else None
             except (ValueError, RuntimeError, KeyError, TypeError) as error:
                 logger.warning("Native conversation assessment failed: %s", type(error).__name__)
                 decision = None
@@ -809,6 +909,11 @@ class NativeTurnRuntime:
                     and not any(copied_previous_reply(direct_reply, past) for past in prior_replies[-6:])):
                 try:
                     direct = validate_visible_turn(NativeAssistantTurn(direct_reply, ()))
+                    # The trained response-preparation path performs one joint
+                    # native evidence, address, capability and delivery review.
+                    # Preserve that result through the remaining commit fence.
+                    if getattr(media, "speculative_reply_verified", False):
+                        return direct
                     verify = getattr(self.backplane, "review_direct_acoustic_reply", None)
                     verdict = (verify(caller, direct.text, definitions, media=media, cancelled=cancel)
                                if callable(verify) else "review" if capability_review else "accept")
@@ -822,10 +927,14 @@ class NativeTurnRuntime:
                 except (NativeAssistantFormatError, ValueError, RuntimeError):
                     pass
 
+        if discard_private_speech is not None:
+            discard_private_speech()
+
         admitted_task = intent == "task"
         if admitted_task:
             intent = "respond"
-            if not acknowledgment and not recent_room_speech and caller and acknowledge:
+            if (not acknowledgment and not recent_room_speech and caller and acknowledge
+                    and not getattr(media, "speculative_task_verified", False)):
                 generate = getattr(self.backplane, "task_acknowledgment", None)
                 if callable(generate) and (release is None or release()) and not cancel.is_set():
                     style = history[0].get("content", "")
@@ -981,6 +1090,13 @@ class NativeTurnRuntime:
                                 return validate_visible_turn(NativeAssistantTurn(clarification, (), disposition="clarification"))
                             except NativeAssistantFormatError:
                                 pass
+                        if review == "repair" and reviewed_replacement and not copied_caller_reply(reviewed_replacement, caller):
+                            try:
+                                return validate_visible_turn(replace(turn, text=reviewed_replacement))
+                            except NativeAssistantFormatError:
+                                pass
+                        if review == "accept_verified" and not copied:
+                            return turn
                         accepted = review == "accept"
                     if accepted:
                         final = finish_speech(turn, intent)

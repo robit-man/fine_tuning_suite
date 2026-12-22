@@ -87,7 +87,7 @@ def backchannel_examples(index, split, inventory, *, partition, limit):
                "pcm_sha256": hashlib.sha256(pcm).hexdigest(), "headset_sha256": track["sha256"]}, pcm
 
 
-def load_teacher(model_dir, source, threads):
+def load_teacher(model_dir, source, threads, device="cpu"):
     import torch
 
     torch.set_num_threads(threads)
@@ -96,7 +96,7 @@ def load_teacher(model_dir, source, threads):
     from sophon_swift.processing import SophonRealtimeProcessor
 
     model, loading = DuplexJevForConditionalGeneration.from_pretrained(
-        model_dir, local_files_only=True, dtype=torch.bfloat16, device_map={"": "cpu"},
+        model_dir, local_files_only=True, dtype=torch.bfloat16, device_map={"": device},
         attn_implementation="eager", output_loading_info=True,
     )
     missing = set(loading.get("missing_keys", ()))
@@ -133,6 +133,9 @@ def distribution(model, processor, pcm, *, capture_features=False):
         ids = tokenizer.encode(prompt, return_tensors="pt", add_special_tokens=False)
         if int((ids == model.config.audio_token_index).sum()) != count:
             raise RuntimeError("teacher prompt lost its audio embeddings")
+        device = model.get_input_embeddings().weight.device
+        ids = ids.to(device)
+        features = {key: value.to(device) for key, value in features.items()}
         captured = []
         def capture_encoder(_module, _inputs, output):
             captured.append(output.last_hidden_state[0, :int(lengths[0])].to(torch.float16).cpu().numpy())
@@ -166,6 +169,7 @@ def main():
     parser.add_argument("--seconds", type=float, default=6.)
     parser.add_argument("--pause-ms", type=int, default=200)
     parser.add_argument("--threads", type=int, default=8)
+    parser.add_argument("--device", choices=("cpu", "cuda"), default="cpu")
     parser.add_argument("--features-dir", type=Path)
     parser.add_argument("--floor-index", type=Path)
     parser.add_argument("--split", type=Path)
@@ -183,6 +187,8 @@ def main():
                 "teacher_index_sha256": hashlib.sha256((args.model / "model.safetensors.index.json").read_bytes()).hexdigest(),
                 "source_receipt_sha256": hashlib.sha256(args.receipt.read_bytes()).hexdigest(),
                 "source_inventory_sha256": hashlib.sha256(args.inventory.read_bytes()).hexdigest()}
+    if args.device != "cpu":
+        metadata["teacher_device"] = args.device
     if args.floor_index is not None:
         metadata["floor_index_sha256"] = hashlib.sha256(args.floor_index.read_bytes()).hexdigest()
         metadata["meeting_split_sha256"] = hashlib.sha256(args.split.read_bytes()).hexdigest()
@@ -200,7 +206,7 @@ def main():
                     raise ValueError("teacher resume feature hash mismatch")
             completed.add(row["id"])
     print(json.dumps({"event": "loading", "completed": len(completed), "total": len(examples), **metadata}), flush=True)
-    model, processor = load_teacher(args.model, args.upstream_finetune, args.threads)
+    model, processor = load_teacher(args.model, args.upstream_finetune, args.threads, args.device)
     print(json.dumps({"event": "ready", "completed": len(completed), "total": len(examples)}), flush=True)
     with args.output.open("a", buffering=1) as output:
         for record, pcm in examples:

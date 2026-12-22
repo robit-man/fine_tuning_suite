@@ -118,6 +118,12 @@ def main():
     parser.add_argument('--gpu', required=True)
     parser.add_argument('--context', type=int, default=8192)
     parser.add_argument('--talker-memory-mib', type=int, required=True)
+    parser.add_argument('--candidate-projector', type=Path)
+    parser.add_argument('--candidate-turn', type=Path)
+    parser.add_argument('--response-version', choices=('1', '2'), default='1')
+    parser.add_argument('--direct-response', action='store_true')
+    parser.add_argument('--harness-source', type=Path)
+    parser.add_argument('--suite-source', type=Path)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
     root = args.out / 'runtime'
@@ -148,13 +154,56 @@ def main():
         changes = {'state': str(state), 'profile': str(root / 'profile.json'), 'microphone': source_name + '.monitor',
                    'speaker': sink_name, 'gpu': args.gpu, 'context': str(args.context), 'performance_profile': 'auto',
                    'talker_python': str(wrapper)}
+        original_values = {line.partition('=')[0]: shlex.split(line.partition('=')[2]) for line in original
+                           if line.partition('=')[0] in ('sources', 'weights', 'code')}
+        if args.candidate_projector or args.candidate_turn:
+            if not args.harness_source or not args.suite_source:
+                raise ValueError('candidate qualification requires exact harness and suite source paths')
+            weights = root / 'weights'
+            weights.mkdir()
+            original_weights = Path(original_values['weights'][0])
+            for item in original_weights.iterdir():
+                if item.name != 'backplane' and not (args.candidate_turn and item.name == 'voice-components'):
+                    (weights / item.name).symlink_to(item)
+            (weights / 'backplane').mkdir()
+            (weights / 'backplane/model-q4_k_m.gguf').symlink_to(original_weights / 'backplane/model-q4_k_m.gguf')
+            projector = args.candidate_projector or original_weights / 'backplane/mmproj-bf16.gguf'
+            (weights / 'backplane/mmproj-bf16.gguf').symlink_to(projector.resolve())
+            if args.candidate_turn:
+                component_root = original_weights / 'voice-components'
+                candidate_root = weights / 'voice-components'
+                candidate_root.mkdir()
+                for variant in component_root.iterdir():
+                    if variant.name != 'Phosphor':
+                        (candidate_root / variant.name).symlink_to(variant)
+                        continue
+                    destination = candidate_root / variant.name
+                    destination.mkdir()
+                    for entry in variant.iterdir():
+                        if entry.name != 'speech':
+                            (destination / entry.name).symlink_to(entry)
+                    (destination / 'speech').mkdir()
+                    for entry in (variant / 'speech').iterdir():
+                        if entry.name != 'duplex-turn':
+                            (destination / 'speech' / entry.name).symlink_to(entry)
+                    (destination / 'speech/duplex-turn').symlink_to(args.candidate_turn.resolve())
+            sources = root / 'sources'
+            sources.mkdir()
+            for item in Path(original_values['sources'][0]).iterdir():
+                (sources / item.name).symlink_to(args.suite_source.resolve() if item.name == 'fine_tuning_suite' else item)
+            changes.update(weights=str(weights), sources=str(sources), code=str(args.harness_source.resolve()))
+            if args.candidate_projector:
+                os.environ['PHOSPHOR_SPECULATIVE_AUDIO_RESPONSE'] = args.response_version
+                if args.direct_response:
+                    os.environ['PHOSPHOR_SPECULATIVE_REPLY_ADMISSION'] = 'direct'
         (root / 'service.env').write_text('\n'.join(
             line.partition('=')[0] + '=' + shlex.quote(changes[line.partition('=')[0]])
             if line.partition('=')[0] in changes else line for line in original) + '\n')
         os.chmod(root / 'service.env', 0o600)
         vad = SileroSpeechProbability(args.runtime / 'sources/sophon_realtime/e2e/config/silero_vad.onnx')
         log = (args.out / 'service.log').open('w', buffering=1)
-        process = subprocess.Popen(['bash', str(args.runtime / 'current/scripts/run_service.sh'),
+        service_code = Path(changes.get('code', original_values['code'][0]))
+        process = subprocess.Popen(['bash', str(service_code / 'scripts/run_service.sh'),
                                     str(root / 'service.env'), '--scoped'], stdout=subprocess.PIPE,
                                    stderr=subprocess.STDOUT, text=True)
         service = Service(process, log)

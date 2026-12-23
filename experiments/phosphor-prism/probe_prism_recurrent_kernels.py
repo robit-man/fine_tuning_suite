@@ -17,12 +17,17 @@ from training_suite.sophon_native_server import configure_scoped_cuda
 
 def compare(reference, candidate):
     first, second = reference.float(), candidate.float()
+    reference_finite = bool(torch.isfinite(first).all())
+    candidate_finite = bool(torch.isfinite(second).all())
+    if not reference_finite or not candidate_finite:
+        return {"exact": False, "relative_l2": None, "max_absolute_error": None,
+                "reference_finite": reference_finite, "finite": candidate_finite}
     difference = first - second
     norm = first.norm().clamp_min(1e-12)
     return {"exact": bool(torch.equal(reference, candidate)),
             "relative_l2": float(difference.norm() / norm),
             "max_absolute_error": float(difference.abs().max()),
-            "finite": bool(torch.isfinite(second).all())}
+            "reference_finite": reference_finite, "finite": candidate_finite}
 
 
 def measure(function, args, kwargs, repeats=5):
@@ -72,7 +77,7 @@ def main():
     parser.add_argument("--memory-mib", type=int, required=True)
     parser.add_argument("--ready", type=Path, required=True)
     parser.add_argument("--out", type=Path, required=True)
-    parser.add_argument("--component", choices=("fla", "causal", "both"), default="both")
+    parser.add_argument("--component", choices=("fla", "mixed", "causal", "both"), default="both")
     args = parser.parse_args()
     if os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu:
         raise ValueError("native recurrent probe requires the exact broker GPU")
@@ -111,6 +116,20 @@ def main():
             explicit, _ = measure(chunk_gated_delta_rule, inputs, options)
             row["native_wrapper_matches_explicit_fla"] = bool(torch.equal(fast[0], explicit[0]))
             save(row)
+            if args.component == "mixed":
+                reference_recurrent = inspect.unwrap(native.torch_recurrent_gated_delta_rule)
+                reference_state, candidate_state = fallback[1], fast[1]
+                reference_steps, candidate_steps = [], []
+                for _ in range(8):
+                    step = fixture(1)
+                    reference_output, reference_state = reference_recurrent(*step, initial_state=reference_state, **options)
+                    candidate_output, candidate_state = reference_recurrent(*step, initial_state=candidate_state, **options)
+                    reference_steps.append(reference_output)
+                    candidate_steps.append(candidate_output)
+                save({"name": f"reference-recurrent-after-accelerated-chunk-{length}",
+                      "outputs": [compare(torch.cat(reference_steps, dim=1), torch.cat(candidate_steps, dim=1)),
+                                  compare(reference_state, candidate_state)]})
+                continue
             step = fixture(1)
             options["initial_state"] = fallback[1]
             row, _, fast = probe(f"recurrent-after-{length}", native.torch_recurrent_gated_delta_rule, step, options)
@@ -118,7 +137,7 @@ def main():
             row["native_wrapper_matches_explicit_fla"] = bool(torch.equal(fast[0], explicit[0]))
             save(row)
 
-    if args.component != "fla":
+    if args.component in ("causal", "both"):
         import causal_conv1d
 
         report["causal_conv1d"] = importlib.metadata.version("causal-conv1d")

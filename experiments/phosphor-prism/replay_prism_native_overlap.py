@@ -112,6 +112,9 @@ def main():
     parser.add_argument('--incremental-speech', action='store_true')
     parser.add_argument('--native-direct-stream', action='store_true')
     parser.add_argument('--stable-native-prefix', action='store_true')
+    parser.add_argument('--reference-recurrent-kernels', action='store_true')
+    parser.add_argument('--host-expert-cpu-threads', type=int, default=0)
+    parser.add_argument('--decoder-kernel-path', action='append', type=Path, default=[])
     args = parser.parse_args()
     if os.environ.get('CUDA_VISIBLE_DEVICES') != args.gpu:
         raise ValueError('native Prism replay requires the exact broker GPU scope')
@@ -129,6 +132,11 @@ def main():
         profile['qwen4']['native_direct_stream'] = True
     if args.stable_native_prefix:
         profile['qwen4']['stable_native_prefix'] = True
+    if args.reference_recurrent_kernels:
+        profile['qwen4']['reference_recurrent_kernels'] = True
+    if args.host_expert_cpu_threads:
+        profile['qwen4']['host_expert_cpu_threads'] = args.host_expert_cpu_threads
+        profile['qwen4']['host_expert_cache_mib'] = 0
     decoder_mib = args.scope_mib - 9000
     size_plan = plan(profile, decoder_mib, 6500)
     portal_port, decoder_port, speech_port = free_ports(3)
@@ -155,6 +163,8 @@ def main():
            'PHOSPHOR_TRAINING_TRACE_DIR': str(root / 'training-trace'), 'PHOSPHOR_PERSONALITY_ROOT': str(root),
            'S220_SLOTS': '1', 'S220_KVC_WARM': '0', 'S220_AD_GRAPH': '0', 'S220_HIFT_GRAPH': '0', 'S220_PREP_WARM': '0'}
     model_env = {**env, 'OMP_NUM_THREADS': '4'}
+    decoder_env = {**model_env, 'PYTHONPATH': ':'.join([*(str(path.resolve(strict=True)) for path in args.decoder_kernel_path),
+                                                       model_env['PYTHONPATH']])}
     source, sink = 'prism_overlap_input', 'prism_overlap_output'
     with ExitStack() as stack:
         for name in (source, sink):
@@ -184,7 +194,7 @@ def main():
                   '--transcript-dir', str(root / 'transcript'), '--cache-system-prefix', '--progressive-speech',
                   '--port', str(decoder_port), '--cuda-memory-limit-mib', str(decoder_mib)]
         model_log = args.out / 'model.log'
-        model = launch(stack, native, model_log, env=model_env)
+        model = launch(stack, native, model_log, env=decoder_env)
         wait_for(lambda: subprocess.run(['curl', '-fsS', '--max-time', '1', f'http://127.0.0.1:{speech_port}/health'],
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0, speech, 180)
         if args.stable_native_prefix:

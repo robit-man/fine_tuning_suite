@@ -133,10 +133,11 @@ def read_profile(path: Path) -> dict:
 
         pins = profile["qwen4"]
         optional = {"host_expert_layers", "resident_int8_experts", "int8_expert_layers", "single_token_host_experts",
-                    "host_expert_cache_mib",
+                    "host_expert_cache_mib", "host_expert_cpu_threads",
                     *_QWEN4_INT8_KERNEL_FLAGS, *_QWEN4_BF16_KERNEL_FLAGS,
                     "adapter", "reasoning_effort", "defer_eos_in_native_blocks", "attention",
-                    "sampling", "thinking_budget", "incremental_speech", "native_direct_stream", "stable_native_prefix"}
+                    "sampling", "thinking_budget", "incremental_speech", "native_direct_stream", "stable_native_prefix",
+                    "reference_recurrent_kernels"}
         if (not isinstance(pins, dict) or not _QWEN4_PINS <= pins.keys() <= _QWEN4_PINS | optional
                 or not all(_valid_sha256(pins[name]) for name in _QWEN4_PINS)):
             raise ValueError("Qwen4 requires exact native tokenizer and encoder code SHA-256 pins")
@@ -159,6 +160,8 @@ def read_profile(path: Path) -> dict:
         if type(pins.get("stable_native_prefix", False)) is not bool or (
                 pins.get("stable_native_prefix") and not pins.get("native_direct_stream")):
             raise ValueError("Qwen4 stable_native_prefix requires native direct streaming")
+        if type(pins.get("reference_recurrent_kernels", False)) is not bool:
+            raise ValueError("Qwen4 reference_recurrent_kernels requires a boolean")
         expert_layers = pins.get("host_expert_layers", 0)
         if type(expert_layers) is not int or expert_layers < 0:
             raise ValueError("Qwen4 host expert layers require a nonnegative integer")
@@ -168,6 +171,9 @@ def read_profile(path: Path) -> dict:
         cache_mib = pins.get("host_expert_cache_mib", 0)
         if type(cache_mib) is not int or cache_mib < 0 or (cache_mib and (not expert_layers or single_token)):
             raise ValueError("Qwen4 host_expert_cache_mib requires a nonnegative integer and eager host experts when enabled")
+        cpu_threads = pins.get("host_expert_cpu_threads", 0)
+        if type(cpu_threads) is not int or cpu_threads < 0 or (cpu_threads and (not expert_layers or single_token or cache_mib)):
+            raise ValueError("Qwen4 host_expert_cpu_threads requires host layers and excludes other decode dispatch or cache")
         resident_int8 = pins.get("resident_int8_experts", False)
         if type(resident_int8) is not bool or (resident_int8 and expert_layers):
             raise ValueError("Qwen4 resident_int8_experts requires a boolean and excludes host expert storage")
@@ -507,6 +513,7 @@ def _place_qwen4_experts(model, host_tables, settings):
     all_int8 = len(int8_layers) == layer_count
     single_token = settings.get("single_token_host_experts", False)
     cache_mib = settings.get("host_expert_cache_mib", 0)
+    cpu_threads = settings.get("host_expert_cpu_threads", 0)
     int8_decode, int8_prefill = (settings.get(name, False) for name in _QWEN4_INT8_KERNEL_FLAGS)
     bf16_decode, bf16_prefill = (settings.get(name, False) for name in _QWEN4_BF16_KERNEL_FLAGS)
     if (bf16_decode or bf16_prefill) and len(host_layers) + len(int8_layers) == layer_count:
@@ -524,11 +531,15 @@ def _place_qwen4_experts(model, host_tables, settings):
                             native_resident_int8_expert_layers=list(int8_layers),
                             native_resident_int8_expert_weight_bytes=int8_bytes)
     place_qwen4_compute(model, host_tables, host_expert_layers=host_layers, single_token_host_experts=single_token,
-                        host_expert_cache_mib=cache_mib)
+                        host_expert_cache_mib=cache_mib, host_expert_cpu_threads=cpu_threads)
     if single_token:
         metadata["native_single_token_host_experts"] = True
     if cache_mib:
         metadata["native_host_expert_cache_mib"] = cache_mib
+    if cpu_threads:
+        import torch
+
+        metadata["native_host_expert_cpu_threads"] = torch.get_num_threads()
     if bf16_decode or bf16_prefill:
         metadata["native_fused_bf16_expert_layers"] = enable_fused_bf16_experts(
             model, host_expert_layers=host_layers, int8_expert_layers=int8_layers,
@@ -561,6 +572,13 @@ def _load_backplane(profile: dict, load_default):
     )
 
     settings = profile["qwen4"]
+    if settings.get("reference_recurrent_kernels"):
+        import inspect
+        from transformers.models.qwen4_moe import modeling_qwen4_moe
+
+        modeled = modeling_qwen4_moe.torch_recurrent_gated_delta_rule
+        modeling_qwen4_moe.torch_recurrent_gated_delta_rule = inspect.unwrap(modeled)
+        modeling_qwen4_moe.causal_conv1d_update = inspect.unwrap(modeling_qwen4_moe.causal_conv1d_update)
     attention = settings.get("attention", "eager")
     tokenizer, codec = verified_qwen4_codec(model_path, **{name: settings[name] for name in _QWEN4_PINS})
     video = profile.get("prism_video")
@@ -570,6 +588,8 @@ def _load_backplane(profile: dict, load_default):
         composite = load_qwen4_conditional_checkpoint(model_path, attention=attention)
         model, host_tables = qwen4_text_trunk(composite)
     metadata = _place_qwen4_experts(model, host_tables, settings)
+    if settings.get("reference_recurrent_kernels"):
+        metadata["native_recurrent_kernels"] = "pytorch-reference"
     options = (model, tokenizer, codec.Qwen4ChatEncoder(tokenizer), codec.parse_assistant_response_ids)
     reasoning_effort = settings.get("reasoning_effort")
     defer_eos = settings.get("defer_eos_in_native_blocks", False)

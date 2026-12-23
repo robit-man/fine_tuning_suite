@@ -17,7 +17,9 @@ from transformers.integrations.moe import batched_mm_experts_forward
 from transformers.models.qwen4_moe.modeling_qwen4_moe import Qwen4MoeTextExperts, Qwen4MoeTextTopKRouter
 from transformers.models.qwen4_moe.configuration_qwen4_moe import Qwen4MoeTextConfig
 
-from training_suite.models.qwen4_audio_backplane import _host_experts_forward, _host_experts_single_token_forward
+from training_suite.models.qwen4_audio_backplane import (
+    _host_experts_cpu_decode, _host_experts_forward, _host_experts_single_token_forward,
+)
 from training_suite.sophon_native_server import configure_scoped_cuda
 
 
@@ -118,12 +120,13 @@ def run(args):
             methods = {
                 "host_eager": lambda *fixture: _host_experts_forward(experts, *fixture),
                 "host_single_token": lambda *fixture: _host_experts_single_token_forward(experts, *fixture),
-                "host_cpu_compute": lambda state, choices, probabilities: sorted_eager_experts(
-                    experts, state.cpu(), choices.cpu(), probabilities.cpu()).to(state.device),
+                "host_cpu_compute": lambda *fixture: _host_experts_cpu_decode(experts, *fixture),
             }
             prefill = [torch.cat([fixture[index] for fixture in fixtures[:8]]) for index in range(3)]
             if not torch.equal(methods["host_eager"](*prefill), methods["host_single_token"](*prefill)):
                 raise RuntimeError("single-token dispatch changed a multi-token prefill")
+            if not torch.equal(methods["host_eager"](*prefill), methods["host_cpu_compute"](*prefill)):
+                raise RuntimeError("CPU decode changed a multi-token prefill")
         reference_forward = next(iter(methods.values()))
         reference = torch.cat([reference_forward(*fixture) for fixture in fixtures])
         results = {}

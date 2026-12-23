@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import contextmanager
 from datetime import datetime
+import fcntl
 import hashlib
 import json
 import os
@@ -77,7 +79,46 @@ def release_completed_scope(owner):
     return False
 
 
+@contextmanager
+def production_replay_queue(args, workflow):
+    """Reserve the replay lane before requesting GPU memory."""
+    runtime_dir = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/run/user/{os.getuid()}")
+    with (runtime_dir / "phosphor-overlap-qualification.lock").open("a") as queue:
+        while True:
+            try:
+                fcntl.flock(queue, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except BlockingIOError:
+                push(workflow, curriculum=CURRICULUM, stage=args.stage, status="waiting", kind="eval",
+                     log="Waiting for the preceding qualification to release the production replay lane.")
+                time.sleep(15)
+            else:
+                break
+        # Directly launched replays also own this lock, including during their
+        # startup before their ports are bound and their final audio drain.
+        with (runtime_dir / "phosphor-overlap-replay.lock").open("a") as replay:
+            while True:
+                try:
+                    fcntl.flock(replay, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    fcntl.flock(replay, fcntl.LOCK_UN)
+                except BlockingIOError:
+                    push(workflow, curriculum=CURRICULUM, stage=args.stage, status="waiting", kind="eval",
+                         log="Waiting for the active production replay and its audio routes to close.")
+                    time.sleep(15)
+                else:
+                    break
+        yield
+
+
 def run_scoped(args, workflow, output, command, log, ready, *, wanted, floor, total, require, title, expected_duration=900):
+    options = dict(wanted=wanted, floor=floor, total=total, require=require, title=title,
+                   expected_duration=expected_duration)
+    if require == "case":
+        with production_replay_queue(args, workflow):
+            return _run_scoped(args, workflow, output, command, log, ready, **options)
+    return _run_scoped(args, workflow, output, command, log, ready, **options)
+
+
+def _run_scoped(args, workflow, output, command, log, ready, *, wanted, floor, total, require, title, expected_duration):
     output.mkdir(parents=True, exist_ok=True)
     if require == "case":
         while True:
@@ -202,7 +243,7 @@ def main():
     parser.add_argument("--live", choices=("none", "reviewed", "direct", "stream", "incremental", "private-direct",
                                            "private", "both", "all"), default="both")
     parser.add_argument("--candidate-turn", type=Path)
-    parser.add_argument("--gpus", default="1,0,2")
+    parser.add_argument("--gpus", default="1")
     parser.add_argument("--workflow-prefix", default="phosphor-native-checkpoint")
     parser.add_argument("--stage", default="duplex-native-turn-fit")
     args = parser.parse_args()

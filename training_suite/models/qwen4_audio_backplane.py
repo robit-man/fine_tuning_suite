@@ -140,7 +140,7 @@ def _host_experts_forward(self, hidden_states, top_k_index, top_k_weights):
     return output
 
 
-def _host_experts_single_token_forward(self, hidden_states, top_k_index, top_k_weights):
+def _host_experts_single_token_forward(self, hidden_states, top_k_index, top_k_weights, *, compute_on_cpu=False):
     """Read active experts once and keep BF16 accumulation in native expert order."""
     import torch
     from torch.nn import functional as F
@@ -150,17 +150,26 @@ def _host_experts_single_token_forward(self, hidden_states, top_k_index, top_k_w
 
     selected = sorted(((expert, slot) for slot, expert in enumerate(top_k_index[0].tolist())
                        if expert != self.num_experts))
-    output = torch.zeros_like(hidden_states)
     if len({expert for expert, _ in selected}) != len(selected):
         return _host_experts_forward(self, hidden_states, top_k_index, top_k_weights)
 
+    device = hidden_states.device
+    if compute_on_cpu:
+        hidden_states = hidden_states.cpu()
+        top_k_weights = top_k_weights.cpu()
+    output = torch.zeros_like(hidden_states)
     for expert, slot in selected:
         gate_up = self.gate_up_proj[expert].to(hidden_states.device)
         down = self.down_proj[expert].to(hidden_states.device)
         gate, up = F.linear(hidden_states, gate_up).chunk(2, dim=-1)
         contribution = F.linear(self.act_fn(gate) * up, down) * top_k_weights[0, slot]
         output.add_(contribution.to(output.dtype))
-    return output
+    return output.to(device)
+
+
+def _host_experts_cpu_decode(self, hidden_states, top_k_index, top_k_weights):
+    """Evaluate selected frozen host experts in BF16 and return to the scoped CUDA device."""
+    return _host_experts_single_token_forward(self, hidden_states, top_k_index, top_k_weights, compute_on_cpu=True)
 
 
 class Qwen4HostExpertWeights:
@@ -230,7 +239,8 @@ class _HostExpertMatrix:
 
 
 def place_qwen4_compute(model, table_names: set[str], *, host_expert_layers: tuple[int, ...] = (),
-                        single_token_host_experts: bool = False, host_expert_cache_mib: int = 0) -> None:
+                        single_token_host_experts: bool = False, host_expert_cache_mib: int = 0,
+                        host_expert_cpu_threads: int = 0) -> None:
     """Use one scoped CUDA device with explicit storage for PLE and optional frozen expert banks."""
     from types import MethodType
 
@@ -245,8 +255,16 @@ def place_qwen4_compute(model, table_names: set[str], *, host_expert_layers: tup
         raise ValueError("host expert cache size must be a nonnegative MiB count")
     if host_expert_cache_mib and (not host_expert_layers or single_token_host_experts):
         raise ValueError("host expert caching requires the eager host expert dispatch")
+    if type(host_expert_cpu_threads) is not int or host_expert_cpu_threads < 0 or (
+            host_expert_cpu_threads and (not host_expert_layers or single_token_host_experts or host_expert_cache_mib)):
+        raise ValueError("CPU expert decode requires host-stored experts, without other single-token dispatch or caching")
     host_names = set(table_names)
     host_forward = _host_experts_single_token_forward if single_token_host_experts else _host_experts_forward
+    if host_expert_cpu_threads:
+        import os
+
+        torch.set_num_threads(min(host_expert_cpu_threads, len(os.sched_getaffinity(0))))
+        host_forward = _host_experts_cpu_decode
     cache_bytes = host_expert_cache_mib * 1024**2 // max(len(host_expert_layers), 1)
     for index in host_expert_layers:
         prefix = f"model.layers.{index}.mlp.experts"

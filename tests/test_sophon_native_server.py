@@ -81,6 +81,19 @@ def test_profile_accepts_opt_in_single_token_host_dispatch(profile_file):
     assert read_profile(profile_file)["qwen4"] == pins
 
 
+def test_profile_accepts_cpu_expert_decode_with_reference_recurrent_kernels(profile_file):
+    pins = {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64,
+            "host_expert_layers": 20, "host_expert_cpu_threads": 12, "reference_recurrent_kernels": True}
+    profile = json.loads(profile_file.read_text())
+    profile_file.write_text(json.dumps({**profile, "qwen4": pins}))
+    assert read_profile(profile_file)["qwen4"] == pins
+    for incompatible in ({"host_expert_layers": 0}, {"host_expert_cache_mib": 512},
+                         {"single_token_host_experts": True}, {"host_expert_cpu_threads": True}):
+        profile_file.write_text(json.dumps({**profile, "qwen4": {**pins, **incompatible}}))
+        with pytest.raises(ValueError, match="host_expert_cpu_threads"):
+            read_profile(profile_file)
+
+
 def test_profile_validates_native_qwen4_reasoning_effort(profile_file):
     profile = json.loads(profile_file.read_text())
     profile["qwen4"] = {"tokenizer_sha256": "1" * 64, "encoder_sha256": "2" * 64, "reasoning_effort": "low"}

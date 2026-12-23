@@ -111,6 +111,7 @@ def main():
     parser.add_argument('--candidate-turn', type=Path)
     parser.add_argument('--incremental-speech', action='store_true')
     parser.add_argument('--native-direct-stream', action='store_true')
+    parser.add_argument('--stable-native-prefix', action='store_true')
     args = parser.parse_args()
     if os.environ.get('CUDA_VISIBLE_DEVICES') != args.gpu:
         raise ValueError('native Prism replay requires the exact broker GPU scope')
@@ -122,10 +123,12 @@ def main():
     workspace = state / 'workspace'
     workspace.mkdir(mode=0o700)
     profile = json.loads(args.profile.read_text())
-    if args.incremental_speech or args.native_direct_stream:
+    if args.incremental_speech or args.native_direct_stream or args.stable_native_prefix:
         profile['qwen4']['incremental_speech'] = True
-    if args.native_direct_stream:
+    if args.native_direct_stream or args.stable_native_prefix:
         profile['qwen4']['native_direct_stream'] = True
+    if args.stable_native_prefix:
+        profile['qwen4']['stable_native_prefix'] = True
     decoder_mib = args.scope_mib - 9000
     size_plan = plan(profile, decoder_mib, 6500)
     portal_port, decoder_port, speech_port = free_ports(3)
@@ -184,6 +187,12 @@ def main():
         model = launch(stack, native, model_log, env=model_env)
         wait_for(lambda: subprocess.run(['curl', '-fsS', '--max-time', '1', f'http://127.0.0.1:{speech_port}/health'],
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0, speech, 180)
+        if args.stable_native_prefix:
+            wait_for(lambda: any(status in model_log.read_text(errors='replace') for status in
+                                 ('"status": "models-resident"', '"status": "ready"')), model, 300)
+            # The model and Talker are resident in the reserved scope. Do not
+            # feed caller audio until the full warmed backend is listening.
+            (args.out / 'ready').write_text(str(model.pid) + '\n')
         wait_for(lambda: '"status": "ready"' in model_log.read_text(errors='replace'), model, 600)
         (args.out / 'ready').write_text(str(model.pid) + '\n')
         client_env = {**env, 'CUDA_VISIBLE_DEVICES': ''}

@@ -364,7 +364,7 @@ class Qwen4AudioBackplane:
                  think: bool | None = None, reasoning_effort: str | None = None,
                  defer_eos_in_native_blocks: bool = False, sampling: dict | None = None,
                  thinking_budget: int | None = None, incremental_speech: bool = False,
-                 native_direct_stream: bool = False):
+                 native_direct_stream: bool = False, stable_native_prefix: bool = False):
         config = model.config
         self.sampling = validate_sampling(sampling)
         if thinking_budget is not None and (type(thinking_budget) is not int or thinking_budget < 1):
@@ -378,6 +378,9 @@ class Qwen4AudioBackplane:
         self.direct_acoustic_streaming = native_direct_stream
         self.private_acoustic_prefix_approval = native_direct_stream
         self.direct_acoustic_system_prefix_cache = True
+        if type(stable_native_prefix) is not bool:
+            raise ValueError("Qwen4 stable native prefix requires a boolean")
+        self.stable_native_prefix = stable_native_prefix
         if config.model_type != "qwen4_moe_text" or not config.ple_layer_ids:
             raise ValueError("Qwen4 acoustic input requires the native PLE-enabled text MoE")
         self.signature = BackplaneSignature(config.model_type, config.hidden_size, config.max_position_embeddings, "model-owned")
@@ -519,12 +522,7 @@ class Qwen4AudioBackplane:
         length = snapshot.tokens.shape[1] if snapshot.tokens is not None else 0
         hit = 0 < length <= available and torch.equal(snapshot.tokens, packed.input_ids[:, :length])
         if not hit:
-            length = available
-            prefix = packed.input_ids[:, :length].clone()
-            state = self.prefill(Qwen4AudioInput(prefix)).cache
-            if state.get_seq_length() != length:
-                raise RuntimeError("Qwen4 native cache length disagrees with the system prefix")
-            snapshot.tokens, snapshot.state = prefix, state
+            length = self.warm_system_prefix(packed, snapshot)
 
         tokens = packed.input_ids[:, length:]
         options = {"input_ids": tokens} if packed.inputs_embeds is None else {
@@ -533,6 +531,19 @@ class Qwen4AudioBackplane:
         # Indexed compression and the linear/PLE recurrent state have in-place updates.
         logits = self.model(**options, cache=deepcopy(snapshot.state), use_cache=True, logits_to_keep=1)
         return logits, length if hit else 0, 0 if hit else length
+
+    def warm_system_prefix(self, packed, snapshot):
+        length = packed.system_prefix_tokens
+        if length < _MIN_SYSTEM_PREFIX_TOKENS or not length < packed.input_ids.shape[1]:
+            return 0
+        if packed.position_ids is not None or packed.labels is not None:
+            raise ValueError("Qwen4 system prefix warming requires plain unsupervised text positions")
+        prefix = packed.input_ids[:, :length].clone()
+        state = self.prefill(Qwen4AudioInput(prefix)).cache
+        if state.get_seq_length() != length:
+            raise RuntimeError("Qwen4 native cache length disagrees with the system prefix")
+        snapshot.tokens, snapshot.state = prefix, state
+        return length
 
     def supervised_loss(self, packed: Qwen4AudioInput):
         if packed.inputs_embeds is None or packed.labels is None:
@@ -773,21 +784,27 @@ class Qwen4AudioBackplane:
                                                room_context=bool(data["recent_unaddressed_room_speech"]))
         return "elsewhere" if grounded else "ambiguous"
 
+    def direct_acoustic_prompt(self, history, tools, audio_index):
+        from sophon_harness.conversation_recovery import (
+            CONTROL_GUIDANCE, CONTROL_TOOL, control_present,
+        )
+        from training_suite.sophon_runtime import _with_system_notice
+        prompt, index = _with_system_notice(history, audio_index, CONTROL_GUIDANCE)
+        definitions = list(tools)
+        if not control_present(definitions):
+            definitions.append(CONTROL_TOOL)
+        return prompt, definitions, index
+
     def complete_direct_acoustic_turn(self, history, media, tools, audio_index, max_new_tokens, cancelled, *,
                                       on_speech_prefix=None, on_speech_approved=None, trace_decode=None,
                                       system_prefix_cache=None):
         """Prepare a model-owned native acoustic reply or action under the commit fence."""
         from sophon_harness.conversation_recovery import (
-            CONTROL_GUIDANCE, CONTROL_TOOL, control_present, copied_caller_reply, prefixed_caller_reply,
-            repeated_reply_span, resolve_disposition,
+            copied_caller_reply, prefixed_caller_reply, repeated_reply_span, resolve_disposition,
         )
         from training_suite.models.native_turn import validate_visible_turn
-        from training_suite.sophon_runtime import _with_system_notice
 
-        prompt, index = _with_system_notice(history, audio_index, CONTROL_GUIDANCE)
-        definitions = list(tools)
-        if not control_present(definitions):
-            definitions.append(CONTROL_TOOL)
+        prompt, definitions, index = self.direct_acoustic_prompt(history, tools, audio_index)
         published = ""
 
         def prepare(text):

@@ -136,7 +136,7 @@ def read_profile(path: Path) -> dict:
                     "host_expert_cache_mib",
                     *_QWEN4_INT8_KERNEL_FLAGS, *_QWEN4_BF16_KERNEL_FLAGS,
                     "adapter", "reasoning_effort", "defer_eos_in_native_blocks", "attention",
-                    "sampling", "thinking_budget", "incremental_speech", "native_direct_stream"}
+                    "sampling", "thinking_budget", "incremental_speech", "native_direct_stream", "stable_native_prefix"}
         if (not isinstance(pins, dict) or not _QWEN4_PINS <= pins.keys() <= _QWEN4_PINS | optional
                 or not all(_valid_sha256(pins[name]) for name in _QWEN4_PINS)):
             raise ValueError("Qwen4 requires exact native tokenizer and encoder code SHA-256 pins")
@@ -156,6 +156,9 @@ def read_profile(path: Path) -> dict:
             raise ValueError("Qwen4 incremental_speech requires a boolean")
         if type(pins.get("native_direct_stream", False)) is not bool:
             raise ValueError("Qwen4 native_direct_stream requires a boolean")
+        if type(pins.get("stable_native_prefix", False)) is not bool or (
+                pins.get("stable_native_prefix") and not pins.get("native_direct_stream")):
+            raise ValueError("Qwen4 stable_native_prefix requires native direct streaming")
         expert_layers = pins.get("host_expert_layers", 0)
         if type(expert_layers) is not int or expert_layers < 0:
             raise ValueError("Qwen4 host expert layers require a nonnegative integer")
@@ -431,10 +434,33 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
         if result_bindings:
             metadata["tool_result_bindings"] = len(result_bindings)
 
+    warmed_prefix = None
+    if cache_system_prefix and harness_settings is not None and getattr(backplane, "stable_native_prefix", False):
+        import torch
+        from training_suite.models.qwen4_audio_backplane import Qwen4SystemPrefixCache
+        from training_suite.sophon_runtime import _TASK_SPEECH_GUIDANCE, _UPDATE_NAME, _UPDATE_TOOL, _with_system_notice
+
+        print(json.dumps({"status": "models-resident", "phase": "native-system-prefix-warmup"}), flush=True)
+        with PrismPortalTools(harness_settings["url"], harness_settings["token_file"]) as tools:
+            definitions = tools.definitions
+            visible = active_tools(definitions, messages, 1)
+            task_speech = bool(definitions) and speak_tool_prefaces
+            if task_speech and not any(tool["function"]["name"] == _UPDATE_NAME for tool in visible):
+                visible = [*visible, _UPDATE_TOOL]
+            prompt = phosphor_round_prompt(messages, visible, 1)
+            index = 1
+            if task_speech:
+                prompt, index = _with_system_notice(prompt, index, _TASK_SPEECH_GUIDANCE)
+            prompt, visible, _ = backplane.direct_acoustic_prompt(prompt, visible, index)
+            warmed_prefix = Qwen4SystemPrefixCache()
+            with torch.inference_mode():
+                packed = backplane.pack(prompt, tools=visible, cache_system_prefix=True)
+                metadata["native_warmed_prefix_tokens"] = backplane.warm_system_prefix(packed, warmed_prefix)
+
     @contextmanager
     def factory(*, speech_variant=None):
-        prefix_cache = None
-        if cache_system_prefix:
+        prefix_cache = warmed_prefix
+        if cache_system_prefix and prefix_cache is None:
             from training_suite.models.qwen4_audio_backplane import Qwen4SystemPrefixCache
 
             prefix_cache = Qwen4SystemPrefixCache()
@@ -547,8 +573,8 @@ def _load_backplane(profile: dict, load_default):
     options = (model, tokenizer, codec.Qwen4ChatEncoder(tokenizer), codec.parse_assistant_response_ids)
     reasoning_effort = settings.get("reasoning_effort")
     defer_eos = settings.get("defer_eos_in_native_blocks", False)
-    decoding = {key: settings[key] for key in ("sampling", "thinking_budget", "incremental_speech", "native_direct_stream")
-                if key in settings}
+    decoding = {key: settings[key] for key in ("sampling", "thinking_budget", "incremental_speech",
+                                               "native_direct_stream", "stable_native_prefix") if key in settings}
     host_bytes = sum(tensor.nbytes for name, tensor in model.named_parameters() if name in host_tables)
     metadata.update(attention=attention, native_host_ngram_lookup_bytes=host_bytes)
     if reasoning_effort is not None:

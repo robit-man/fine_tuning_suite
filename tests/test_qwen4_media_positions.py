@@ -56,6 +56,12 @@ def test_qwen4_system_prefix_hit_preserves_projected_suffix_and_snapshot():
     assert torch.equal(first.logits, second.logits)
     assert snapshot.state.get_seq_length() == 1024 and snapshot.state.state.item() == 1024
 
+    warmed = Qwen4SystemPrefixCache()
+    assert backplane.warm_system_prefix(Qwen4AudioInput(ids, system_prefix_tokens=1024), warmed) == 1024
+    warm_reply, reused, built = backplane._prefill_with_system_cache(packed, warmed)
+    assert (reused, built) == (1024, 0)
+    assert torch.equal(first.logits, warm_reply.logits)
+
     changed = ids.clone()
     changed[0, 30] = 3
     third, reused, built = backplane._prefill_with_system_cache(

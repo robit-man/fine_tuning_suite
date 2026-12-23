@@ -241,7 +241,7 @@ def main():
         parser.add_argument("--" + name, type=Path)
     parser.add_argument("--partition", choices=("validation", "test"), default="test")
     parser.add_argument("--live", choices=("none", "reviewed", "direct", "stream", "incremental", "private-direct",
-                                           "private", "both", "all"), default="both")
+                                           "private-evidence", "private", "both", "all"), default="both")
     parser.add_argument("--candidate-turn", type=Path)
     parser.add_argument("--gpus", default="1")
     parser.add_argument("--workflow-prefix", default="phosphor-native-checkpoint")
@@ -295,6 +295,8 @@ def main():
             command.append("--stream-incremental")
         if mode == "private-direct":
             command.append("--stream-private-direct")
+        if mode == "private-evidence":
+            command.append("--stream-private-evidence")
         if mode == "private":
             command.append("--stream-private")
         parallel = mode in ("incremental", "private")

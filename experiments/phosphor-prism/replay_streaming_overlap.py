@@ -163,6 +163,7 @@ def main():
     admission.add_argument('--stream-incremental', action='store_true')
     admission.add_argument('--stream-private', action='store_true')
     admission.add_argument('--stream-private-direct', action='store_true')
+    admission.add_argument('--stream-private-evidence', action='store_true')
     parser.add_argument('--playback-prebuffer-ms', type=int, choices=range(0, 2001), metavar='0..2000')
     parser.add_argument('--harness-source', type=Path)
     parser.add_argument('--suite-source', type=Path)
@@ -278,6 +279,8 @@ def main():
                     os.environ['PHOSPHOR_TEST_THINKER_SLOTS'] = '2'
                 elif args.stream_private_direct:
                     os.environ['PHOSPHOR_SPECULATIVE_REPLY_ADMISSION'] = 'stream-private-direct'
+                elif args.stream_private_evidence:
+                    os.environ['PHOSPHOR_SPECULATIVE_REPLY_ADMISSION'] = 'stream-private-evidence'
         (root / 'service.env').write_text('\n'.join(
             line.partition('=')[0] + '=' + shlex.quote(changes[line.partition('=')[0]])
             if line.partition('=')[0] in changes else line for line in original) + '\n')

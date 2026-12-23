@@ -168,6 +168,14 @@ def main():
     parser.add_argument('--suite-source', type=Path)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
+    provenance = {'panel_sha256': hashlib.sha256(args.panel.read_bytes()).hexdigest(),
+                  'gpu': args.gpu, 'context': args.context, 'talker_memory_mib': args.talker_memory_mib,
+                  'cpu_affinity_count': len(os.sched_getaffinity(0)), 'cpu_count': os.cpu_count(),
+                  'omp_num_threads': os.environ.get('OMP_NUM_THREADS'), 'arguments': vars(args)}
+    for name, source in (('harness', args.harness_source), ('suite', args.suite_source)):
+        if source is not None:
+            provenance[name + '_commit'] = subprocess.check_output(['git', '-C', str(source), 'rev-parse', 'HEAD'], text=True).strip()
+    (args.out / 'replay-provenance.json').write_text(json.dumps(provenance, default=str, indent=2) + '\n')
     # The installed runtime uses three fixed loopback ports. Serialize local
     # private replays, including their temporary audio routes, across GPU scopes.
     lock_dir = Path(os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}')

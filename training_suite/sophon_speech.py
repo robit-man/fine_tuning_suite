@@ -394,7 +394,8 @@ class SophonSpeech:
         if cancelled.is_set():
             return
         sentence, language = self._prepare_text(sentence, language)
-        yield from self._stream_frames(sentence, language, cancelled, final_text=final_text, updates=updates)
+        options = {"updates": updates} if updates is not None else {}
+        yield from self._stream_frames(sentence, language, cancelled, final_text=final_text, **options)
 
     def format_verified_integers(self, text: str, language: str, values: set[int]) -> str:
         """Pronounce successful integer results in the final utterance."""

@@ -132,9 +132,10 @@ def main():
               if line.partition('=')[0] in ('tools_python', 'voice_python', 'sources')}
     sources = Path(fields['sources'])
     env = {**os.environ, 'PYTHONPATH': f'{args.harness_source}:{args.suite_source}:' + os.environ.get('PYTHONPATH', ''),
-           'HF_HUB_OFFLINE': '1', 'TRANSFORMERS_OFFLINE': '1', 'OMP_NUM_THREADS': '4',
+           'HF_HUB_OFFLINE': '1', 'TRANSFORMERS_OFFLINE': '1',
            'PHOSPHOR_TRAINING_TRACE_DIR': str(root / 'training-trace'), 'PHOSPHOR_PERSONALITY_ROOT': str(root),
            'S220_SLOTS': '1', 'S220_KVC_WARM': '0', 'S220_AD_GRAPH': '0', 'S220_HIFT_GRAPH': '0', 'S220_PREP_WARM': '0'}
+    model_env = {**env, 'OMP_NUM_THREADS': '4'}
     source, sink = 'prism_overlap_input', 'prism_overlap_output'
     with ExitStack() as stack:
         for name in (source, sink):
@@ -151,7 +152,7 @@ def main():
         speech = launch(stack, ['/eval/speech-to-speech/environments/sophon-32b-e2e/.venv/bin/python', '-m',
                                 'sophon_harness.talker', '--source', str(Path(worker).parent.parent), '--speech-weights',
                                 str(args.runtime / 'weights/voice-components/Phosphor-Prism/speech'), '--port', str(speech_port),
-                                '--memory-mib', '8000', '--voice-state', str(state)], args.out / 'speech.log', env=env)
+                                '--memory-mib', '8000', '--voice-state', str(state)], args.out / 'speech.log', env=model_env)
         managed = args.runtime / 'prism-managed-backend/env.sh'
         native = ['bash', '-c', 'source "$1"; export PYTHONPATH="$2:$3:$PYTHONPATH"; shift 3; exec "$server" "$@"', 'prism',
                   str(managed), str(args.harness_source), str(args.suite_source), '-u', str(args.harness_source / 'scripts/run_prism_backend.py'),
@@ -160,7 +161,7 @@ def main():
                   '--transcript-dir', str(root / 'transcript'), '--cache-system-prefix', '--progressive-speech',
                   '--port', str(decoder_port), '--cuda-memory-limit-mib', str(decoder_mib)]
         model_log = args.out / 'model.log'
-        model = launch(stack, native, model_log, env=env)
+        model = launch(stack, native, model_log, env=model_env)
         wait_for(lambda: subprocess.run(['curl', '-fsS', '--max-time', '1', f'http://127.0.0.1:{speech_port}/health'],
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0, speech, 180)
         wait_for(lambda: '"status": "ready"' in model_log.read_text(errors='replace'), model, 600)

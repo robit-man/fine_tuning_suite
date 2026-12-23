@@ -13,6 +13,7 @@ import wave
 from collections.abc import Iterator
 from concurrent.futures import Future
 from contextlib import closing, contextmanager
+from queue import Empty, SimpleQueue
 from threading import Event
 from typing import Any
 from urllib.parse import urlsplit
@@ -174,6 +175,24 @@ def speakable_sentence(text: str) -> str | None:
             return None
         return sentence
     return None
+
+
+def speakable_prefix(text: str) -> str | None:
+    """Return stable complete words for the original streaming Talker."""
+    text = text.lstrip()
+    boundary = max((match.start() for match in re.finditer(r"\s+", text)), default=0)
+    prefix = text[:boundary].rstrip()
+    if len(MARKUP.sub("", prefix).strip()) < 5:
+        return None
+    # The full utterance normalizer needs context around written numerals.
+    # Keep those spans until a complete sentence or final text is known.
+    if any(char.isdigit() for char in prefix):
+        return speakable_sentence(text)
+    try:
+        validate_speech_text(prefix)
+    except ValueError:
+        return speakable_sentence(text)
+    return prefix
 
 
 def apply_pronunciations(text: str, overrides: Any, *, max_text_chars: int = MAX_TEXT_CHARS) -> str:
@@ -365,6 +384,7 @@ class SophonSpeech:
 
     def continuing_frames(
         self, sentence: str, final_text: Future[str], language: str, *, cancelled: Event,
+        updates: SimpleQueue[str] | None = None,
     ) -> Iterator[bytes | None]:
         """Send a committed sentence and continue the same connection with the final reply.
 
@@ -374,7 +394,7 @@ class SophonSpeech:
         if cancelled.is_set():
             return
         sentence, language = self._prepare_text(sentence, language)
-        yield from self._stream_frames(sentence, language, cancelled, final_text=final_text)
+        yield from self._stream_frames(sentence, language, cancelled, final_text=final_text, updates=updates)
 
     def format_verified_integers(self, text: str, language: str, values: set[int]) -> str:
         """Pronounce successful integer results in the final utterance."""
@@ -407,6 +427,7 @@ class SophonSpeech:
 
     def _stream_frames(
         self, text: str, language: str, cancelled: Event | None, *, final_text: Future[str] | None = None,
+        updates: SimpleQueue[str] | None = None,
     ) -> Iterator[bytes | None]:
         affect, text = split_affect(text)
         deadline = time.monotonic() + self.timeout_s
@@ -416,6 +437,7 @@ class SophonSpeech:
         finished = False
         ended = False
         tail = b""
+        sent_text = text
         with self.connect() as socket:
             start = {"type": "start", "lang": language, "voice": self.voice or f"brand_{language}"}
             pacing = self.segment_pacing
@@ -461,11 +483,25 @@ class SophonSpeech:
                         final_affect, complete = split_affect(complete)
                         if final_affect != affect:
                             raise SophonSpeechError("final affect differs from the committed speech")
-                        if complete != text:
-                            if not complete.startswith(text) or not complete[len(text)].isspace():
+                        if complete != sent_text:
+                            if not complete.startswith(sent_text) or not complete[len(sent_text)].isspace():
                                 raise SophonSpeechError("final speech differs from the committed sentence")
-                            send_text(complete[len(text):].lstrip())
+                            send_text(complete[len(sent_text):].lstrip())
                         finish_input()
+                    elif ready and not ended and updates is not None:
+                        latest = None
+                        while True:
+                            try:
+                                latest = updates.get_nowait()
+                            except Empty:
+                                break
+                        if latest is not None:
+                            complete, _ = self._prepare_text(latest, language)
+                            next_affect, complete = split_affect(complete)
+                            if (next_affect == affect and complete.startswith(sent_text) and complete != sent_text
+                                    and complete[len(sent_text)].isspace()):
+                                send_text(complete[len(sent_text):].lstrip() + " ")
+                                sent_text = complete
                     pacing_ready = "segment_pacing.ready" not in acknowledgements
                     affect_ready = "affect.ready" not in acknowledgements
                     remaining = (deadline if pacing_ready and affect_ready else control_deadline) - time.monotonic()

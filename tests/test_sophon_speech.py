@@ -6,6 +6,7 @@ import json
 import wave
 from concurrent.futures import Future
 from contextlib import contextmanager
+from queue import SimpleQueue
 from threading import Event
 from types import SimpleNamespace
 
@@ -14,7 +15,7 @@ import pytest
 from training_suite.models.audio import DEFAULT_AUDIO_CONTRACT
 from training_suite.models.sophon_components import SCHEMA, SPEECH_FILES, extract_speech_assets
 from training_suite.sophon_segment_pacing import SegmentPacing
-from training_suite.sophon_speech import PCM_TYPE, SophonSpeech, SophonSpeechDeadlineExceeded, SophonSpeechError, create_app
+from training_suite.sophon_speech import PCM_TYPE, SophonSpeech, SophonSpeechDeadlineExceeded, SophonSpeechError, create_app, speakable_prefix
 
 
 class Socket:
@@ -211,6 +212,26 @@ def test_progressive_talker_keeps_one_connection_for_the_first_sentence_and_the_
     assert worker.sockets[0].sent[-2:] == [
         {"type": "text", "t": "The next train arrives at noon."}, {"type": "end"},
     ]
+
+
+def test_incremental_talker_streams_stable_words_before_the_sentence_completes():
+    assert speakable_prefix("The garden is quiet bec") == "The garden is quiet"
+    assert speakable_prefix("The temperature is 12 deg") is None
+    worker = LocalWorker()
+    worker.frames_to_return.insert(2, b"\x00\x30")
+    final_text = Future()
+    updates = SimpleQueue()
+    stream = worker.continuing_frames("The garden", final_text, "en", cancelled=Event(), updates=updates)
+    assert next(stream) == b"\x00\x10"
+    updates.put("The garden is quiet")
+    assert next(stream) == b"\x00\x20"
+    assert worker.sockets[0].sent[-1] == {"type": "text", "t": "is quiet "}
+    final_text.set_result("The garden is quiet this morning.")
+    assert list(stream) == [b"\x00\x30"]
+    assert worker.sockets[0].sent[-2:] == [
+        {"type": "text", "t": "this morning."}, {"type": "end"},
+    ]
+    assert len(worker.sockets) == 1
 
 
 def test_progressive_pacing_requires_worker_confirmation():

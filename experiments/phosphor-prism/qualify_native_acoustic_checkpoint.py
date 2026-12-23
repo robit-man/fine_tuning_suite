@@ -77,7 +77,7 @@ def release_completed_scope(owner):
     return False
 
 
-def run_scoped(args, workflow, output, command, log, ready, *, wanted, floor, total, require, title):
+def run_scoped(args, workflow, output, command, log, ready, *, wanted, floor, total, require, title, expected_duration=900):
     output.mkdir(parents=True, exist_ok=True)
     if require == "case":
         while True:
@@ -92,7 +92,7 @@ def run_scoped(args, workflow, output, command, log, ready, *, wanted, floor, to
             else:
                 break
     index, uuid, memory = scope_fit(args, workflow, wanted, floor, output)
-    coordinate(f"{title} GPU{index} {memory} MiB, owner {workflow}, estimated 15 minutes.")
+    coordinate(f"{title} GPU{index} {memory} MiB, owner {workflow}, estimated {expected_duration / 60:g} minutes.")
     observe("attach", json.dumps({"id": workflow, "workflow": workflow, "type": "jsonl", "path": str(log),
                                   "require": require, "total": total, "kind": "eval", "curriculum": CURRICULUM,
                                   "stage": args.stage, "resources": [f"gpu:{index}", f"lease:{workflow}"], "title": title}))
@@ -108,7 +108,7 @@ def run_scoped(args, workflow, output, command, log, ready, *, wanted, floor, to
     (output / "run-provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
     with log.open("x", buffering=1) as stream:
         process = subprocess.run(["docker", "gpu", "run", "--owner", workflow, "--justification", title,
-                                  "--expected-duration", "900", "--gpu", uuid, "--vram-mib", str(memory),
+                                  "--expected-duration", str(expected_duration), "--gpu", uuid, "--vram-mib", str(memory),
                                   "--ready-command", f"test -f {shlex.quote(str(ready))}", "--ready-timeout", "240",
                                   "--", *actual], stdout=stream, stderr=subprocess.STDOUT)
     released = release_completed_scope(workflow)
@@ -134,12 +134,19 @@ def component_worker(config_path):
     model = Path(values["weights"]) / "backplane/model-q4_k_m.gguf"
     port = str(config["port"])
     address = f"http://127.0.0.1:{port}"
+    device = config.get("device", "cuda")
+    if device not in {"cpu", "cuda"}:
+        raise ValueError("invalid native component device")
+    placement = (["--device", "none", "--mmproj-device", "none", "--gpu-layers", "0", "--no-mmproj-offload",
+                  "--threads", "4", "--threads-batch", "4"] if device == "cpu" else
+                 ["--device", "CUDA0", "--mmproj-device", "CUDA0", "--gpu-layers", "99"])
     command = [values["llama"], "--host", "127.0.0.1", "--port", port, "--model", str(model),
-               "--mmproj", config["projector"], "--device", "CUDA0", "--mmproj-device", "CUDA0", "--gpu-layers", "99",
+               "--mmproj", config["projector"], *placement,
                "--fit", "off", "--flash-attn", "on", "--ctx-size", "8192", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0",
                "--parallel", "1", "--batch-size", "1024", "--ubatch-size", "256", "--alias", "phosphor", "--no-webui"]
     with (output / "server.log").open("x") as stream:
-        server = subprocess.Popen(command, stdout=stream, stderr=subprocess.STDOUT)
+        environment = {**os.environ, "CUDA_VISIBLE_DEVICES": ""} if device == "cpu" else None
+        server = subprocess.Popen(command, stdout=stream, stderr=subprocess.STDOUT, env=environment)
         try:
             def stop(_signum, _frame):
                 raise KeyboardInterrupt
@@ -192,7 +199,7 @@ def main():
     for name in ("checkpoint", "manifest", "panel", "base-projector", "donor-projector", "harness", "runtime", "output"):
         parser.add_argument("--" + name, type=Path)
     parser.add_argument("--partition", choices=("validation", "test"), default="test")
-    parser.add_argument("--live", choices=("none", "reviewed", "direct", "stream", "both", "all"), default="both")
+    parser.add_argument("--live", choices=("none", "reviewed", "direct", "stream", "incremental", "both", "all"), default="both")
     parser.add_argument("--candidate-turn", type=Path)
     parser.add_argument("--gpus", default="1,0,2")
     parser.add_argument("--workflow-prefix", default="phosphor-native-checkpoint")
@@ -242,8 +249,11 @@ def main():
             command.append("--direct-response")
         if mode == "stream":
             command.append("--stream-response")
+        if mode == "incremental":
+            command.append("--stream-incremental")
         run_scoped(args, args.workflow_prefix + "-" + mode, output, command, output / "run.log", output / "ready",
-                   wanted=17000, floor=16000, total=len(json.loads(args.panel.read_text())), require="case",
+                   wanted=20000 if mode == "incremental" else 17000, floor=19000 if mode == "incremental" else 16000,
+                   total=len(json.loads(args.panel.read_text())), require="case",
                    title=f"Native production speaker replay ({mode} admission)")
 
 

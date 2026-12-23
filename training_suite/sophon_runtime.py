@@ -14,7 +14,7 @@ from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import ExitStack, closing
 from dataclasses import dataclass, replace
 from functools import partial
-from queue import Empty, Full, Queue
+from queue import Empty, Full, Queue, SimpleQueue
 from threading import Event, Thread
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
 
@@ -1191,10 +1191,18 @@ class NativeTurnRuntime:
         trace_decode, *, complete_turn=None, prepare_before_commit=False, activity_observer=None,
     ):
         prefix = Future()
+        updates = SimpleQueue() if prepare_before_commit and getattr(self.backplane, "incremental_acoustic_speech", False) else None
+
+        def publish_text(text):
+            if not prefix.done():
+                prefix.set_result(text)
+            elif updates is not None:
+                updates.put(speech_text(text))
+
         executor = resources.enter_context(ThreadPoolExecutor(max_workers=1))
         completion = executor.submit(
             contextvars.copy_context().run, complete_turn or self._complete_turn, history, media, definitions, audio_index, max_new_tokens, cancel,
-            on_speech_prefix=prefix.set_result, trace_decode=trace_decode,
+            on_speech_prefix=publish_text, trace_decode=trace_decode,
         )
 
         def stop_pending_decode():
@@ -1227,7 +1235,8 @@ class NativeTurnRuntime:
                 if activity_observer is not None:
                     activity_observer(event="speculative_speech_pcm")
             held = _HeldSpeech(text, lambda stop: self._speech_events(
-                self.speech.continuing_frames(text, final_text, language, cancelled=stop), stop), cancel, notify,
+                self.speech.continuing_frames(text, final_text, language, cancelled=stop,
+                                               **({"updates": updates} if updates is not None else {})), stop), cancel, notify,
                 final_text=final_text)
             resources.callback(held.close)
             frames = resources.enter_context(closing(held.frames(poll=True)))

@@ -422,6 +422,7 @@ def _validation_loss(
     batches: int,
     objective_losses: dict[str, float] | None = None,
     group_native_decisions: bool = False,
+    on_batch=None,
 ) -> float:
     import torch
 
@@ -436,6 +437,8 @@ def _validation_loss(
                              selective_logits=record.get("objective") in {"native_acoustic_turn", "native_floor_decision"})
         value = float(result.loss.detach().cpu())
         losses.append(value)
+        if on_batch is not None:
+            on_batch(len(losses), value)
         if objective_losses is not None:
             objective = record.get("objective", "media_perception")
             if group_native_decisions and objective == "native_acoustic_turn":
@@ -586,6 +589,19 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
         print(json.dumps({"event": "native_prefix_cache_verification", **cache_verification}), flush=True)
         adapter.language_model.train()
 
+    def validation_progress(step):
+        path = destination / f"validation-{step:06d}.jsonl"
+        total = len(validation_records)
+        started = time.monotonic()
+
+        def report(done, loss=None):
+            with path.open("a", buffering=1) as stream:
+                stream.write(json.dumps({"step": step, "done": done, "total": total,
+                                         "loss": loss, "elapsed_s": time.monotonic() - started}) + "\n")
+
+        report(0)
+        return report
+
     initial_objectives: dict[str, float] = {}
     initial_validation = _validation_loss(
         adapter,
@@ -595,6 +611,7 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
         batches=config.validation_batches,
         objective_losses=initial_objectives,
         group_native_decisions=config.balanced_validation,
+        on_batch=validation_progress(0),
     )
     best_validation = initial_validation
     best_selection = 1.0 if config.balanced_validation else best_validation
@@ -693,6 +710,7 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
                 batches=config.validation_batches,
                 objective_losses=objective_losses,
                 group_native_decisions=config.balanced_validation,
+                on_batch=validation_progress(step),
             )
             if not math.isfinite(validation):
                 raise RuntimeError(f"non-finite validation loss at step {step}")

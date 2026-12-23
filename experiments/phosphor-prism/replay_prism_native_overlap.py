@@ -101,6 +101,8 @@ def main():
     parser.add_argument('--gpu', required=True)
     parser.add_argument('--scope-mib', type=int, required=True)
     parser.add_argument('--candidate-turn', type=Path)
+    parser.add_argument('--incremental-speech', action='store_true')
+    parser.add_argument('--native-direct-stream', action='store_true')
     args = parser.parse_args()
     if os.environ.get('CUDA_VISIBLE_DEVICES') != args.gpu:
         raise ValueError('native Prism replay requires the exact broker GPU scope')
@@ -110,6 +112,10 @@ def main():
     state = root / 'state'
     state.mkdir(mode=0o700)
     profile = json.loads(args.profile.read_text())
+    if args.incremental_speech or args.native_direct_stream:
+        profile['qwen4']['incremental_speech'] = True
+    if args.native_direct_stream:
+        profile['qwen4']['native_direct_stream'] = True
     decoder_mib = args.scope_mib - 9000
     size_plan = plan(profile, decoder_mib, 6500)
     portal_port, decoder_port, speech_port = free_ports(3)

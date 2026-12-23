@@ -1191,7 +1191,7 @@ class NativeTurnRuntime:
         trace_decode, *, complete_turn=None, prepare_before_commit=False, activity_observer=None,
     ):
         prefix = Future()
-        updates = SimpleQueue() if prepare_before_commit and getattr(self.backplane, "incremental_acoustic_speech", False) else None
+        updates = SimpleQueue() if getattr(self.backplane, "incremental_acoustic_speech", False) else None
         approval = Future() if prepare_before_commit and getattr(self.backplane, "private_acoustic_prefix_approval", False) else None
 
         def publish_text(text):
@@ -1204,11 +1204,15 @@ class NativeTurnRuntime:
             if not approval.done():
                 approval.set_result(True)
 
+        options = {"on_speech_approved": approve_text} if approval is not None else {}
+        if prepare_before_commit and self.system_prefix_cache is not None and getattr(
+                self.backplane, "direct_acoustic_system_prefix_cache", False):
+            options["system_prefix_cache"] = self.system_prefix_cache
         executor = resources.enter_context(ThreadPoolExecutor(max_workers=1))
         completion = executor.submit(
             contextvars.copy_context().run, complete_turn or self._complete_turn, history, media, definitions, audio_index, max_new_tokens, cancel,
             on_speech_prefix=publish_text, trace_decode=trace_decode,
-            **({"on_speech_approved": approve_text} if approval is not None else {}),
+            **options,
         )
 
         def stop_pending_decode():
@@ -1248,7 +1252,8 @@ class NativeTurnRuntime:
             frames = resources.enter_context(closing(held.frames(poll=True)))
         else:
             frames = resources.enter_context(closing(self._speech_events(
-                self.speech.continuing_frames(speech_text(prefix.result()), final_text, language, cancelled=cancel), cancel,
+                self.speech.continuing_frames(speech_text(prefix.result()), final_text, language, cancelled=cancel,
+                                              **({"updates": updates} if updates is not None else {})), cancel,
             )))
         if release is not None and (not release() or cancel.is_set()):
             cancel.set()

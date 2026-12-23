@@ -136,7 +136,7 @@ def read_profile(path: Path) -> dict:
                     "host_expert_cache_mib",
                     *_QWEN4_INT8_KERNEL_FLAGS, *_QWEN4_BF16_KERNEL_FLAGS,
                     "adapter", "reasoning_effort", "defer_eos_in_native_blocks", "attention",
-                    "sampling", "thinking_budget"}
+                    "sampling", "thinking_budget", "incremental_speech", "native_direct_stream"}
         if (not isinstance(pins, dict) or not _QWEN4_PINS <= pins.keys() <= _QWEN4_PINS | optional
                 or not all(_valid_sha256(pins[name]) for name in _QWEN4_PINS)):
             raise ValueError("Qwen4 requires exact native tokenizer and encoder code SHA-256 pins")
@@ -152,6 +152,10 @@ def read_profile(path: Path) -> dict:
             raise ValueError("Qwen4 thinking_budget must be a positive integer below max_new_tokens")
         if type(pins.get("defer_eos_in_native_blocks", False)) is not bool:
             raise ValueError("Qwen4 defer_eos_in_native_blocks requires a boolean")
+        if type(pins.get("incremental_speech", False)) is not bool:
+            raise ValueError("Qwen4 incremental_speech requires a boolean")
+        if type(pins.get("native_direct_stream", False)) is not bool:
+            raise ValueError("Qwen4 native_direct_stream requires a boolean")
         expert_layers = pins.get("host_expert_layers", 0)
         if type(expert_layers) is not int or expert_layers < 0:
             raise ValueError("Qwen4 host expert layers require a nonnegative integer")
@@ -543,7 +547,8 @@ def _load_backplane(profile: dict, load_default):
     options = (model, tokenizer, codec.Qwen4ChatEncoder(tokenizer), codec.parse_assistant_response_ids)
     reasoning_effort = settings.get("reasoning_effort")
     defer_eos = settings.get("defer_eos_in_native_blocks", False)
-    decoding = {key: settings[key] for key in ("sampling", "thinking_budget") if key in settings}
+    decoding = {key: settings[key] for key in ("sampling", "thinking_budget", "incremental_speech", "native_direct_stream")
+                if key in settings}
     host_bytes = sum(tensor.nbytes for name, tensor in model.named_parameters() if name in host_tables)
     metadata.update(attention=attention, native_host_ngram_lookup_bytes=host_bytes)
     if reasoning_effort is not None:

@@ -363,12 +363,21 @@ class Qwen4AudioBackplane:
     def __init__(self, model, tokenizer, encoder, parse_assistant_ids, *,
                  think: bool | None = None, reasoning_effort: str | None = None,
                  defer_eos_in_native_blocks: bool = False, sampling: dict | None = None,
-                 thinking_budget: int | None = None):
+                 thinking_budget: int | None = None, incremental_speech: bool = False,
+                 native_direct_stream: bool = False):
         config = model.config
         self.sampling = validate_sampling(sampling)
         if thinking_budget is not None and (type(thinking_budget) is not int or thinking_budget < 1):
             raise ValueError("Qwen4 thinking_budget must be a positive integer")
         self.thinking_budget = thinking_budget
+        if type(incremental_speech) is not bool:
+            raise ValueError("Qwen4 incremental speech requires a boolean")
+        self.incremental_acoustic_speech = incremental_speech
+        if type(native_direct_stream) is not bool:
+            raise ValueError("Qwen4 native direct streaming requires a boolean")
+        self.direct_acoustic_streaming = native_direct_stream
+        self.private_acoustic_prefix_approval = native_direct_stream
+        self.direct_acoustic_system_prefix_cache = True
         if config.model_type != "qwen4_moe_text" or not config.ple_layer_ids:
             raise ValueError("Qwen4 acoustic input requires the native PLE-enabled text MoE")
         self.signature = BackplaneSignature(config.model_type, config.hidden_size, config.max_position_embeddings, "model-owned")
@@ -764,6 +773,47 @@ class Qwen4AudioBackplane:
                                                room_context=bool(data["recent_unaddressed_room_speech"]))
         return "elsewhere" if grounded else "ambiguous"
 
+    def complete_direct_acoustic_turn(self, history, media, tools, audio_index, max_new_tokens, cancelled, *,
+                                      on_speech_prefix=None, on_speech_approved=None, trace_decode=None,
+                                      system_prefix_cache=None):
+        """Prepare a model-owned native acoustic reply or action under the commit fence."""
+        from sophon_harness.conversation_recovery import (
+            CONTROL_GUIDANCE, CONTROL_TOOL, control_present, copied_caller_reply, prefixed_caller_reply,
+            repeated_reply_span, resolve_disposition,
+        )
+        from training_suite.models.native_turn import validate_visible_turn
+        from training_suite.sophon_runtime import _with_system_notice
+
+        prompt, index = _with_system_notice(history, audio_index, CONTROL_GUIDANCE)
+        definitions = list(tools)
+        if not control_present(definitions):
+            definitions.append(CONTROL_TOOL)
+        published = ""
+
+        def prepare(text):
+            nonlocal published
+            on_speech_prefix(text)
+            published = text
+
+        turn = self.complete_turn(prompt, media=media, tools=definitions, audio_index=index,
+                                  max_new_tokens=max_new_tokens, cancelled=cancelled,
+                                  on_speech_prefix=prepare if on_speech_prefix is not None else None,
+                                  trace_decode=trace_decode, system_prefix_cache=system_prefix_cache)
+        if turn is None or cancelled.is_set():
+            return None
+        turn = resolve_disposition(validate_visible_turn(turn))
+        if turn.calls or turn.disposition == "ignored":
+            return turn
+        caller = getattr(media, "transcript_evidence", None) or getattr(media, "user_text", None)
+        if not turn.text or (turn.disposition != "repeat" and (
+                copied_caller_reply(turn.text, caller) or prefixed_caller_reply(turn.text, caller)
+                or repeated_reply_span(turn.text))):
+            return None
+        if on_speech_approved is not None and published and (turn.text == published or (
+                turn.text.startswith(published) and turn.text[len(published):len(published) + 1].isspace())):
+            on_speech_approved()
+        return turn
+
     def complete_turn(
         self, messages, *, media=None, tools=None, audio_index=None, max_new_tokens: int, cancelled: Event,
         on_speech_prefix=None, trace_decode=None, system_prefix_cache=None,
@@ -781,10 +831,16 @@ class Qwen4AudioBackplane:
         def trace(timing):
             trace_decode({"pack_started_ns": pack_started_ns, **timing})
 
+        published = ""
+
         def observe(tokens):
-            if sentence := self._speakable_sentence(tokens):
-                on_speech_prefix(sentence)
-                return True
+            nonlocal published
+            incremental = getattr(self, "incremental_acoustic_speech", False)
+            if sentence := self._speakable_sentence(tokens, incremental=incremental):
+                if not published or (sentence.startswith(published) and sentence[len(published):len(published) + 1].isspace()):
+                    on_speech_prefix(sentence)
+                    published = sentence
+                return not incremental
             return False
 
         options = {"observe": observe} if on_speech_prefix is not None else {}
@@ -817,9 +873,9 @@ class Qwen4AudioBackplane:
             raise NativeAssistantFormatError("native assistant reply did not match its response format") from exc
         return NativeAssistantTurn((decoded["content"] or "").strip(), calls)
 
-    def _speakable_sentence(self, tokens):
+    def _speakable_sentence(self, tokens, *, incremental=False):
         """Use the original assistant codec before considering any public prefix."""
-        from training_suite.sophon_speech import speakable_sentence
+        from training_suite.sophon_speech import speakable_prefix, speakable_sentence
 
         try:
             decoded = self.parse_assistant_ids(tokens, self.tokenizer)
@@ -828,7 +884,8 @@ class Qwen4AudioBackplane:
             return None
         if decoded["tool_calls"]:
             return None
-        return speakable_sentence(decoded["content"] or "")
+        select = speakable_prefix if incremental else speakable_sentence
+        return select(decoded["content"] or "")
 
 
 _SAMPLING_KEYS = {"temperature", "top_p", "top_k", "repetition_penalty", "seed"}

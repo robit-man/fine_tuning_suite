@@ -78,6 +78,66 @@ def test_progressive_prefix_never_begins_a_second_unfinished_talker_segment(visi
     assert backplane._speakable_sentence([]) == expected
 
 
+def test_native_qwen4_incremental_words_continue_until_final_decode():
+    backplane = object.__new__(Qwen4AudioBackplane)
+    backplane.thinking_budget = backplane.sampling = None
+    backplane.incremental_acoustic_speech = True
+    backplane.tokenizer = SimpleNamespace(decode=lambda *_args, **_options: "The garden is quiet.")
+    backplane.pack = lambda *_args, **_options: None
+    partial = {1: "The gard", 2: "The garden ", 3: "The garden is ", 4: "The garden is quiet."}
+    backplane.parse_assistant_ids = lambda tokens, _: {"content": partial[tokens[-1]], "tool_calls": []}
+
+    def generate(_packed, *, observe, **_options):
+        for index in range(1, 5):
+            assert observe(list(range(1, index + 1))) is False
+        return [1, 2, 3, 4], True
+
+    backplane.generate_token_ids = generate
+    published = []
+    turn = backplane.complete_turn([{"role": "user", "content": "Describe the garden."}], max_new_tokens=8,
+                                   cancelled=Event(), on_speech_prefix=published.append)
+    assert published == ["The garden", "The garden is"]
+    assert turn.text == "The garden is quiet."
+
+
+@pytest.mark.parametrize("decision", ["reply", "tool", "ignore", "echo"])
+def test_qwen4_private_direct_completion_keeps_disposition_and_native_actions(decision):
+    from training_suite.models.native_turn import NativeAssistantTurn, NativeToolCall
+
+    backplane = object.__new__(Qwen4AudioBackplane)
+    prepared, approved = [], []
+    tool = {"type": "function", "function": {"name": "inspect", "parameters": {"type": "object"}}}
+    caller = "Could you describe the garden?"
+    def complete(prompt, *, media, tools, audio_index, on_speech_prefix, **_options):
+        assert audio_index == 1 and "participant in a live conversation" in prompt[0]["content"]
+        assert tool in tools and any(entry["function"]["name"] == "conversation_disposition" for entry in tools)
+        if decision == "tool":
+            return NativeAssistantTurn("", (NativeToolCall("call", "inspect", {}),))
+        if decision == "ignore":
+            return NativeAssistantTurn("", (NativeToolCall("control", "conversation_disposition", {"action": "ignore"}),))
+        if decision == "echo":
+            on_speech_prefix("Could you describe")
+            return NativeAssistantTurn(caller, ())
+        on_speech_prefix("The garden")
+        return NativeAssistantTurn("The garden is quiet.", ())
+
+    backplane.complete_turn = complete
+    turn = backplane.complete_direct_acoustic_turn([{"role": "system", "content": "Speak naturally."},
+                                                   {"role": "user", "content": ""}],
+                                                  SimpleNamespace(transcript_evidence=caller), [tool], 1, 32, Event(),
+                                                  on_speech_prefix=prepared.append,
+                                                  on_speech_approved=lambda: approved.append(True))
+    assert approved == ([True] if decision == "reply" else [])
+    if decision == "echo":
+        assert turn is None
+    elif decision == "tool":
+        assert turn.calls[0].name == "inspect"
+    elif decision == "ignore":
+        assert turn.disposition == "ignored"
+    else:
+        assert turn.text == "The garden is quiet."
+
+
 def test_qwen4_classifies_a_completed_invalid_native_block_for_recovery():
     backplane = object.__new__(Qwen4AudioBackplane)
     backplane.thinking_budget = backplane.sampling = None

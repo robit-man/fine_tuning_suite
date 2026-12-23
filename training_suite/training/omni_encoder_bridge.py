@@ -92,6 +92,24 @@ class Qwen3AFinalProjectorConfig:
         }
 
 
+@dataclass(frozen=True)
+class Qwen3ATwoLayerProjectorConfig(Qwen3AFinalProjectorConfig):
+    input_width: int
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.input_width <= 0:
+            raise ValueError("input_width must be positive")
+
+    @property
+    def trainable_parameters(self) -> int:
+        return super().trainable_parameters + self.input_width * self.source_width + self.source_width
+
+    def to_dict(self) -> dict[str, Any]:
+        return {**super().to_dict(), "architecture": "qwen3a-two-layer-projector",
+                "gguf_input_weight": "mm.a.mlp.1.weight", "gguf_input_bias": "mm.a.mlp.1.bias"}
+
+
 def build_bridge_manifest(
     *,
     text_config: dict[str, Any],
@@ -393,19 +411,45 @@ if nn is not None:
             )
 
 
-    def capture_audio_final_projector_input(
+    class Qwen3ATwoLayerProjectorBridge(Qwen3AFinalProjectorBridge):
+        """Train both native Qwen3A projection layers without changing the frozen tower."""
+
+        def __init__(self, config: Qwen3ATwoLayerProjectorConfig):
+            super().__init__(config)
+            self.input_projection = nn.Linear(config.input_width, config.source_width)
+
+        def forward(self, features, feature_attention_mask=None):
+            intermediate = torch.nn.functional.gelu(self.input_projection(features))
+            return super().forward(intermediate, feature_attention_mask)
+
+        @classmethod
+        def from_final_projection(cls, bridge, pretrained_input_projection):
+            config = Qwen3ATwoLayerProjectorConfig(
+                source_width=bridge.config.source_width, target_width=bridge.config.target_width,
+                input_width=pretrained_input_projection.in_features,
+            )
+            parameter = bridge.projection.weight
+            result = cls(config).to(device=parameter.device, dtype=parameter.dtype)
+            result.projection.load_state_dict(bridge.projection.state_dict(), strict=True)
+            result.input_projection.load_state_dict(pretrained_input_projection.state_dict(), strict=True)
+            return result
+
+
+    def capture_audio_projector_input(
         encoder,
         *,
         input_features,
         feature_lens,
+        pre_proj1=False,
     ):
-        """Run the frozen audio tower and capture the tensor entering ``proj2``."""
+        """Run the frozen audio tower and capture the input to either native projection."""
         captured = []
 
         def capture(_module, args):
             captured.append(args[0])
 
-        handle = encoder.proj2.register_forward_pre_hook(capture)
+        projector = encoder.proj1 if pre_proj1 else encoder.proj2
+        handle = projector.register_forward_pre_hook(capture)
         try:
             encoder(
                 input_features=input_features,
@@ -415,8 +459,12 @@ if nn is not None:
         finally:
             handle.remove()
         if len(captured) != 1:
-            raise RuntimeError("audio encoder did not execute its final projector exactly once")
+            raise RuntimeError("audio encoder did not execute its selected projector exactly once")
         return captured[0]
+
+
+    def capture_audio_final_projector_input(encoder, *, input_features, feature_lens):
+        return capture_audio_projector_input(encoder, input_features=input_features, feature_lens=feature_lens)
 
 
     def omni_audio_output_lengths(frame_lengths):
@@ -607,7 +655,13 @@ if nn is not None:
             raise ValueError("unsupported encoder bridge checkpoint schema")
         raw_config = payload["bridge"]
         architecture = raw_config.get("architecture")
-        if architecture == "qwen3a-final-projector":
+        if architecture == "qwen3a-two-layer-projector":
+            config = Qwen3ATwoLayerProjectorConfig(
+                source_width=int(raw_config["source_width"]), target_width=int(raw_config["target_width"]),
+                input_width=int(raw_config["input_width"]),
+            )
+            bridge = Qwen3ATwoLayerProjectorBridge(config).to(device=device)
+        elif architecture == "qwen3a-final-projector":
             config = Qwen3AFinalProjectorConfig(
                 source_width=int(raw_config["source_width"]),
                 target_width=int(raw_config["target_width"]),
@@ -719,10 +773,11 @@ if nn is not None:
                     input_features,
                     feature_attention_mask,
                 )
-                return capture_audio_final_projector_input(
+                return capture_audio_projector_input(
                     self.omni_audio_encoder,
                     input_features=packed_features,
                     feature_lens=packed_lengths,
+                    pre_proj1=isinstance(self.bridge, Qwen3ATwoLayerProjectorBridge),
                 )
             if hasattr(self.omni_audio_encoder, "get_audio_features"):
                 return self.omni_audio_encoder.get_audio_features(
@@ -901,6 +956,10 @@ else:
     class Qwen3AFinalProjectorBridge:  # pragma: no cover
         def __init__(self, *_args, **_kwargs) -> None:
             _require_torch()
+
+
+    class Qwen3ATwoLayerProjectorBridge(Qwen3AFinalProjectorBridge):  # pragma: no cover
+        pass
 
 
     load_bridge_checkpoint = _torch_only

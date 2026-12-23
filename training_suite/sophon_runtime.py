@@ -171,11 +171,13 @@ class _HeldSpeech:
         finally:
             self._put(self._END)
 
-    def frames(self):
+    def frames(self, *, poll=False):
         while not self.cancelled.is_set() and not self.parent_cancelled.is_set():
             try:
                 value = self.queue.get(timeout=.05)
             except Empty:
+                if poll:
+                    yield None
                 continue
             if value is self._END:
                 return
@@ -486,14 +488,29 @@ class NativeTurnRuntime:
                         held_speech.close()
                         held_speech = None
 
-                if conversation_disposition and media is not None and (round_index == 0 or not self.progressive_speech):
-                    turn = yield from self._complete_conversation_turn(
+                def complete_conversation():
+                    return self._complete_conversation_turn(
                         prompt, media, visible, prompt_audio_index, max_new_tokens, cancel, trace_round,
                         activity_observer, continued_task=round_index > 0, failed_calls=failed_calls,
                         acknowledge=task_speech and round_index == 0, release=release, language=language,
                         public_speech_rendered=public_speech_rendered,
                         prepare_private_speech=prepare_private_speech, discard_private_speech=discard_private_speech,
                     )
+
+                stream_acoustic = getattr(self.backplane, "complete_direct_acoustic_turn", None)
+                if (round_index == 0 and conversation_disposition and media is not None and speak
+                        and getattr(self.backplane, "direct_acoustic_streaming", False)
+                        and not self._recent_room_speech and callable(stream_acoustic)
+                        and callable(getattr(self.speech, "continuing_frames", None))):
+                    turn, continuing = yield from self._complete_with_speech_prefix(
+                        prompt, media, visible, prompt_audio_index, max_new_tokens, cancel, language, release, resources,
+                        speech_text, trace_round, complete_turn=stream_acoustic, prepare_before_commit=True,
+                        activity_observer=activity_observer,
+                    )
+                    if turn is None and not cancel.is_set():
+                        turn = yield from complete_conversation()
+                elif conversation_disposition and media is not None and (round_index == 0 or not self.progressive_speech):
+                    turn = yield from complete_conversation()
                 elif (self.progressive_speech and speak and language == "en"
                         and (not defer_tool_speech or not definitions)):
                     turn, continuing = yield from self._complete_with_speech_prefix(
@@ -692,7 +709,7 @@ class NativeTurnRuntime:
             if cancel.is_set() or (not acoustic and (not isinstance(caller, str) or not caller.strip())):
                 return None
             review_options = {}
-            if capability_review and draft is not None:
+            if capability_review:
                 review_options["available_tools"] = tuple(tool["function"]["name"] for tool in definitions)
             if recognition_review := getattr(media, "recognition_review", None):
                 review_options["recognition_review"] = recognition_review
@@ -1171,12 +1188,12 @@ class NativeTurnRuntime:
 
     def _complete_with_speech_prefix(
         self, history, media, definitions, audio_index, max_new_tokens, cancel, language, release, resources, speech_text,
-        trace_decode,
+        trace_decode, *, complete_turn=None, prepare_before_commit=False, activity_observer=None,
     ):
         prefix = Future()
         executor = resources.enter_context(ThreadPoolExecutor(max_workers=1))
         completion = executor.submit(
-            contextvars.copy_context().run, self._complete_turn, history, media, definitions, audio_index, max_new_tokens, cancel,
+            contextvars.copy_context().run, complete_turn or self._complete_turn, history, media, definitions, audio_index, max_new_tokens, cancel,
             on_speech_prefix=prefix.set_result, trace_decode=trace_decode,
         )
 
@@ -1184,24 +1201,61 @@ class NativeTurnRuntime:
             if not completion.done():
                 cancel.set()
 
+        def resolved_turn():
+            try:
+                return completion.result()
+            except (NativeAssistantFormatError, ValueError, RuntimeError) as error:
+                if not prepare_before_commit:
+                    raise
+                if activity_observer is not None:
+                    activity_observer(event="speculative_stream_recovery", error_type=type(error).__name__)
+                return None
+
         resources.callback(stop_pending_decode)
         wait((prefix, completion), return_when=FIRST_COMPLETED)
         if completion.done() or cancel.is_set():
-            return completion.result(), None
-        if release is not None and (not release() or cancel.is_set()):
-            return None, None
+            return resolved_turn(), None
+        if not prepare_before_commit and release is not None:
+            if not release() or cancel.is_set():
+                cancel.set()
+                return None, None
+            release = None
         final_text = Future()
-        frames = resources.enter_context(closing(self._speech_events(
-            self.speech.continuing_frames(speech_text(prefix.result()), final_text, language, cancelled=cancel), cancel,
-        )))
+        if prepare_before_commit:
+            text = speech_text(prefix.result())
+            def notify():
+                if activity_observer is not None:
+                    activity_observer(event="speculative_speech_pcm")
+            held = _HeldSpeech(text, lambda stop: self._speech_events(
+                self.speech.continuing_frames(text, final_text, language, cancelled=stop), stop), cancel, notify,
+                final_text=final_text)
+            resources.callback(held.close)
+            frames = resources.enter_context(closing(held.frames(poll=True)))
+        else:
+            frames = resources.enter_context(closing(self._speech_events(
+                self.speech.continuing_frames(speech_text(prefix.result()), final_text, language, cancelled=cancel), cancel,
+            )))
+        if release is not None and (not release() or cancel.is_set()):
+            cancel.set()
+            return None, None
+        released_pcm = False
         while not completion.done() and not cancel.is_set():
             try:
                 frame = next(frames)
             except StopIteration:
                 break
             if frame is not None:
+                released_pcm |= isinstance(frame, NativeSpeechFrame) and bool(frame.pcm)
                 yield frame
-        return completion.result(), (final_text, frames)
+        turn = resolved_turn()
+        if prepare_before_commit and turn is None:
+            held.close()
+            frames.close()
+            if released_pcm and not cancel.is_set():
+                yield NativeSpeechFailure("Native streamed reply ended before completing; recovering the addressed turn.",
+                                         error_type="incomplete_native_stream")
+            return None, None
+        return turn, (final_text, frames)
 
     def _complete_turn(self, history, media, definitions, audio_index, max_new_tokens, cancel, *,
                        on_speech_prefix=None, trace_decode=None):

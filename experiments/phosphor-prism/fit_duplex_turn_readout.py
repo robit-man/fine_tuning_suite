@@ -112,9 +112,8 @@ def metrics(probs, labels, threshold):
     return result
 
 
-def causal_schedule(probabilities, labels, dataset, limit=0.):
+def causal_schedule(probabilities, labels, dataset, limit=0., delays=(200, 350, 500, 800)):
     """Calibrate monotone release thresholds under an event-level premature-release budget."""
-    delays = (200, 350, 500, 800)
     observed = np.array([row.get("checkpoint_delay_ms", 200) for row, *_ in dataset.examples])
     buckets = np.clip(np.searchsorted(delays, observed + 10, side="right") - 1, 0, len(delays) - 1)
     holds = labels != 1
@@ -203,11 +202,14 @@ def main():
     parser.add_argument("--teacher-weight", type=float, default=1.)
     parser.add_argument("--architecture", choices=("DuplexTurnReadout", "DuplexPooledReadout"), default="DuplexTurnReadout")
     parser.add_argument("--causal-schedule", action="store_true")
+    parser.add_argument("--causal-checkpoints", type=int, nargs="+", default=[200, 350, 500, 800])
     parser.add_argument("--native-projector-sha256")
     args = parser.parse_args()
     calibration_limit = args.false_release_limit if args.calibration_release_limit is None else args.calibration_release_limit
     if not 0 <= calibration_limit <= args.false_release_limit:
         parser.error("calibration budget must fit the registered false-release gate")
+    if args.causal_checkpoints[0] != 200 or any(a >= b for a, b in zip(args.causal_checkpoints, args.causal_checkpoints[1:])):
+        parser.error("causal checkpoints must increase from 200 milliseconds")
     torch.set_num_threads(args.threads)
     torch.manual_seed(42)
     train, calibration = Prefixes(args.train, "train"), Prefixes(args.calibration, "calibration")
@@ -238,7 +240,8 @@ def main():
         scores = metrics(event_probs, event_labels, cutoff)
         schedule = None
         if args.causal_schedule:
-            schedule, scores = causal_schedule(probs, labels, calibration, args.calibration_release_limit or 0.)
+            schedule, scores = causal_schedule(probs, labels, calibration, args.calibration_release_limit or 0.,
+                                               args.causal_checkpoints)
         # Choose only on calibration data, retaining the existing false-release gate.
         divergence = float(np.sum(teacher * (np.log(np.maximum(teacher, 1e-9)) - np.log(np.maximum(probs, 1e-9))), axis=1).mean())
         release_delay = scores["handoff"].get("earliest_release_p50_ms")

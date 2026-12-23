@@ -636,6 +636,114 @@ def test_speculative_pcm_is_prepared_privately_and_release_remains_fenced(commit
         assert result == []
 
 
+def test_initial_acoustic_admission_sees_actual_capabilities():
+    import json
+    pytest.importorskip("sophon_harness.conversation_recovery")
+    media = SimpleNamespace(user_text="Explain how clouds form.", admission_pcm=bytes(640),
+                            admitted_public_reply=None, speculative_reply_verified=False)
+    answer = "Clouds form when water vapor condenses."
+
+    class Backplane:
+        prefer_acoustic_conversation_intent = True
+        structured_conversation_intent = True
+        review_capability_completion = True
+
+        def classify_conversation_audio(self, messages, choices, **_options):
+            evidence = json.loads(messages[-1]["content"])
+            assert evidence["available_tool_interfaces"] == ["weather"]
+            media.admitted_public_reply = answer
+            media.speculative_reply_verified = True
+            return "respond"
+
+        def complete_turn(self, *_args, **_options):
+            pytest.fail("already admitted reply must not re-run native generation")
+
+    runtime = NativeTurnRuntime(Backplane(), None)
+    result = list(runtime.run_committed_turn([{"role": "user", "content": media.user_text}], media=media,
+                    tools=_DEFINITIONS, dispatch=lambda *_: pytest.fail("unexpected tool action"), speak=False,
+                    conversation_disposition=True))
+    assert result == [NativeAssistantTurn(answer, ())]
+
+
+@pytest.mark.parametrize("commit_allowed", [True, False])
+def test_native_direct_stream_prepares_pcm_before_commit_and_continues_same_connection(commit_allowed):
+    from concurrent.futures import TimeoutError
+    prefix, answer = "The kettle is warm.", "The kettle is warm. The tea is ready."
+    rendered, heard = Event(), Event()
+    cancel = Event()
+    first, second = bytes([1, 0]) * 320, bytes([2, 0]) * 320
+
+    class Backplane:
+        direct_acoustic_streaming = True
+
+        def complete_direct_acoustic_turn(self, *_args, on_speech_prefix, **_options):
+            on_speech_prefix(prefix)
+            while not cancel.is_set() and not heard.wait(.01):
+                pass
+            return None if cancel.is_set() else NativeAssistantTurn(answer, ())
+
+    class Speech:
+        def continuing_frames(self, text, final_text, _language, *, cancelled):
+            assert text == prefix
+            rendered.set()
+            yield first
+            while not cancelled.is_set():
+                try:
+                    assert final_text.result(timeout=.05) == answer
+                    yield second
+                    return
+                except TimeoutError:
+                    yield None
+
+    def commit():
+        assert rendered.wait(2), "original-style private audio must be prepared before commit"
+        return commit_allowed
+
+    runtime = NativeTurnRuntime(Backplane(), Speech())
+    events = []
+    for event in runtime.run_committed_turn([{"role": "user", "content": "Describe the kitchen."}], media=object(),
+                                            conversation_disposition=True, await_commit=commit, cancelled=cancel):
+        events.append(event)
+        if isinstance(event, NativeSpeechFrame) and event.pcm == first:
+            heard.set()
+    if commit_allowed:
+        assert events == [NativeSpeechFrame(first), NativeAssistantTurn(answer, ()), NativeSpeechFrame(second)]
+    else:
+        assert events == []
+
+
+def test_invalid_direct_acoustic_stream_recovers_through_reviewed_turn():
+    answer = "Clouds form from condensed water vapor."
+    media = SimpleNamespace(user_text="How do clouds form?", admission_pcm=bytes(640),
+                            admitted_public_reply=None, speculative_reply_verified=False)
+    pcm = bytes([1, 0]) * 320
+
+    class Backplane:
+        direct_acoustic_streaming = True
+        prefer_acoustic_conversation_intent = True
+
+        def complete_direct_acoustic_turn(self, *_args, **_options):
+            return None
+
+        def classify_conversation_audio(self, *_args, **_options):
+            media.admitted_public_reply = answer
+            media.speculative_reply_verified = True
+            return "respond"
+
+    class Speech:
+        def continuing_frames(self, *_args, **_options):
+            pytest.fail("no usable private prefix")
+
+        def frames(self, text, _language, **_options):
+            assert text == answer
+            yield pcm
+
+    runtime = NativeTurnRuntime(Backplane(), Speech())
+    events = list(runtime.run_committed_turn([{"role": "user", "content": media.user_text}], media=media,
+                  conversation_disposition=True, await_commit=lambda: True))
+    assert events == [NativeAssistantTurn(answer, ()), NativeSpeechFrame(pcm)]
+
+
 def test_private_streamed_sentence_continues_approved_full_reply():
     pytest.importorskip("sophon_harness.conversation_recovery")
     ready = Event()

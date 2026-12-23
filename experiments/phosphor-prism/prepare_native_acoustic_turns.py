@@ -96,7 +96,9 @@ def main():
     if args.task_expansion:
         from prepare_duplex_response_alignment import expansion
         for path in args.task_expansion:
-            extra_rows.extend(expansion(path, 'verified-computer-training'))
+            verified_identifiers = path / 'identifier-admission.json'
+            extra_rows.extend(expansion(path, 'verified-computer-training', identifier_admission=
+                                        verified_identifiers if verified_identifiers.exists() else None))
     original_ids = {row['id'] for row in original_rows}
     existing_hashes = {row['audio_sha256'] for row in original_rows}
     extra_ids = set()

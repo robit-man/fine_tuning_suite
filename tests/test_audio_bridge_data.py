@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import importlib.util
+from pathlib import Path
 from types import SimpleNamespace
 import wave
 
@@ -22,6 +24,21 @@ def test_training_phrases_cover_provenance_and_background_work() -> None:
     assert any("camera" in phrase for phrase in phrases)
     assert any("background task" in phrase for phrase in phrases)
     assert any("sanity check" in phrase for phrase in phrases)
+
+
+def test_spoken_identifier_equivalence_preserves_exact_task_meaning():
+    pytest.importorskip("num2words")
+    source = Path(__file__).resolve().parents[1] / "experiments/phosphor-prism/render_native_task_repair.py"
+    spec = importlib.util.spec_from_file_location("render_native_task_repair", source)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    equivalent = module.identifier_equivalent
+    assert equivalent("Read calendar dot c s v.", "Read calendar.csv.")
+    assert equivalent("Send to reader at example dot org.", "Send to reader@example.org.")
+    assert equivalent("Open data dot jason.", "Open data.json.")
+    assert not equivalent("Read calendar dot c s v.", "Delete calendar.csv.")
+    assert not equivalent("Read calendar dot c s v.", "Read calendar.txt.")
+    assert not equivalent("Send to reader at example dot org.", "Send to writer@example.org.")
 
 
 def test_tiny_dataset_has_audio_only_evidence_and_all_splits(tmp_path, monkeypatch) -> None:

@@ -15,7 +15,7 @@ AUDIO_SAMPLE_RATE = 16_000
 def encode_qwen_waveform(waveform, extractor, encoder, *, pre_proj1: bool = False):
     """Capture the frozen donor features used by the affine or two-layer connector."""
     from training_suite.training.omni_encoder_bridge import (
-        capture_audio_final_projector_input,
+        capture_audio_projector_input,
         pack_audio_feature_batch,
     )
 
@@ -30,18 +30,7 @@ def encode_qwen_waveform(waveform, extractor, encoder, *, pre_proj1: bool = Fals
         inputs.input_features.to(parameter.device, dtype=parameter.dtype),
         inputs.attention_mask.to(parameter.device),
     )
-    if not pre_proj1:
-        return capture_audio_final_projector_input(encoder, input_features=features, feature_lens=lengths)
-
-    captured = []
-    hook = encoder.proj1.register_forward_pre_hook(lambda _module, args: captured.append(args[0]))
-    try:
-        encoder(input_features=features, feature_lens=lengths, return_dict=True)
-    finally:
-        hook.remove()
-    if len(captured) != 1:
-        raise RuntimeError("donor did not execute the pretrained first projection exactly once")
-    return captured[0]
+    return capture_audio_projector_input(encoder, input_features=features, feature_lens=lengths, pre_proj1=pre_proj1)
 
 
 def qwen_pcm_embedder(extractor, encoder, connector) -> Callable[[bytes, Event], BridgeOutput | None]:

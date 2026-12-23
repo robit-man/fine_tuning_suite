@@ -98,7 +98,7 @@ def retention(path, training_limit=90):
                    'objective': 'media_perception'}
 
 
-def expansion(root, source, screen_path=None):
+def expansion(root, source, screen_path=None, identifier_admission=None):
     from training_suite.sophon_speech import validate_speech_text
 
     registration = root / 'registration.json'
@@ -109,6 +109,18 @@ def expansion(root, source, screen_path=None):
     screen = load(screen_path or root / 'lexical-screen.json')
     if rendered['source_sha256'] != digest(registration) or screen['renders_sha256'] != digest(render_path):
         raise ValueError(f'changed expansion registration or renders: {root}')
+    identifier_evidence = None
+    identifier_ids = set()
+    if identifier_admission is not None:
+        from render_native_task_repair import identifier_equivalent
+        identifier_evidence = load(identifier_admission)
+        if (identifier_evidence['source_sha256'] != digest(registration)
+                or identifier_evidence['renders_sha256'] != digest(render_path)
+                or identifier_evidence['first_screen_sha256'] != digest(screen_path or root / 'lexical-screen.json')
+                or identifier_evidence['first_model_sha256'] != screen['model_sha256']
+                or identifier_evidence['first_model_sha256'] == identifier_evidence['second_model_sha256']):
+            raise ValueError('identifier admission differs from the original training source or recognizers')
+        identifier_ids = set(identifier_evidence['admitted'])
     for row in load(registration)['rows']:
         if row['split'] != 'train':
             raise ValueError('an expansion must contain training-only sources')
@@ -119,8 +131,16 @@ def expansion(root, source, screen_path=None):
             continue
         recording = rendered['recordings'][row['id']]
         admission = screen['outcomes'][row['id']]
-        if admission['number_normalized_word_error_rate'] != 0 or admission['waveform_sha256'] != recording['waveform_sha256']:
+        if admission['waveform_sha256'] != recording['waveform_sha256']:
             continue
+        if admission['number_normalized_word_error_rate'] != 0:
+            if row['id'] not in identifier_ids:
+                continue
+            second = identifier_evidence['outcomes'][row['id']]
+            if (second['waveform_sha256'] != recording['waveform_sha256'] or not second['equivalent']
+                    or not identifier_equivalent(row['request'], admission['transcript'])
+                    or not identifier_equivalent(row['request'], second['transcript'])):
+                raise ValueError(f'identifier admission no longer verifies: {row["id"]}')
         if row.get('source_receipt') and digest(Path(row['source_receipt'])) != row['source_receipt_sha256']:
             raise ValueError(f'changed native task receipt: {row["id"]}')
         speech = row.get('spoken_reply', row.get('response', ''))

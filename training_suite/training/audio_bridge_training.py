@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from collections import Counter
 from contextlib import nullcontext
 import hashlib
 import json
@@ -9,6 +10,7 @@ import random
 import time
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 from training_suite.training.audio_bridge_data import AUDIO_BRIDGE_DATASET_SCHEMA
@@ -21,6 +23,8 @@ from training_suite.sophon_speculative_response import (
 )
 from training_suite.training.omni_encoder_bridge import (
     FrozenOmniAudioLanguageAdapter,
+    Qwen3AFinalProjectorBridge,
+    Qwen3ATwoLayerProjectorBridge,
     load_bridge_checkpoint,
     load_omni_audio_encoder_from_gguf,
     save_bridge_checkpoint,
@@ -76,6 +80,10 @@ class AudioBridgeTrainingConfig:
     paired_text_weight: float = 0.0
     native_prefix_cache: bool = False
     cuda_memory_limit_mib: int | None = None
+    train_input_projection: bool = False
+    input_projection_lr_scale: float = 0.5
+    sample_cycle: tuple[str, ...] = ()
+    balanced_validation: bool = False
 
     def __post_init__(self) -> None:
         positive = {
@@ -93,6 +101,8 @@ class AudioBridgeTrainingConfig:
             raise ValueError("paired text weight must be finite and nonnegative")
         if self.cuda_memory_limit_mib is not None and self.cuda_memory_limit_mib <= 512:
             raise ValueError("CUDA memory budget must leave room for CUDA overhead")
+        if not math.isfinite(self.input_projection_lr_scale) or self.input_projection_lr_scale <= 0:
+            raise ValueError("input projection learning-rate scale must be positive")
 
 
 def load_audio_bridge_records(manifest: Path) -> list[dict[str, Any]]:
@@ -401,6 +411,7 @@ def _validation_loss(
     device: str,
     batches: int,
     objective_losses: dict[str, float] | None = None,
+    group_native_decisions: bool = False,
 ) -> float:
     import torch
 
@@ -416,7 +427,10 @@ def _validation_loss(
         value = float(result.loss.detach().cpu())
         losses.append(value)
         if objective_losses is not None:
-            grouped.setdefault(record.get("objective", "media_perception"), []).append(value)
+            objective = record.get("objective", "media_perception")
+            if group_native_decisions and objective == "native_acoustic_turn":
+                objective += ":" + record["decision"]
+            grouped.setdefault(objective, []).append(value)
     adapter.bridge.train()
     if objective_losses is not None:
         objective_losses.update({key: sum(values) / len(values) for key, values in grouped.items()})
@@ -499,6 +513,10 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
             for row in train_records
         ) else dtype,
     )
+    if config.train_input_projection and not isinstance(bridge, Qwen3ATwoLayerProjectorBridge):
+        if not isinstance(bridge, Qwen3AFinalProjectorBridge):
+            raise ValueError("input projection adaptation requires a native Qwen3A projector")
+        bridge = Qwen3ATwoLayerProjectorBridge.from_final_projection(bridge, audio_encoder.proj1)
     adapter = FrozenOmniAudioLanguageAdapter(audio_encoder, language, bridge)
     adapter.bridge.train()
     # Gradient checkpointing is active only in train mode. The weights remain
@@ -509,8 +527,14 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
         model=config.target_source,
         device=config.device,
     )
+    parameters = adapter.bridge.parameters()
+    if isinstance(bridge, Qwen3ATwoLayerProjectorBridge):
+        parameters = [
+            {"params": bridge.projection.parameters()},
+            {"params": bridge.input_projection.parameters(), "lr": config.learning_rate * config.input_projection_lr_scale},
+        ]
     optimizer = torch.optim.AdamW(
-        adapter.bridge.parameters(),
+        parameters,
         lr=config.learning_rate,
         weight_decay=config.weight_decay,
     )
@@ -558,8 +582,10 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
         device=config.device,
         batches=config.validation_batches,
         objective_losses=initial_objectives,
+        group_native_decisions=config.balanced_validation,
     )
     best_validation = initial_validation
+    best_selection = 1.0 if config.balanced_validation else best_validation
     best_step = 0
     initial_event = {
         "step": 0,
@@ -570,6 +596,10 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
     }
     if cache_verification is not None:
         initial_event["native_prefix_cache_verification"] = cache_verification
+    if config.balanced_validation:
+        if any(value <= 0 for value in initial_objectives.values()):
+            raise ValueError("balanced validation requires positive initial losses")
+        initial_event["selection_score"] = best_selection
     save_bridge_checkpoint(
         destination / "best",
         adapter.bridge,
@@ -578,6 +608,13 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
     progress_path = destination / "progress.jsonl"
     started = time.time()
     order = list(range(len(train_records)))
+    sample_counts = Counter()
+    if config.sample_cycle:
+        from training_suite.training.acoustic_projection import scheduled_examples
+        groups = [SimpleNamespace(target_kind=row.get("decision") or row.get("objective", "media_perception"))
+                  for row in train_records]
+        order = scheduled_examples(groups, list(config.sample_cycle),
+                                   config.max_steps * config.gradient_accumulation_steps, config.seed)
     cursor = 0
     optimizer.zero_grad(set_to_none=True)
 
@@ -586,10 +623,11 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
         accumulated_paired_loss = 0.0
         paired_records = 0
         for _ in range(config.gradient_accumulation_steps):
-            if cursor == 0:
+            if cursor == 0 and not config.sample_cycle:
                 random.shuffle(order)
             record = train_records[order[cursor]]
             cursor = (cursor + 1) % len(order)
+            sample_counts[record.get("decision") or record.get("objective", "media_perception")] += 1
             batch = _move_batch(collator([record]), config.device)
             native = record.get("objective") == "native_acoustic_turn"
             mutation_context = (torch.autograd.graph.allow_mutation_on_saved_tensors()
@@ -642,11 +680,18 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
                 device=config.device,
                 batches=config.validation_batches,
                 objective_losses=objective_losses,
+                group_native_decisions=config.balanced_validation,
             )
             if not math.isfinite(validation):
                 raise RuntimeError(f"non-finite validation loss at step {step}")
             event["validation_loss"] = validation
             event["validation_objective_losses"] = objective_losses
+            selection = validation
+            if config.balanced_validation:
+                # Give each registered objective equal relative influence on
+                # calibration selection, preserving the actual per-objective losses.
+                selection = sum(objective_losses[key] / value for key, value in initial_objectives.items()) / len(initial_objectives)
+                event["selection_score"] = selection
             event["sanity_check"] = "pass"
             checkpoint_dir = destination / f"checkpoint-{step:06d}"
             save_bridge_checkpoint(
@@ -654,7 +699,8 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
                 adapter.bridge,
                 manifest={"schema": TRAINING_SCHEMA, "event": event},
             )
-            if validation < best_validation:
+            if selection < best_selection:
+                best_selection = selection
                 best_validation = validation
                 best_step = step
                 save_bridge_checkpoint(
@@ -702,6 +748,7 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
         "initial_validation_loss": initial_validation,
         "best_validation_loss": best_validation,
         "best_step": best_step,
+        "training_sampling": {"cycle": list(config.sample_cycle), "observed_counts": dict(sample_counts)},
         "elapsed_seconds": time.time() - started,
         "trainable_parameters": sum(
             parameter.numel() for parameter in adapter.bridge.parameters()
@@ -715,6 +762,8 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
     }
     if cache_verification is not None:
         report["native_prefix_cache_verification"] = cache_verification
+    if config.balanced_validation:
+        report["best_selection_score"] = best_selection
     _atomic_json(destination / "training_report.json", report)
     _atomic_json(destination / "state.json", report)
     return report
@@ -740,6 +789,10 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--paired-text-weight", type=float, default=0.0)
     parser.add_argument("--native-prefix-cache", action="store_true")
+    parser.add_argument("--train-input-projection", action="store_true")
+    parser.add_argument("--input-projection-lr-scale", type=float, default=0.5)
+    parser.add_argument("--sample-cycle", help="Comma-separated training target groups in their requested exposure order")
+    parser.add_argument("--balanced-validation", action="store_true", help="Select checkpoints by equally weighted relative objective losses")
     parser.add_argument("--cuda-memory-limit-mib", type=int)
     parser.add_argument(
         "--ready-file",
@@ -768,6 +821,10 @@ def main() -> None:
             paired_text_weight=args.paired_text_weight,
             native_prefix_cache=args.native_prefix_cache,
             cuda_memory_limit_mib=args.cuda_memory_limit_mib,
+            train_input_projection=args.train_input_projection,
+            input_projection_lr_scale=args.input_projection_lr_scale,
+            sample_cycle=tuple(args.sample_cycle.split(",")) if args.sample_cycle else (),
+            balanced_validation=args.balanced_validation,
         )
     )
     print(json.dumps(report, indent=2, sort_keys=True))

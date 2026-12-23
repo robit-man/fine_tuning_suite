@@ -181,8 +181,8 @@ def load_acoustic_connector(checkpoint: Path, *, device, dtype):
     import json
 
     from training_suite.training.omni_encoder_bridge import (
-        Qwen3AFinalProjectorBridge,
-        Qwen3AFinalProjectorConfig,
+        Qwen3ATwoLayerProjectorBridge,
+        Qwen3ATwoLayerProjectorConfig,
         load_bridge_checkpoint,
     )
 
@@ -194,20 +194,8 @@ def load_acoustic_connector(checkpoint: Path, *, device, dtype):
         raise ValueError(f"unsupported acoustic connector architecture {architecture}")
 
     from safetensors.torch import load_file
-    from torch import nn
-    from torch.nn import functional as F
-
-    class TwoLayerProjector(Qwen3AFinalProjectorBridge):
-        def __init__(self):
-            super().__init__(Qwen3AFinalProjectorConfig(
-                source_width=config["source_width"], target_width=config["target_width"]
-            ))
-            self.input_projection = nn.Linear(config["input_width"], config["source_width"])
-
-        def forward(self, features, feature_attention_mask=None):
-            intermediate = F.gelu(self.input_projection(features))
-            return super().forward(intermediate, feature_attention_mask)
-
-    connector = TwoLayerProjector()
+    connector = Qwen3ATwoLayerProjectorBridge(Qwen3ATwoLayerProjectorConfig(
+        source_width=config["source_width"], target_width=config["target_width"], input_width=config["input_width"],
+    ))
     connector.load_state_dict(load_file(str(checkpoint / "bridge.safetensors")), strict=True)
     return connector.to(device=device, dtype=dtype).eval()

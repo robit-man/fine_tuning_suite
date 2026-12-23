@@ -124,7 +124,9 @@ def main():
     parser.add_argument('--candidate-projector', type=Path)
     parser.add_argument('--candidate-turn', type=Path)
     parser.add_argument('--response-version', choices=('1', '2', '3', 'native'), default='1')
-    parser.add_argument('--direct-response', action='store_true')
+    admission = parser.add_mutually_exclusive_group()
+    admission.add_argument('--direct-response', action='store_true')
+    admission.add_argument('--stream-response', action='store_true')
     parser.add_argument('--harness-source', type=Path)
     parser.add_argument('--suite-source', type=Path)
     args = parser.parse_args()
@@ -213,6 +215,8 @@ def main():
                 os.environ['PHOSPHOR_SPECULATIVE_AUDIO_RESPONSE'] = args.response_version
                 if args.direct_response:
                     os.environ['PHOSPHOR_SPECULATIVE_REPLY_ADMISSION'] = 'direct'
+                elif args.stream_response:
+                    os.environ['PHOSPHOR_SPECULATIVE_REPLY_ADMISSION'] = 'stream'
         (root / 'service.env').write_text('\n'.join(
             line.partition('=')[0] + '=' + shlex.quote(changes[line.partition('=')[0]])
             if line.partition('=')[0] in changes else line for line in original) + '\n')

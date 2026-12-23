@@ -15,6 +15,30 @@ from training_suite.training.omni_encoder_bridge import (
 )
 
 
+def test_two_layer_native_projector_preserves_initial_projection_and_reloads(tmp_path):
+    torch = pytest.importorskip("torch")
+    from training_suite.training.omni_encoder_bridge import (
+        Qwen3AFinalProjectorBridge, Qwen3ATwoLayerProjectorBridge,
+        load_bridge_checkpoint, save_bridge_checkpoint,
+    )
+
+    donor = torch.nn.Linear(4, 6)
+    final = Qwen3AFinalProjectorBridge(Qwen3AFinalProjectorConfig(source_width=6, target_width=8))
+    expanded = Qwen3ATwoLayerProjectorBridge.from_final_projection(final, donor)
+    features = torch.randn(1, 3, 4)
+    mask = torch.tensor([[True, True, False]])
+    expected = final(torch.nn.functional.gelu(donor(features)), mask)
+    torch.testing.assert_close(expanded(features, mask).embeddings, expected.embeddings)
+    expanded(features, mask).embeddings.sum().backward()
+    assert expanded.input_projection.weight.grad is not None
+    assert expanded.projection.weight.grad is not None
+    save_bridge_checkpoint(tmp_path, expanded, manifest={})
+    loaded = load_bridge_checkpoint(tmp_path, device="cpu", dtype=torch.float32)
+    assert isinstance(loaded, Qwen3ATwoLayerProjectorBridge)
+    assert loaded.config.to_dict()["architecture"] == "qwen3a-two-layer-projector"
+    torch.testing.assert_close(loaded(features, mask).embeddings, expected.embeddings)
+
+
 def test_qwen38_audio_bridge_manifest_preserves_the_language_trunk() -> None:
     manifest = build_bridge_manifest(
         text_config=QWEN38_CONFIG,

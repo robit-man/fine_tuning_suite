@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import copy
 import re
 from dataclasses import asdict, dataclass
 from pathlib import Path
@@ -692,6 +693,8 @@ if nn is not None:
             self.omni_audio_encoder = omni_audio_encoder
             self.language_model = language_model
             self.bridge = bridge
+            self.native_prefix_cache_enabled = False
+            self._native_prefix_cache = None
             for module in (self.omni_audio_encoder, self.language_model):
                 module.requires_grad_(False)
                 module.eval()
@@ -737,6 +740,29 @@ if nn is not None:
                 return_dict=True,
             ).last_hidden_state
 
+        def _selective_native_forward(self, packed, prefix_input_ids, prefix_attention_mask, cached):
+            prefix_length = 0
+            cache = None
+            if cached and prefix_input_ids.shape[0] == 1:
+                prefix_length = int(prefix_attention_mask[0].sum())
+                tokens = prefix_input_ids[:, :prefix_length]
+                key = tuple(tokens[0].tolist())
+                if self._native_prefix_cache is None or self._native_prefix_cache[0] != key:
+                    with torch.no_grad():
+                        prefix = self.language_model(input_ids=tokens, use_cache=True, logits_to_keep=1)
+                    self._native_prefix_cache = (key, prefix.past_key_values)
+                cache = copy.deepcopy(self._native_prefix_cache[1])
+            targets = packed.labels[:, prefix_length + 1:]
+            positions = (targets != IGNORE_INDEX).any(dim=0).nonzero(as_tuple=True)[0]
+            options = {"past_key_values": cache} if cache is not None else {}
+            result = self.language_model(inputs_embeds=packed.inputs_embeds[:, prefix_length:],
+                                         attention_mask=packed.attention_mask, logits_to_keep=positions,
+                                         use_cache=False, **options)
+            selected_targets = targets.index_select(1, positions)
+            result.loss = torch.nn.functional.cross_entropy(result.logits.float().reshape(-1, result.logits.shape[-1]),
+                                                             selected_targets.reshape(-1), ignore_index=IGNORE_INDEX)
+            return result
+
         def forward(
             self,
             *,
@@ -747,7 +773,23 @@ if nn is not None:
             suffix_input_ids,
             suffix_attention_mask,
             suffix_labels=None,
+            reference_input_ids=None,
+            reference_attention_mask=None,
+            reference_labels=None,
+            selective_logits=False,
         ):
+            teacher_logits = None
+            if reference_input_ids is not None:
+                if reference_attention_mask is None or reference_labels is None or suffix_labels is None:
+                    raise ValueError("paired text supervision requires both answer masks")
+                # Distill only teacher-forced answer positions. The transcript
+                # reference is available during fitting only.
+                with torch.no_grad():
+                    reference_output = self.language_model(input_ids=reference_input_ids,
+                        attention_mask=reference_attention_mask, use_cache=False)
+                    reference_mask = reference_labels[:, 1:] != -100
+                    teacher_logits = reference_output.logits[:, :-1][reference_mask].float()
+                    del reference_output
             frame_lengths = feature_attention_mask.sum(dim=1)
             with torch.no_grad():
                 encoded = self._encode_audio(
@@ -796,12 +838,42 @@ if nn is not None:
                     else None
                 ),
             )
-            return self.language_model(
-                inputs_embeds=packed.inputs_embeds,
-                attention_mask=packed.attention_mask,
-                labels=packed.labels,
-                use_cache=False,
-            )
+            if selective_logits:
+                if packed.labels is None or teacher_logits is not None:
+                    raise ValueError("selective native answer logits require supervised labels without paired logits")
+                # Native tool catalogs can be thousands of tokens. Only next
+                # tokens immediately preceding supervised answer tokens enter
+                # the causal loss; avoid materializing vocabulary logits for
+                # the frozen system, tools and acoustic prefix.
+                if self.native_prefix_cache_enabled:
+                    # The frozen prefix can be computed once. Disable gradient
+                    # checkpoint recomputation for the much shorter cached suffix.
+                    was_training = self.language_model.training
+                    self.language_model.eval()
+                    try:
+                        result = self._selective_native_forward(packed, prefix_input_ids, prefix_attention_mask, True)
+                    finally:
+                        self.language_model.train(was_training)
+                else:
+                    result = self._selective_native_forward(packed, prefix_input_ids, prefix_attention_mask, False)
+            else:
+                result = self.language_model(
+                    inputs_embeds=packed.inputs_embeds,
+                    attention_mask=packed.attention_mask,
+                    labels=packed.labels,
+                    use_cache=False,
+                )
+            if teacher_logits is not None:
+                answer_mask = packed.labels[:, 1:] != -100
+                remaining_answer_tokens = answer_mask.flip(1).cumsum(1).flip(1)
+                student_mask = answer_mask & (remaining_answer_tokens <= reference_mask.sum(dim=1)[:, None])
+                if not torch.equal(packed.labels[:, 1:][student_mask], reference_labels[:, 1:][reference_mask]):
+                    raise ValueError("paired text and acoustic answer tokens do not match")
+                student_logits = result.logits[:, :-1][student_mask].float()
+                result.paired_text_loss = torch.nn.functional.kl_div(
+                    torch.nn.functional.log_softmax(student_logits, dim=-1),
+                    torch.nn.functional.softmax(teacher_logits, dim=-1), reduction="batchmean")
+            return result
 
 
 else:

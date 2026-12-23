@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 47,
+  "revision": 50,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -234,16 +234,30 @@
         "phosphor-duplexjev-multi-check-regression",
         "phosphor-duplexjev-causal-grid-teacher",
         "phosphor-duplexjev-causal-grid-fit",
-        "phosphor-duplexjev-causal-grid-eval"
+        "phosphor-duplexjev-causal-grid-eval",
+        "phosphor-duplexjev-causal-grid-candor",
+        "phosphor-duplexjev-causal-grid-ami",
+        "phosphor-duplexjev-natural-soft-teacher",
+        "phosphor-duplexjev-natural-readout-fit",
+        "phosphor-duplexjev-natural-readout-eval",
+        "phosphor-duplexjev-native-projector-export",
+        "phosphor-duplexjev-native-projector-parity",
+        "phosphor-duplexjev-native-projected-features",
+        "phosphor-duplexjev-native-semantic-fit",
+        "phosphor-duplexjev-native-semantic-eval",
+        "phosphor-duplexjev-native-semantic-candor",
+        "phosphor-duplexjev-native-semantic-ami",
+        "phosphor-duplexjev-original-native-clock",
+        "phosphor-duplexjev-ami-causal-intake"
       ],
-      "note": "CPU pilot on exact 4B Para native acoustic model, 24/24 original four-way probability vectors, warm median 0.840 s. At 0.5 finished threshold: 0/12 within-act false releases, 4/12 speaker handoff releases. Native 4B full-length output preserved. Collect 1,506 training-only labeled ICSI causal windows with native encoder embeddings and four-way soft labels, fit compact temporal decision readout with original frozen encoder, calibrate and test on disjoint meeting partitions and independent backchannel/overlap conditions. Qualify device-aware runtime, real microphone and speaker, original model retention, exact bundle manifest before publication. Full incremental continuous inference and original duplex timing remain unqualified. Exact original 297 native encoder tensors exported and compared without any change, 184,653,952 parameters, 369,337,792-byte safetensors. Isolated CPU native encoder reproduced four complete cached teacher representations bit-for-bit, 0.283\u20130.314 s warm on two workstation CPU threads. Added 300 train and 130 independent calibration backchannels. Trial 63/67 handoff releases but 4/67 pause false releases under combined threshold; corrected calibration to enforce the existing 2.5% limit independently per family. Full fit and frozen test pending. Frozen full-data selected readout epoch 1, SHA256 6d74887d36b28180f78fd101ea642b406a54a43b273c6aa92567a718be897bc1, independent 1038-case holdout: 138/269 handoffs, 8/269 pause false releases (2.974% vs 2.5% gate), 0/500 backchannels. Readout does not meet all acoustic gates; keep private. Real short caller replay demonstrated concurrent learned acoustic inference while input arrived and a speculative draft at a short pause, but defaulted to 2 s fallback. Follow-up curriculum broadens prefix length and decision timing using training-only meetings, with new independent CANDOR event-level qualification. Prism live CUDA scope currently unavailable on GPU1. Second frozen readout 0e364fea0274e5c850290cdd00395e995ac53c3c404e710437ffeacc02e2250a trained on 2,406 rows, calibration 44/67 handoffs, 0/67 pause and 0/130 backchannel false releases. Fresh CANDOR 335 recordings: 4/277 premature pause intervals (1.444%) vs VAD 262/277, all 119 clean turns committed with four early, median/p95 non-early handoff latency 1990/2140 ms vs VAD 490/590 ms. Fresh AMI 87 independent backchannels, zero false releases. Regression on previously used 1,038 ICSI clips yields 7/269 pause early releases (2.602%, above 2.5% gate), 129/269 handoffs, zero of 500 backchannels. Preserve the misses and hold bundle activation. Current device qualification waits for GPU1 capacity and the Eggs to return from their operator-requested UPS sleep. Full streaming acoustic/Thinker state and timing need further alignment.",
-      "estimate_minutes": 10
+      "note": "CPU pilot on exact 4B Para native acoustic model, 24/24 original four-way probability vectors, warm median 0.840 s. At 0.5 finished threshold: 0/12 within-act false releases, 4/12 speaker handoff releases. Native 4B full-length output preserved. Collect 1,506 training-only labeled ICSI causal windows with native encoder embeddings and four-way soft labels, fit compact temporal decision readout with original frozen encoder, calibrate and test on disjoint meeting partitions and independent backchannel/overlap conditions. Qualify device-aware runtime, real microphone and speaker, original model retention, exact bundle manifest before publication. Full incremental continuous inference and original duplex timing remain unqualified. Exact original 297 native encoder tensors exported and compared without any change, 184,653,952 parameters, 369,337,792-byte safetensors. Isolated CPU native encoder reproduced four complete cached teacher representations bit-for-bit, 0.283\u20130.314 s warm on two workstation CPU threads. Added 300 train and 130 independent calibration backchannels. Trial 63/67 handoff releases but 4/67 pause false releases under combined threshold; corrected calibration to enforce the existing 2.5% limit independently per family. Full fit and frozen test pending. Frozen full-data selected readout epoch 1, SHA256 6d74887d36b28180f78fd101ea642b406a54a43b273c6aa92567a718be897bc1, independent 1038-case holdout: 138/269 handoffs, 8/269 pause false releases (2.974% vs 2.5% gate), 0/500 backchannels. Readout does not meet all acoustic gates; keep private. Real short caller replay demonstrated concurrent learned acoustic inference while input arrived and a speculative draft at a short pause, but defaulted to 2 s fallback. Follow-up curriculum broadens prefix length and decision timing using training-only meetings, with new independent CANDOR event-level qualification. Prism live CUDA scope currently unavailable on GPU1. Second frozen readout 0e364fea0274e5c850290cdd00395e995ac53c3c404e710437ffeacc02e2250a trained on 2,406 rows, calibration 44/67 handoffs, 0/67 pause and 0/130 backchannel false releases. Fresh CANDOR 335 recordings: 4/277 premature pause intervals (1.444%) vs VAD 262/277, all 119 clean turns committed with four early, median/p95 non-early handoff latency 1990/2140 ms vs VAD 490/590 ms. Fresh AMI 87 independent backchannels, zero false releases. Regression on previously used 1,038 ICSI clips yields 7/269 pause early releases (2.602%, above 2.5% gate), 129/269 handoffs, zero of 500 backchannels. Preserve the misses and hold bundle activation. Current device qualification waits for GPU1 capacity and the Eggs to return from their operator-requested UPS sleep. Full streaming acoustic/Thinker state and timing need further alignment. Causal grid 4/269 ICSI pause releases and 0/500 backchannels; AMI 0/87. CANDOR 10/277 premature pauses, 1960ms median non-early handoff, failed. Collect 540 independent DataHive natural training-only teacher prefixes as soft targets. Original native 4B teacher measured-clock CANDOR control 37/277 premature pauses, 1380ms median handoff. Exact native projector parity 4/4; projected readout ICSI 0/269 pause and 0/500 backchannel but only 22/269 handoffs, AMI 0/87, CANDOR ongoing. New AMI source 8 train/4 calibration meetings and speakers disjoint from previous test. Original 4B CANDOR clock 37/277 premature, 1.380s clean median. Additional speaker-disjoint AMI 212 train/110 calibration registered, publisher throttled, resumable sequential acquisition active.",
+      "estimate_minutes": 35
     },
     {
       "id": "duplex-response-alignment",
       "title": "Align native acoustic response with Ornith comprehension and thinking",
-      "status": "running",
-      "estimate_minutes": 25,
+      "status": "failed",
+      "estimate_minutes": 45,
       "workflows": [
         "phosphor-stock-duplex-reference",
         "phosphor-duplex-response-alignment-data",
@@ -255,9 +269,44 @@
         "phosphor-duplex-factual-audio-screen",
         "phosphor-duplex-response-v2-fit",
         "phosphor-duplex-response-v2-heldout",
-        "phosphor-duplex-response-v2-live"
+        "phosphor-duplex-response-v2-live",
+        "phosphor-duplex-response-v1-heldout",
+        "phosphor-duplex-response-v2-baseline",
+        "phosphor-duplex-response-v2-development",
+        "phosphor-duplex-response-text-control",
+        "phosphor-duplex-response-v3-text-calibration",
+        "phosphor-duplex-response-v2-data",
+        "phosphor-duplex-response-v2-worker"
       ],
-      "note": "Original stock 4B native reference, four matched paced PCM turns: 0.681s median from final voiced frame to actual speaker monitor. Original Ornith projector only trained for media recognition. Mixed response/media fit 113 updates, direct validation loss 1.367 to 0.433 at step100; native candidate still missed reference. Checkpoint100 one spoken reply 4.107s after commit, two much slower, current-device tool completed but speech review failed. Next fit expands prior verified training-only tasks and factual requests, removes redundant transcript generation from direct response, retains independent recognition and media objective. Candidate release requires held-out capability and deployed overlap qualification."
+      "note": "Original stock 4B native reference, four matched paced PCM turns: 0.681s median from final voiced frame to actual speaker monitor. Original Ornith projector only trained for media recognition. Mixed response/media fit 113 updates, direct validation loss 1.367 to 0.433 at step100; native candidate still missed reference. Checkpoint100 one spoken reply 4.107s after commit, two much slower, current-device tool completed but speech review failed. Next fit expands prior verified training-only tasks and factual requests, removes redundant transcript generation from direct response, retains independent recognition and media objective. Candidate release requires held-out capability and deployed overlap qualification. V1 frozen heldout: 41/88 decisions, 8/40 exact reading, mean media WER .12167 vs original .15394. V2 944 rows, 179 updates; step60 development 9/14 decisions, 0.535s median component. Final independent heldout and real PCM qualification queued. V2 frozen 43/88 decisions, 16/40 reading, mean WER .11438; actual 4/4 audible including verified device result, median14.310s vs original .681s. Direct capability/latency missed."
+    },
+    {
+      "id": "duplex-paired-text-alignment",
+      "title": "Distill frozen Thinker speech continuation into acoustic input",
+      "status": "failed",
+      "estimate_minutes": 40,
+      "workflows": [
+        "phosphor-duplex-response-v3-data",
+        "phosphor-duplex-response-v3-fit",
+        "phosphor-duplex-response-v3-live",
+        "phosphor-duplex-response-v3-heldout"
+      ],
+      "note": "958 rows staged, symmetric numeric normalization reuses 140 recognitions and admits 31 factual clips. V3 verified route CE plus frozen text-teacher KL on spoken reply continuation only, retaining media objective. Start if V2 quality/latency gate remains failed; exact release candidate must pass actual native and device tests. V3 183 updates completed. Selected step180 loss .47427. Frozen decisions 82/83 conversational, 0/5 actual task; media WER .09412, no false speech 8/8. Actual live replay underway. Native raw format diagnostic 2.795s median actual speaker with device denial and caller echo; generic base64 audio token accounting removed tool menu, now fixed in candidate. V3 sealed reply 82/83, task 0/5, mean media WER 0.09412. Actual live 3/4 semantic pass, 15.916s median final voiced frame to speaker; failed."
+    },
+    {
+      "id": "duplex-native-turn-fit",
+      "title": "Native acoustic speech and real tool-call alignment",
+      "status": "running",
+      "estimate_minutes": 35,
+      "workflows": [
+        "phosphor-duplex-native-turn-data",
+        "phosphor-duplex-native-corrected-live",
+        "phosphor-duplex-native-turn-fit",
+        "phosphor-duplex-native-turn-worker",
+        "phosphor-duplex-native-turn-heldout",
+        "phosphor-duplex-native-turn-live"
+      ],
+      "note": "958 source-pinned records, 729 training, 109 calibration, 120 frozen. Exact native chat template and real first call receipts. Fix generic multimodal context accounting and check actual native tool selection. Fit uses selected V2 base, selective answer logits and guarded frozen-prefix-cache parity check; await broker scope. Real 183-step retry on GPU2 after concrete CUDA index correction; corrected V2 live attempt collided with fixed ports and must be retried independently. No public activation."
     }
   ]
 }

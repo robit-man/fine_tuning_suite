@@ -636,6 +636,41 @@ def test_speculative_pcm_is_prepared_privately_and_release_remains_fenced(commit
         assert result == []
 
 
+def test_private_streamed_sentence_continues_approved_full_reply():
+    pytest.importorskip("sophon_harness.conversation_recovery")
+    ready = Event()
+    prefix, answer = "The sun is out.", "The sun is out. The garden is dry."
+    media = SimpleNamespace(user_text="Describe the weather in the story.", admission_pcm=bytes(640),
+                            admitted_public_reply=None, speculative_reply_verified=False)
+
+    class Backplane:
+        prefer_acoustic_conversation_intent = True
+
+        def prepare_speculative_conversation_media(self, _history, _index, turn, _cancel, *, on_speech_prefix, tools, max_new_tokens):
+            on_speech_prefix(prefix)
+            assert ready.wait(2)
+            turn.speculative_response = {"decision": "reply", "speech": answer}
+
+        def classify_conversation_audio(self, *_args, **_options):
+            media.admitted_public_reply = answer
+            media.speculative_reply_verified = True
+            return "respond"
+
+    class Speech:
+        def continuing_frames(self, text, final_text, _language, *, cancelled):
+            assert text == prefix
+            ready.set()
+            yield b"\x01\x00" * 320
+            assert final_text.result(timeout=2) == answer
+            yield b"\x02\x00" * 320
+
+    result = list(NativeTurnRuntime(Backplane(), Speech()).run_committed_turn(
+        [{"role": "user", "content": media.user_text}], media=media,
+        conversation_disposition=True, await_commit=lambda: True))
+    assert result == [NativeAssistantTurn(answer, ()), NativeSpeechFrame(b"\x01\x00" * 320),
+                      NativeSpeechFrame(b"\x02\x00" * 320)]
+
+
 def test_model_selected_acoustic_clarification_is_a_completed_response():
     pytest.importorskip("sophon_harness.conversation_recovery")
     question = "Which connection did you mean?"

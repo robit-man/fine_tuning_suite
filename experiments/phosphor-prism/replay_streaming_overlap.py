@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+import fcntl
 import hashlib
 import json
 import os
@@ -49,7 +50,9 @@ class Service:
                 result = predicate(self.events)
                 if result is not None:
                     return result
-                if self.process.poll() is not None or time.monotonic() >= end:
+                if self.process.poll() is not None:
+                    raise RuntimeError(f'production service exited with code {self.process.returncode}; see service.log')
+                if time.monotonic() >= end:
                     raise TimeoutError('production service missed a required milestone')
                 self.changed.wait(min(.2, max(0., end - time.monotonic())))
 
@@ -120,12 +123,26 @@ def main():
     parser.add_argument('--talker-memory-mib', type=int, required=True)
     parser.add_argument('--candidate-projector', type=Path)
     parser.add_argument('--candidate-turn', type=Path)
-    parser.add_argument('--response-version', choices=('1', '2'), default='1')
+    parser.add_argument('--response-version', choices=('1', '2', '3', 'native'), default='1')
     parser.add_argument('--direct-response', action='store_true')
     parser.add_argument('--harness-source', type=Path)
     parser.add_argument('--suite-source', type=Path)
     args = parser.parse_args()
     args.out.mkdir(parents=True, exist_ok=True)
+    # The installed runtime uses three fixed loopback ports. Serialize local
+    # private replays, including their temporary audio routes, across GPU scopes.
+    lock_dir = Path(os.environ.get('XDG_RUNTIME_DIR') or f'/run/user/{os.getuid()}')
+    replay_lock = (lock_dir / 'phosphor-overlap-replay.lock').open('a')
+    try:
+        fcntl.flock(replay_lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError as error:
+        raise RuntimeError('another private Phosphor production replay is active') from error
+    for port in (18213, 18214, 18215):
+        with socket.socket() as probe:
+            try:
+                probe.bind(('127.0.0.1', port))
+            except OSError as error:
+                raise RuntimeError(f'Phosphor production replay requires free loopback port {port}') from error
     root = args.out / 'runtime'
     root.mkdir(mode=0o700)
     state = root / 'state'
@@ -253,6 +270,7 @@ def main():
             log.close()
         for module in reversed(modules):
             subprocess.run(['pactl', 'unload-module', module], check=False)
+        replay_lock.close()
 
 
 def stop_requested(_signum, _frame):

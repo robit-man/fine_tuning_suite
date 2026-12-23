@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import argparse
+from contextlib import nullcontext
 import hashlib
 import json
 import math
@@ -15,6 +16,8 @@ from training_suite.sophon_speculative_response import (
     DIRECT_AUDIO_RESPONSE_INSTRUCTION,
     DIRECT_AUDIO_RESPONSE_PROMPT,
     DIRECT_AUDIO_RESPONSE_V2_PROMPT,
+    DIRECT_AUDIO_RESPONSE_V3_PROMPT,
+    NATIVE_ACOUSTIC_TURN_PROMPT,
 )
 from training_suite.training.omni_encoder_bridge import (
     FrozenOmniAudioLanguageAdapter,
@@ -70,6 +73,9 @@ class AudioBridgeTrainingConfig:
     gradient_clip_norm: float = 1.0
     seed: int = 42
     ready_file: str | None = None
+    paired_text_weight: float = 0.0
+    native_prefix_cache: bool = False
+    cuda_memory_limit_mib: int | None = None
 
     def __post_init__(self) -> None:
         positive = {
@@ -83,6 +89,10 @@ class AudioBridgeTrainingConfig:
         invalid = [name for name, value in positive.items() if value <= 0]
         if invalid:
             raise ValueError("training values must be positive: " + ", ".join(invalid))
+        if not math.isfinite(self.paired_text_weight) or self.paired_text_weight < 0:
+            raise ValueError("paired text weight must be finite and nonnegative")
+        if self.cuda_memory_limit_mib is not None and self.cuda_memory_limit_mib <= 512:
+            raise ValueError("CUDA memory budget must leave room for CUDA overhead")
 
 
 def load_audio_bridge_records(manifest: Path) -> list[dict[str, Any]]:
@@ -121,11 +131,12 @@ def _pad_token_rows(rows: list[list[int]], *, pad_id: int, torch: Any):
 
 
 class AudioBridgeCollator:
-    def __init__(self, feature_extractor: Any, tokenizer: Any, *, model_type: str = "") -> None:
+    def __init__(self, feature_extractor: Any, tokenizer: Any, *, model_type: str = "", paired_text: bool = False) -> None:
         self.feature_extractor = feature_extractor
         self.tokenizer = tokenizer
         self.pad_id = int(tokenizer.pad_token_id or tokenizer.eos_token_id or 0)
         self.inkling = model_type == "inkling2_loop_text"
+        self.paired_text = paired_text
         if self.inkling:
             return
         self.prefix_ids = tokenizer.encode(
@@ -140,13 +151,14 @@ class AudioBridgeCollator:
         self.end_ids = tokenizer.encode("<|im_end|>\n", add_special_tokens=False)
 
     def _tokenize_target(self, target: str, objective: str = "media_perception") -> tuple[list[int], list[int], list[int]]:
-        if objective not in {"media_perception", "direct_audio_response", "direct_audio_response_v2"}:
+        if objective not in {"media_perception", "direct_audio_response", "direct_audio_response_v2", "direct_audio_response_v3"}:
             raise ValueError(f"unknown audio bridge objective: {objective}")
         system_prompt = MEDIA_SYSTEM_PROMPT
         instruction = MEDIA_INSTRUCTION
         if objective != "media_perception":
-            system_prompt = (DIRECT_AUDIO_RESPONSE_V2_PROMPT if objective == "direct_audio_response_v2"
-                             else DIRECT_AUDIO_RESPONSE_PROMPT)
+            system_prompt = {"direct_audio_response": DIRECT_AUDIO_RESPONSE_PROMPT,
+                             "direct_audio_response_v2": DIRECT_AUDIO_RESPONSE_V2_PROMPT,
+                             "direct_audio_response_v3": DIRECT_AUDIO_RESPONSE_V3_PROMPT}[objective]
             instruction = DIRECT_AUDIO_RESPONSE_INSTRUCTION
         if self.inkling:
             return tokenize_inkling_audio_turn(
@@ -176,7 +188,27 @@ class AudioBridgeCollator:
             [-100] * len(suffix_prompt_ids) + answer_ids,
         )
 
-    def __call__(self, records: list[dict[str, Any]]) -> dict[str, Any]:
+    def _tokenize_native_turn(self, record):
+        if self.inkling:
+            raise ValueError("native acoustic turn requires the matching Qwen chat template")
+        marker = "PHOSPHOR_AUDIO_MARKER"
+        messages = [{"role": "system", "content": NATIVE_ACOUSTIC_TURN_PROMPT},
+                    {"role": "user", "content": marker + "\n" + DIRECT_AUDIO_RESPONSE_INSTRUCTION}]
+        options = {"tools": record["tools"], "tokenize": False, "enable_thinking": False}
+        prompt = self.tokenizer.apply_chat_template(messages, add_generation_prompt=True, **options)
+        answer = {"role": "assistant", "content": record["assistant_target"]}
+        if record.get("native_tool_calls"):
+            answer["tool_calls"] = record["native_tool_calls"]
+        complete = self.tokenizer.apply_chat_template([*messages, answer], add_generation_prompt=False, **options)
+        if not complete.startswith(prompt) or prompt.count(marker) != 1:
+            raise ValueError("native acoustic template no longer matches its generation prefill")
+        prefix, suffix = prompt.split(marker)
+        prefix_ids = self.tokenizer.encode(prefix, add_special_tokens=False)
+        suffix_ids = self.tokenizer.encode(suffix, add_special_tokens=False)
+        answer_ids = self.tokenizer.encode(complete[len(prompt):], add_special_tokens=False)
+        return prefix_ids, suffix_ids + answer_ids, [-100] * len(suffix_ids) + answer_ids
+
+    def __call__(self, records: list[dict[str, Any]], *, training: bool = True) -> dict[str, Any]:
         import soundfile as sf
         import torch
 
@@ -184,6 +216,8 @@ class AudioBridgeCollator:
         prefix_rows = []
         suffix_rows = []
         suffix_label_rows = []
+        reference_rows = []
+        reference_label_rows = []
         for record in records:
             samples, sample_rate = sf.read(
                 record["audio_path"],
@@ -193,12 +227,37 @@ class AudioBridgeCollator:
             if int(sample_rate) != 16_000 or getattr(samples, "ndim", 1) != 1:
                 raise ValueError(f"audio is not 16 kHz mono: {record['audio_path']}")
             audio_values.append(samples)
-            prefix, suffix, labels = self._tokenize_target(
-                str(record["assistant_target"]), record.get("objective", "media_perception")
-            )
+            if record.get("objective") == "native_acoustic_turn":
+                prefix, suffix, labels = self._tokenize_native_turn(record)
+            else:
+                prefix, suffix, labels = self._tokenize_target(
+                    str(record["assistant_target"]), record.get("objective", "media_perception")
+                )
             prefix_rows.append(prefix)
             suffix_rows.append(suffix)
             suffix_label_rows.append(labels)
+            if self.paired_text and training:
+                transcript = record.get("transcript")
+                if (record.get("objective") in {"direct_audio_response_v2", "direct_audio_response_v3"}
+                        and transcript and record.get("decision") == "reply"):
+                    spoken_words = self.tokenizer.encode("Words heard: " + transcript, add_special_tokens=False)
+                    reference_rows.append(prefix + spoken_words + suffix)
+                    # The verified decision is supervised by cross entropy.
+                    # Distill the frozen Thinker's continuation conditioned on
+                    # that decision, without copying its possible routing errors.
+                    answer_start = next(index for index, token in enumerate(labels) if token != -100)
+                    speech_boundary = str(record["assistant_target"]).index('"speech"') + len('"speech"')
+                    route = self.tokenizer.encode(str(record["assistant_target"])[:speech_boundary], add_special_tokens=False)
+                    shared = 0
+                    for expected, actual in zip(route, labels[answer_start:]):
+                        if expected != actual:
+                            break
+                        shared += 1
+                    reference_label_rows.append([-100] * (len(prefix) + len(spoken_words) + answer_start + shared)
+                                                + labels[answer_start + shared:])
+                else:
+                    reference_rows.append([self.pad_id])
+                    reference_label_rows.append([-100])
 
         extracted = self.feature_extractor(
             audio_values,
@@ -223,7 +282,7 @@ class AudioBridgeCollator:
             pad_id=-100,
             torch=torch,
         )
-        return {
+        batch = {
             "input_features": extracted["input_features"],
             "feature_attention_mask": extracted["attention_mask"].bool(),
             "prefix_input_ids": prefix_ids,
@@ -232,6 +291,12 @@ class AudioBridgeCollator:
             "suffix_attention_mask": suffix_mask,
             "suffix_labels": suffix_labels,
         }
+        if reference_rows and any(any(token != -100 for token in row) for row in reference_label_rows):
+            reference_ids, reference_mask = _pad_token_rows(reference_rows, pad_id=self.pad_id, torch=torch)
+            reference_labels, _ = _pad_token_rows(reference_label_rows, pad_id=-100, torch=torch)
+            batch.update(reference_input_ids=reference_ids, reference_attention_mask=reference_mask,
+                         reference_labels=reference_labels)
+        return batch
 
 
 def _move_batch(batch: dict[str, Any], device: str) -> dict[str, Any]:
@@ -346,7 +411,8 @@ def _validation_loss(
     adapter.bridge.eval()
     for record in records[:batches]:
         with torch.no_grad():
-            result = adapter(**_move_batch(collator([record]), device))
+            result = adapter(**_move_batch(collator([record], training=False), device),
+                             selective_logits=record.get("objective") == "native_acoustic_turn")
         value = float(result.loss.detach().cpu())
         losses.append(value)
         if objective_losses is not None:
@@ -360,6 +426,12 @@ def _validation_loss(
 def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
     """Fine-tune only the deployable projector with periodic sanity gates."""
     import torch
+    if config.cuda_memory_limit_mib is not None and torch.device(config.device).type == "cuda":
+        device = torch.device(config.device)
+        if device.index is None:
+            device = torch.device("cuda", torch.cuda.current_device())
+        capacity = torch.cuda.get_device_properties(device).total_memory
+        torch.cuda.set_per_process_memory_fraction(min(1., (config.cuda_memory_limit_mib - 512) * 1024**2 / capacity), device=device)
     from transformers import AutoConfig, AutoFeatureExtractor, AutoModelForCausalLM, AutoTokenizer
 
     torch.manual_seed(config.seed)
@@ -388,7 +460,8 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
     feature_extractor = AutoFeatureExtractor.from_pretrained(config.omni_source)
     tokenizer = AutoTokenizer.from_pretrained(config.target_source)
     language_config = AutoConfig.from_pretrained(config.target_source)
-    collator = AudioBridgeCollator(feature_extractor, tokenizer, model_type=language_config.model_type)
+    collator = AudioBridgeCollator(feature_extractor, tokenizer, model_type=language_config.model_type,
+                                   paired_text=bool(config.paired_text_weight))
     language = AutoModelForCausalLM.from_pretrained(
         config.target_source,
         config=language_config,
@@ -422,7 +495,8 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
         Path(config.initial_checkpoint),
         device=config.device,
         dtype=torch.float32 if collator.inkling or any(
-            row.get("objective") in {"direct_audio_response", "direct_audio_response_v2"} for row in train_records
+            row.get("objective") in {"direct_audio_response", "direct_audio_response_v2", "direct_audio_response_v3", "native_acoustic_turn"}
+            for row in train_records
         ) else dtype,
     )
     adapter = FrozenOmniAudioLanguageAdapter(audio_encoder, language, bridge)
@@ -440,6 +514,30 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
         lr=config.learning_rate,
         weight_decay=config.weight_decay,
     )
+
+    cache_verification = None
+    if config.native_prefix_cache:
+        sample = next((row for row in train_records if row.get("objective") == "native_acoustic_turn"), None)
+        if sample is None:
+            raise ValueError("native prefix cache requires native acoustic turn training records")
+        sample_batch = _move_batch(collator([sample], training=False), config.device)
+        adapter.language_model.eval()
+        with torch.no_grad():
+            before = adapter(**sample_batch, selective_logits=True)
+            adapter.native_prefix_cache_enabled = True
+            after = adapter(**sample_batch, selective_logits=True)
+            loss_delta = abs(float(before.loss) - float(after.loss))
+            argmax_equal = torch.equal(before.logits.argmax(-1), after.logits.argmax(-1))
+            max_logit_delta = float((before.logits.float() - after.logits.float()).abs().max())
+            passed = loss_delta <= .001 and argmax_equal and torch.allclose(before.logits, after.logits, rtol=.008, atol=.004)
+        adapter.native_prefix_cache_enabled = bool(passed)
+        if not passed:
+            adapter._native_prefix_cache = None
+        cache_verification = {"record": sample["id"], "loss_delta": loss_delta, "argmax_equal": argmax_equal,
+                              "max_logit_delta": max_logit_delta, "enabled": bool(passed)}
+        print(json.dumps({"event": "native_prefix_cache_verification", **cache_verification}), flush=True)
+        del before, after, sample_batch
+        adapter.language_model.train()
 
     initial_objectives: dict[str, float] = {}
     initial_validation = _validation_loss(
@@ -459,6 +557,8 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
         "sanity_check": "pass",
         "checkpoint_role": "initialized-rollback",
     }
+    if cache_verification is not None:
+        initial_event["native_prefix_cache_verification"] = cache_verification
     save_bridge_checkpoint(
         destination / "best",
         adapter.bridge,
@@ -472,17 +572,28 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
 
     for step in range(1, config.max_steps + 1):
         accumulated_loss = 0.0
+        accumulated_paired_loss = 0.0
+        paired_records = 0
         for _ in range(config.gradient_accumulation_steps):
             if cursor == 0:
                 random.shuffle(order)
             record = train_records[order[cursor]]
             cursor = (cursor + 1) % len(order)
             batch = _move_batch(collator([record]), config.device)
-            result = adapter(**batch)
-            loss = result.loss / config.gradient_accumulation_steps
-            if not bool(torch.isfinite(loss)):
-                raise RuntimeError(f"non-finite training loss at step {step}")
-            loss.backward()
+            native = record.get("objective") == "native_acoustic_turn"
+            mutation_context = (torch.autograd.graph.allow_mutation_on_saved_tensors()
+                                if native and adapter.native_prefix_cache_enabled else nullcontext())
+            with mutation_context:
+                result = adapter(**batch, selective_logits=native)
+                paired_loss = getattr(result, "paired_text_loss", None)
+                if paired_loss is not None:
+                    accumulated_paired_loss += float(paired_loss.detach().cpu())
+                    paired_records += 1
+                combined_loss = result.loss if paired_loss is None else result.loss + config.paired_text_weight * paired_loss
+                loss = combined_loss / config.gradient_accumulation_steps
+                if not bool(torch.isfinite(loss)):
+                    raise RuntimeError(f"non-finite training loss at step {step}")
+                loss.backward()
             accumulated_loss += float(loss.detach().cpu())
 
         gradient_norm = torch.nn.utils.clip_grad_norm_(
@@ -507,6 +618,9 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
             "gradient_norm": float(gradient_norm.detach().cpu()),
             "elapsed_seconds": time.time() - started,
         }
+        if config.paired_text_weight:
+            event["paired_text_records"] = paired_records
+            event["paired_text_loss"] = accumulated_paired_loss / paired_records if paired_records else None
         check_due = step % config.check_interval == 0 or step == config.max_steps
         if check_due:
             objective_losses: dict[str, float] = {}
@@ -588,6 +702,8 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
             parameter.numel() for parameter in adapter.omni_audio_encoder.parameters()
         ),
     }
+    if cache_verification is not None:
+        report["native_prefix_cache_verification"] = cache_verification
     _atomic_json(destination / "training_report.json", report)
     _atomic_json(destination / "state.json", report)
     return report
@@ -611,6 +727,9 @@ def main() -> None:
     parser.add_argument("--validation-batches", type=int, default=16)
     parser.add_argument("--gradient-clip-norm", type=float, default=1.0)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--paired-text-weight", type=float, default=0.0)
+    parser.add_argument("--native-prefix-cache", action="store_true")
+    parser.add_argument("--cuda-memory-limit-mib", type=int)
     parser.add_argument(
         "--ready-file",
         help="Atomically write a broker readiness record after CUDA models are resident",
@@ -635,6 +754,9 @@ def main() -> None:
             gradient_clip_norm=args.gradient_clip_norm,
             seed=args.seed,
             ready_file=args.ready_file,
+            paired_text_weight=args.paired_text_weight,
+            native_prefix_cache=args.native_prefix_cache,
+            cuda_memory_limit_mib=args.cuda_memory_limit_mib,
         )
     )
     print(json.dumps(report, indent=2, sort_keys=True))

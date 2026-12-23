@@ -21,6 +21,7 @@ def main():
     parser.add_argument("--model", type=Path, required=True)
     parser.add_argument("--source-revision", required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--native-projector", action="store_true")
     args = parser.parse_args()
     index_path = args.model / "model.safetensors.index.json"
     config_path = args.model / "config.json"
@@ -54,6 +55,27 @@ def main():
                 "tensor_count": len(tensors), "encoder_parameters": sum(value.numel() for value in tensors.values()),
                 "files": {name: {"sha256": digest(args.output / name), "size_bytes": (args.output / name).stat().st_size}
                           for name in ("encoder.safetensors", "encoder-config.json", "preprocessor_config.json")}}
+    if args.native_projector:
+        projector_names = {name: shard for name, shard in index.items() if name.startswith("multi_modal_projector.")}
+        if not projector_names:
+            raise ValueError("original native projector inventory missing")
+        projector_tensors = {}
+        for shard in sorted(set(projector_names.values())):
+            with safe_open(args.model / shard, framework="pt", device="cpu") as source:
+                for name, owner in projector_names.items():
+                    if owner == shard:
+                        projector_tensors[name.removeprefix("multi_modal_projector.")] = source.get_tensor(name).contiguous()
+        save_file(projector_tensors, args.output / "projector.safetensors")
+        (args.output / "projector-config.json").write_text(json.dumps(config, indent=2) + "\n")
+        with safe_open(args.output / "projector.safetensors", framework="pt", device="cpu") as exported:
+            for name, value in projector_tensors.items():
+                if not torch.equal(value, exported.get_tensor(name)):
+                    raise ValueError(f"native projector export changed {name}")
+        for name in ("projector.safetensors", "projector-config.json"):
+            path = args.output / name
+            metadata["files"][name] = {"sha256": digest(path), "size_bytes": path.stat().st_size}
+        metadata["projector_tensor_count"] = len(projector_tensors)
+        metadata["projector_parameters"] = sum(value.numel() for value in projector_tensors.values())
     (args.output / "encoder.json").write_text(json.dumps(metadata, indent=2) + "\n")
     print(json.dumps(metadata), flush=True)
 

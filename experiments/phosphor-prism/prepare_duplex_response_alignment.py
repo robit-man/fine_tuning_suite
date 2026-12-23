@@ -98,7 +98,7 @@ def retention(path, training_limit=90):
                    'objective': 'media_perception'}
 
 
-def expansion(root, source):
+def expansion(root, source, screen_path=None):
     from training_suite.sophon_speech import validate_speech_text
 
     registration = root / 'registration.json'
@@ -106,7 +106,7 @@ def expansion(root, source):
     if not render_path.exists():
         render_path = root / 'recordings/renders.json'
     rendered = load(render_path)
-    screen = load(root / 'lexical-screen.json')
+    screen = load(screen_path or root / 'lexical-screen.json')
     if rendered['source_sha256'] != digest(registration) or screen['renders_sha256'] != digest(render_path):
         raise ValueError(f'changed expansion registration or renders: {root}')
     for row in load(registration)['rows']:
@@ -136,9 +136,10 @@ def expansion(root, source):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--output', type=Path, required=True)
-    parser.add_argument('--version', type=int, choices=(1, 2), default=1)
+    parser.add_argument('--version', type=int, choices=(1, 2, 3), default=1)
     parser.add_argument('--computer-expansion', type=Path)
     parser.add_argument('--factual-expansion', type=Path)
+    parser.add_argument('--factual-screen', type=Path)
     parser.add_argument('--retention-train-limit', type=int, default=90)
     args = parser.parse_args()
     root = Path('/eval/fine-tuning-suite/phosphor-prism/receipts')
@@ -153,14 +154,14 @@ def main():
     if args.computer_expansion:
         rows.extend(expansion(args.computer_expansion, 'verified-computer-training'))
     if args.factual_expansion:
-        rows.extend(expansion(args.factual_expansion, 'verified-factual-training'))
-    if args.version == 2:
+        rows.extend(expansion(args.factual_expansion, 'verified-factual-training', args.factual_screen))
+    if args.version in (2, 3):
         for row in rows:
             if row['objective'] == 'direct_audio_response':
                 answer = json.loads(row['assistant_target'])
                 del answer['heard']
                 row['assistant_target'] = json.dumps(answer, ensure_ascii=False, separators=(',', ':'))
-                row['objective'] = 'direct_audio_response_v2'
+                row['objective'] = f'direct_audio_response_v{args.version}'
     hashes = {}
     objectives = {}
     groups = {}

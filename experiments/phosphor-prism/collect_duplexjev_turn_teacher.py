@@ -13,6 +13,7 @@ import hashlib
 import json
 from pathlib import Path
 import random
+import subprocess
 import sys
 import time
 import wave
@@ -87,6 +88,39 @@ def backchannel_examples(index, split, inventory, *, partition, limit):
                "pcm_sha256": hashlib.sha256(pcm).hexdigest(), "headset_sha256": track["sha256"]}, pcm
 
 
+def natural_examples(receipt, inventory, *, partition, limit, seconds, delays):
+    """Distill original teacher probabilities from independent natural training recordings."""
+    if partition != "train":
+        raise ValueError("unreviewed natural windows can only supply soft training supervision")
+    recordings = {row["recording_id"]: row for row in json.loads(inventory.read_text())["files"]}
+    candidates = [row for line in receipt.read_text().splitlines() if (row := json.loads(line))["split"] == partition]
+    candidates = candidates[:limit or None]
+    by_recording = {}
+    for row in candidates:
+        by_recording.setdefault(row["recording_id"], []).append(row)
+    for recording_id, rows in by_recording.items():
+        source = recordings[recording_id]
+        path = inventory.parent / source["file"]
+        digest = hashlib.sha256(path.read_bytes()).hexdigest()
+        if digest != source["sha256"] or any(row["source_audio_sha256"] != digest for row in rows):
+            raise ValueError(f"natural recording provenance changed: {recording_id}")
+        pcm = subprocess.check_output(["ffmpeg", "-v", "error", "-i", str(path), "-ar", str(RATE),
+                                       "-ac", "1", "-f", "s16le", "pipe:1"])
+        for row in rows:
+            boundary = row["response_start_seconds"] - row["estimated_gap_seconds"]
+            for delay in delays:
+                end = min(len(pcm) // 2, round((boundary + delay / 1000) * RATE))
+                start = max(0, round(row["context_start_seconds"] * RATE), end - round(seconds * RATE))
+                window = pcm[start * 2:end * 2]
+                if not window:
+                    raise ValueError("empty natural causal prefix")
+                identity = f"{recording_id}:{boundary:.4f}:{delay}"
+                yield {"id": identity, "partition": partition, "meeting": recording_id,
+                       "channel": "mono_mix", "label": "teacher_only", "window_kind": row["kind"],
+                       "start_sample": start, "end_sample": end, "checkpoint_delay_ms": delay,
+                       "pcm_sha256": hashlib.sha256(window).hexdigest(), "source_audio_sha256": digest}, window
+
+
 def load_teacher(model_dir, source, threads, device="cpu"):
     import torch
 
@@ -112,7 +146,7 @@ def load_teacher(model_dir, source, threads, device="cpu"):
     return model, SophonRealtimeProcessor.from_pretrained(str(model_dir), config=model.config, local_files_only=True)
 
 
-def distribution(model, processor, pcm, *, capture_features=False):
+def distribution(model, processor, pcm, *, capture_features=False, projected_capture=None):
     import torch
     from sophon_swift.modeling_qwen3_asr_encoder import _get_feat_extract_output_lengths
 
@@ -140,12 +174,19 @@ def distribution(model, processor, pcm, *, capture_features=False):
         def capture_encoder(_module, _inputs, output):
             captured.append(output.last_hidden_state[0, :int(lengths[0])].to(torch.float16).cpu().numpy())
         hook = model.audio_tower.register_forward_hook(capture_encoder) if capture_features else None
+        projector_hook = None
+        if projected_capture is not None:
+            def capture_projector(_module, _inputs, output):
+                projected_capture.append(output[0, :count].detach().cpu())
+            projector_hook = model.multi_modal_projector.register_forward_hook(capture_projector)
         try:
             logits = model(input_ids=ids, attention_mask=torch.ones_like(ids), use_cache=False,
                            logits_to_keep=1, **features).logits[0, -1].float()
         finally:
             if hook is not None:
                 hook.remove()
+            if projector_hook is not None:
+                projector_hook.remove()
         # The original server takes the highest log-probability token for each
         # option after stripping leading whitespace, then renormalizes.
         values = []
@@ -173,9 +214,14 @@ def main():
     parser.add_argument("--features-dir", type=Path)
     parser.add_argument("--floor-index", type=Path)
     parser.add_argument("--split", type=Path)
+    parser.add_argument("--natural-recordings", action="store_true")
+    parser.add_argument("--causal-delays", type=int, nargs="+", default=[200, 350, 500, 800])
     args = parser.parse_args()
     args.output.parent.mkdir(parents=True, exist_ok=True)
-    if args.floor_index is not None:
+    if args.natural_recordings:
+        examples = list(natural_examples(args.receipt, args.inventory, partition=args.partition, limit=args.limit,
+                                         seconds=args.seconds, delays=args.causal_delays))
+    elif args.floor_index is not None:
         if args.split is None:
             parser.error("backchannel examples require the pinned meeting split")
         examples = list(backchannel_examples(args.floor_index, args.split, args.inventory,

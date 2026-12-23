@@ -18,8 +18,7 @@ import time
 
 import torch
 
-from probe_prism_candor_boundaries import summarize
-from replay_ornith_duplex_v1 import load_cohort, load_recording
+from probe_prism_candor_boundaries import summarize, load_cohort, load_recording
 from training_suite.sophon_duplex_policy import LearnedDuplexTurnPolicy, WINDOW_FRAMES
 from training_suite.sophon_vad import SileroSpeechProbability, SophonVoiceBoundaries
 
@@ -45,28 +44,58 @@ class MeasuredClockGate:
         self.epoch += 1
         self.latest = None
         self.last_checked = -1000
+        self.last_delay = 0
 
     def observe(self, seq, silence_ms, voiced_ms):
         if self.pending is not None and seq >= self.pending['available_seq']:
             if self.pending['epoch'] == self.epoch:
                 self.latest = self.pending
             self.pending = None
+        schedule = getattr(self.scorer, 'checkpoints', ())
+        delay = next((value for value in schedule if self.last_delay < value <= silence_ms), None)
         interval = 10 if silence_ms >= 200 else 50
-        if self.pending is not None or voiced_ms < 320 or seq - self.last_checked < interval or 0 < silence_ms < 200:
+        if self.pending is not None or voiced_ms < 320:
+            return
+        if schedule and delay is None:
+            return
+        if not schedule and (seq - self.last_checked < interval or 0 < silence_ms < 200):
             return
         raw = b''.join(frame for index, frame in self.frames if index >= self.start_seq)
         started = time.monotonic()
         probs = self.scorer(raw)
         elapsed = time.monotonic() - started
         self.last_checked = seq
+        if delay is not None:
+            self.last_delay = delay
         self.pending = {'epoch': self.epoch, 'through_seq': seq, 'available_seq': seq + math.ceil(elapsed / .02),
-                        'silence_ms': silence_ms, 'elapsed_s': elapsed, 'probabilities': probs}
+                        'silence_ms': silence_ms, 'check_ms': delay if delay is not None else silence_ms,
+                        'elapsed_s': elapsed, 'probabilities': probs}
         self.records.append(self.pending)
 
     def ready(self, last_speech_seq):
         return bool(self.latest and self.latest['silence_ms'] >= 200
                     and self.latest['through_seq'] >= last_speech_seq
-                    and self.latest['probabilities']['finished'] >= self.scorer.threshold_at(self.latest['silence_ms']))
+                    and self.latest['probabilities']['finished'] >= self.scorer.threshold_at(self.latest['check_ms']))
+
+
+class NativeTeacherPolicy:
+    """Original native 4B full-length turn decision with the pinned Sophon release schedule."""
+
+    checkpoints = (200, 350, 500, 800, 1300, 2000)
+    thresholds = (.95, .85, .7, .5, .35, .25)
+    threshold = thresholds[0]
+
+    def __init__(self, model, source, threads, device):
+        from collect_duplexjev_turn_teacher import load_teacher
+        self.model, self.processor = load_teacher(model, source, threads, device)
+
+    def __call__(self, pcm):
+        from collect_duplexjev_turn_teacher import distribution
+        return distribution(self.model, self.processor, pcm)[0]
+
+    def threshold_at(self, silence_ms):
+        return next((threshold for delay, threshold in reversed(tuple(zip(self.checkpoints, self.thresholds)))
+                     if silence_ms >= delay), self.threshold)
 
 
 def replay(pcm, vad, scorer):
@@ -87,14 +116,24 @@ def replay(pcm, vad, scorer):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ('component', 'upstream-finetune', 'dataset', 'cohort', 'vad', 'output'):
+    for name in ('upstream-finetune', 'dataset', 'cohort', 'vad', 'output'):
         parser.add_argument('--' + name, type=Path, required=True)
+    models = parser.add_mutually_exclusive_group(required=True)
+    models.add_argument('--component', type=Path)
+    models.add_argument('--native-teacher-model', type=Path)
+    parser.add_argument('--teacher-device', choices=('cpu', 'cuda'), default='cpu')
+    parser.add_argument('--ready-file', type=Path)
     parser.add_argument('--cohort-sha256', required=True)
     parser.add_argument('--threads', type=int, default=4)
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
     cohort = load_cohort(args.cohort, args.cohort_sha256)
-    scorer = LearnedDuplexTurnPolicy(args.component, args.upstream_finetune)
+    if args.native_teacher_model:
+        scorer = NativeTeacherPolicy(args.native_teacher_model, args.upstream_finetune, args.threads, args.teacher_device)
+    else:
+        scorer = LearnedDuplexTurnPolicy(args.component, args.upstream_finetune)
+    if args.ready_file:
+        args.ready_file.write_text('resident\n')
     args.output.mkdir(parents=True, exist_ok=True)
     path = args.output / 'cases.jsonl'
     seen = set()
@@ -117,8 +156,13 @@ def main():
     records = [json.loads(line) for line in path.read_text().splitlines()]
     outcomes = summarize(records, ('learned', 'vad'))
     report = {'scope': __doc__.splitlines()[0], 'cohort_sha256': args.cohort_sha256,
-              'readout_sha256': hashlib.sha256((args.component / 'readout.safetensors').read_bytes()).hexdigest(),
               'threshold': scorer.threshold, 'outcomes': outcomes}
+    if args.native_teacher_model:
+        report.update(scope='Original 4B native teacher measured-clock CANDOR replay with original check schedule',
+                      teacher_index_sha256=hashlib.sha256((args.native_teacher_model / 'model.safetensors.index.json').read_bytes()).hexdigest(),
+                      teacher_device=args.teacher_device, check_schedule=list(zip(scorer.checkpoints, scorer.thresholds)))
+    else:
+        report['readout_sha256'] = hashlib.sha256((args.component / 'readout.safetensors').read_bytes()).hexdigest()
     (args.output / 'summary.json').write_text(json.dumps(report, indent=2, allow_nan=False) + '\n')
     print(json.dumps(report), flush=True)
 

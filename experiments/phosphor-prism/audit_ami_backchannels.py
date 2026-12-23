@@ -32,7 +32,7 @@ def xml(archive, member):
     return ET.fromstring(archive.read(member))
 
 
-def words_and_acts(archive, meeting, actor):
+def words_and_acts(archive, meeting, actor, labels=LABELS):
     prefix = f"{meeting}.{actor}"
     word_file = f"{prefix}.words.xml"
     entries = list(xml(archive, f"words/{word_file}"))
@@ -51,7 +51,7 @@ def words_and_acts(archive, meeting, actor):
         if pointer is None:
             continue
         label = pointer.attrib["href"].partition("#id(")[2].removesuffix(")")
-        if label not in LABELS:
+        if labels is not None and label not in labels:
             continue
         selected = []
         for child in element.findall(NITE + "child"):

@@ -24,6 +24,39 @@ POLICY_MS = (512, 768, 1024, 1280)
 SOLO_POLICY = "solo_vad_hold"
 
 
+def load_cohort(path, expected_hash):
+    if hashlib.sha256(path.read_bytes()).hexdigest() != expected_hash:
+        raise ValueError("the frozen CANDOR cohort changed")
+    cohort = json.loads(path.read_text())
+    expected = {(subset, number) for subset, (_, _, count) in SUBSETS.items() for number in range(1, count + 1)}
+    actual = [(row["subset"], row["case"]) for row in cohort["cases"]]
+    if set(actual) != expected or len(actual) != len(expected):
+        raise ValueError("CANDOR replay needs the full, unique 335-recording inventory")
+    return cohort
+
+
+def load_recording(folder, row):
+    annotation, marker, _ = SUBSETS[row["subset"]]
+    audio = folder / "input.wav"
+    labels = folder / annotation
+    if (hashlib.sha256(audio.read_bytes()).hexdigest() != row["input_sha256"] or
+            hashlib.sha256(labels.read_bytes()).hexdigest() != row["annotation_sha256"]):
+        raise ValueError(f"the frozen CANDOR input changed for {folder}")
+    pcm = subprocess.check_output([
+        "ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(audio),
+        "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1",
+    ])
+    annotations = json.loads(labels.read_text())
+    if (not pcm or len(pcm) % 2 or not annotations
+            or (marker == "[TURN-TAKING]" and len(annotations) != 1)):
+        raise ValueError(f"invalid CANDOR recording or annotation count for {folder}")
+    for label in annotations:
+        start, end = label["timestamp"]
+        if label["text"] != marker or not 0 <= start <= end <= len(pcm) / 32_000 + .02:
+            raise ValueError(f"invalid CANDOR annotation for {folder}")
+    return audio, pcm, annotations
+
+
 def verified(root, name, inventory):
     data = (root / name).read_bytes()
     identity = inventory[name]

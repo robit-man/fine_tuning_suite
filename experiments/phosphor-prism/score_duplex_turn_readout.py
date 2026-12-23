@@ -29,6 +29,9 @@ def main():
     model = make_turn_readout(descriptor["architecture"], descriptor["input_size"], descriptor["hidden_size"])
     model.load_state_dict(load_file(checkpoint), strict=True)
     data = Prefixes(args.test, "test")
+    if descriptor.get("feature_space") == "native_projector" and any(
+            row.get("projector_sha256") != descriptor["projector_sha256"] for row, *_ in data.examples):
+        raise ValueError("held-out feature provenance differs from the calibrated native projector")
     probabilities, teacher, labels = predict(model, data)
     schedule = descriptor.get("causal_schedule")
     if schedule:

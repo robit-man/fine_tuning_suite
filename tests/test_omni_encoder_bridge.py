@@ -184,7 +184,8 @@ def test_checkpoint_contains_only_the_compact_bridge(tmp_path) -> None:
         assert torch.equal(value, restored.state_dict()[name])
 
 
-def test_stage_one_wrapper_freezes_both_large_models_and_trains_bridge_only() -> None:
+@pytest.mark.parametrize("mode", ["regular", "paired", "selective"])
+def test_stage_one_wrapper_freezes_both_large_models_and_trains_bridge_only(mode) -> None:
     torch = pytest.importorskip("torch")
     from torch import nn
     from torch.nn import functional
@@ -212,20 +213,27 @@ def test_stage_one_wrapper_freezes_both_large_models_and_trains_bridge_only() ->
         def get_input_embeddings(self):
             return self.embeddings
 
-        def forward(self, *, inputs_embeds, attention_mask, labels, use_cache):
+        def forward(self, *, inputs_embeds=None, input_ids=None, attention_mask, labels=None, use_cache, logits_to_keep=None):
             assert use_cache is False
             assert attention_mask.dtype == torch.bool
-            logits = self.head(inputs_embeds)
+            logits = self.head(inputs_embeds if input_ids is None else self.embeddings(input_ids))
+            if logits_to_keep is not None:
+                logits = logits.index_select(1, logits_to_keep)
+            if labels is None:
+                return SimpleNamespace(logits=logits)
             loss = functional.cross_entropy(
-                logits.reshape(-1, logits.shape[-1]),
-                labels.reshape(-1),
+                logits[:, :-1].reshape(-1, logits.shape[-1]),
+                labels[:, 1:].reshape(-1),
                 ignore_index=-100,
             )
             return SimpleNamespace(loss=loss, logits=logits)
 
     bridge = OmniAudioSequenceBridge(EncoderBridgeConfig(source_width=4, target_width=6))
     adapter = FrozenOmniAudioLanguageAdapter(FakeOmni(), FakeLanguage(), bridge)
-    result = adapter(
+    reference = {"reference_input_ids": torch.tensor([[1, 2, 9, 4, 5], [0, 0, 0, 0, 0]]),
+                 "reference_attention_mask": torch.tensor([[1, 1, 1, 1, 1], [1, 0, 0, 0, 0]], dtype=torch.bool),
+                 "reference_labels": torch.tensor([[-100, -100, -100, -100, 5], [-100] * 5])} if mode == "paired" else {}
+    batch = dict(
         input_features=torch.zeros(2, 4, 9),
         feature_attention_mask=torch.tensor(
             [[1] * 9, [1] + [0] * 8],
@@ -236,9 +244,54 @@ def test_stage_one_wrapper_freezes_both_large_models_and_trains_bridge_only() ->
         suffix_input_ids=torch.tensor([[4, 5], [6, 7]]),
         suffix_attention_mask=torch.tensor([[1, 1], [1, 1]]),
         suffix_labels=torch.tensor([[4, 5], [6, 7]]),
+        **reference,
     )
-    result.loss.backward()
+    result = adapter(**batch, selective_logits=mode == "selective")
+    loss = result.loss
+    if mode == "selective":
+        assert torch.allclose(loss, adapter(**batch).loss)
+    if mode == "paired":
+        assert torch.isfinite(result.paired_text_loss)
+        loss = loss + result.paired_text_loss
+    loss.backward()
 
     assert all(parameter.grad is None for parameter in adapter.omni_audio_encoder.parameters())
     assert all(parameter.grad is None for parameter in adapter.language_model.parameters())
     assert all(parameter.grad is not None for parameter in adapter.bridge.parameters())
+
+
+def test_native_qwen35_prefix_cache_preserves_supervised_loss_and_bridge_gradient():
+    torch = pytest.importorskip("torch")
+    transformers = pytest.importorskip("transformers.models.qwen3_5")
+    from torch import nn
+    from training_suite.training.omni_encoder_bridge import FrozenOmniAudioLanguageAdapter, OmniAudioSequenceBridge
+
+    class Acoustic(nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.scale = nn.Parameter(torch.ones(1))
+
+        def get_audio_features(self, **_kwargs):
+            return SimpleNamespace(last_hidden_state=torch.arange(8, dtype=torch.float32).reshape(2, 4) * self.scale)
+
+    torch.manual_seed(42)
+    config = transformers.Qwen3_5TextConfig(vocab_size=64, hidden_size=64, intermediate_size=128,
+        num_hidden_layers=2, num_attention_heads=4, num_key_value_heads=2, head_dim=16,
+        linear_num_key_heads=2, linear_num_value_heads=2, linear_key_head_dim=16, linear_value_head_dim=16,
+        linear_conv_kernel_dim=4, layer_types=["linear_attention", "full_attention"], pad_token_id=0)
+    language = transformers.Qwen3_5ForCausalLM(config)
+    bridge = OmniAudioSequenceBridge(EncoderBridgeConfig(source_width=4, target_width=64))
+    adapter = FrozenOmniAudioLanguageAdapter(Acoustic(), language, bridge)
+    batch = {"input_features": torch.zeros(1, 128, 9), "feature_attention_mask": torch.ones(1, 9, dtype=torch.bool),
+             "prefix_input_ids": torch.randint(2, 64, (1, 32)), "prefix_attention_mask": torch.ones(1, 32, dtype=torch.bool),
+             "suffix_input_ids": torch.tensor([[4, 5, 6]]), "suffix_attention_mask": torch.ones(1, 3, dtype=torch.bool),
+             "suffix_labels": torch.tensor([[-100, 5, 6]])}
+    before = adapter(**batch, selective_logits=True)
+    gradients = torch.autograd.grad(before.loss, tuple(bridge.parameters()))
+    adapter.native_prefix_cache_enabled = True
+    with torch.autograd.graph.allow_mutation_on_saved_tensors():
+        after = adapter(**batch, selective_logits=True)
+        cached_gradients = torch.autograd.grad(after.loss, tuple(bridge.parameters()))
+    assert torch.allclose(before.logits, after.logits, atol=1e-5, rtol=1e-5)
+    assert torch.allclose(before.loss, after.loss, atol=1e-6)
+    assert all(torch.allclose(a, b, atol=1e-6, rtol=1e-5) for a, b in zip(gradients, cached_gradients))

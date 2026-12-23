@@ -135,8 +135,9 @@ class _HeldSpeech:
 
     _END = object()
 
-    def __init__(self, text, render, parent_cancelled, notify):
+    def __init__(self, text, render, parent_cancelled, notify, *, final_text=None):
         self.text = text
+        self.final_text = final_text
         self.cancelled = Event()
         self.parent_cancelled = parent_cancelled
         self.queue = Queue(maxsize=8)
@@ -158,6 +159,8 @@ class _HeldSpeech:
         try:
             with closing(render(self.cancelled)) as source:
                 for frame in source:
+                    if frame is None:
+                        continue
                     if first and isinstance(frame, NativeSpeechFrame) and frame.pcm:
                         notify()
                         first = False
@@ -177,6 +180,16 @@ class _HeldSpeech:
             if value is self._END:
                 return
             yield value
+
+    def approve(self, text):
+        if self.final_text is None:
+            return self.text == text
+        if self.final_text.done():
+            return self.final_text.result() == text
+        if text != self.text and (not text.startswith(self.text) or not text[len(self.text):len(self.text) + 1].isspace()):
+            return False
+        self.final_text.set_result(text)
+        return True
 
     def close(self):
         self.cancelled.set()
@@ -438,14 +451,27 @@ class NativeTurnRuntime:
                 continuing = None
                 held_speech = None
 
-                def prepare_private_speech(text):
+                def prepare_private_speech(text, *, prefix=False):
                     nonlocal held_speech
-                    if not speak or held_speech is not None or cancel.is_set():
+                    if not speak or cancel.is_set():
                         return
+                    text = speech_text(text)
+                    if held_speech is not None:
+                        if prefix or held_speech.approve(text):
+                            return
+                        discard_private_speech()
+                    continuing_frames = getattr(self.speech, "continuing_frames", None)
+                    if prefix and not callable(continuing_frames):
+                        return
+                    final_text = Future() if prefix else None
                     def notify():
                         if activity_observer is not None:
                             activity_observer(event="speculative_speech_pcm")
-                    held_speech = _HeldSpeech(text, lambda stop: self._speech(text, language, stop), cancel, notify)
+                    def render(stop):
+                        if final_text is not None:
+                            return self._speech_events(continuing_frames(text, final_text, language, cancelled=stop), stop)
+                        return self._speech(text, language, stop)
+                    held_speech = _HeldSpeech(text, render, cancel, notify, final_text=final_text)
                     resources.callback(held_speech.close)
 
                 def discard_private_speech():
@@ -519,7 +545,7 @@ class NativeTurnRuntime:
                 if task_speech and turn.calls:
                     public_text = _public_task_text(replace(turn, calls=tuple(call for call in turn.calls
                                                                             if call.id not in rejected_calls)))
-                if held_speech is not None and (turn.calls or speech_text(public_text) != held_speech.text):
+                if held_speech is not None and (turn.calls or not held_speech.approve(speech_text(public_text))):
                     discard_private_speech()
                 # Keep the model's tool round in history without treating its text as a user-facing reply.
                 yield NativeAssistantTurn("", turn.calls) if tool_preface else replace(turn, text=public_text)
@@ -620,7 +646,11 @@ class NativeTurnRuntime:
         if not continued_task:
             prepare_speculative = getattr(self.backplane, "prepare_speculative_conversation_media", None)
             if callable(prepare_speculative):
-                prepare_speculative(history, audio_index, media, cancel)
+                prepare_speculative(history, audio_index, media, cancel,
+                                    tools=definitions,
+                                    max_new_tokens=max_new_tokens,
+                                    on_speech_prefix=(lambda text: prepare_private_speech(text, prefix=True))
+                                    if prepare_private_speech is not None else None)
         prepare_media = getattr(self.backplane, "prepare_conversation_media", None)
         if callable(prepare_media):
             prepare_media(media)
@@ -987,6 +1017,10 @@ class NativeTurnRuntime:
                             + ". Continue the actual request and report new progress when useful.")
             if cancel.is_set():
                 return None
+            prepared_turn = getattr(media, "admitted_native_turn", None)
+            if prepared_turn is not None:
+                media.admitted_native_turn = None
+                return validate_visible_turn(prepared_turn)
 
         allow_update = continued_task or admitted_task
         available = definitions if allow_update else [

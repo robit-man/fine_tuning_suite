@@ -9,7 +9,7 @@ import subprocess
 import wave
 
 from compare_prism_candor import digest
-from probe_prism_candor_boundaries import SUBSETS
+from probe_prism_candor_boundaries import SUBSETS, load_cohort, load_recording
 from replay_ornith_duplex_v3 import collect_voice, local_port
 from run_prism_intent_replay import isolated_replay_sinks
 from tool_horizon_portal import horizon_portal_listener
@@ -19,38 +19,6 @@ from tool_horizon_recording import next_attempt, publish_receipt, recording_dire
 TRAILING_SECONDS = 5
 OUTPUT_RATE = 24_000
 FRAME_NS = 20_000_000
-
-
-def load_cohort(path, expected_hash):
-    if digest(path) != expected_hash:
-        raise ValueError("the frozen CANDOR cohort changed")
-    cohort = json.loads(path.read_text())
-    expected = {(subset, number) for subset, (_, _, count) in SUBSETS.items() for number in range(1, count + 1)}
-    actual = [(row["subset"], row["case"]) for row in cohort["cases"]]
-    if set(actual) != expected or len(actual) != len(expected):
-        raise ValueError("CANDOR replay needs the full, unique 335-recording inventory")
-    return cohort
-
-
-def load_recording(folder, row):
-    annotation, marker, _ = SUBSETS[row["subset"]]
-    audio = folder / "input.wav"
-    labels = folder / annotation
-    if digest(audio) != row["input_sha256"] or digest(labels) != row["annotation_sha256"]:
-        raise ValueError(f"the frozen CANDOR input changed for {folder}")
-    pcm = subprocess.check_output([
-        "ffmpeg", "-nostdin", "-loglevel", "error", "-i", str(audio),
-        "-ac", "1", "-ar", "16000", "-f", "s16le", "pipe:1",
-    ])
-    annotations = json.loads(labels.read_text())
-    if (not pcm or len(pcm) % 2 or not annotations
-            or (marker == "[TURN-TAKING]" and len(annotations) != 1)):
-        raise ValueError(f"invalid CANDOR recording or annotation count for {folder}")
-    for label in annotations:
-        start, end = label["timestamp"]
-        if label["text"] != marker or not 0 <= start <= end <= len(pcm) / 32_000 + .02:
-            raise ValueError(f"invalid CANDOR annotation for {folder}")
-    return audio, pcm, annotations
 
 
 def read_monitor(raw, blocks, sample_rate):

@@ -29,6 +29,26 @@ def verify_file(root: Path, name: str, digest: str) -> Path:
     return path
 
 
+def load_native_turn_projector(root: Path, upstream_finetune: Path):
+    """Retain the original language-aligned projection before the compact turn readout."""
+    import torch
+    from safetensors.torch import load_file
+
+    source = str(upstream_finetune.resolve(strict=True))
+    if source not in sys.path:
+        sys.path.insert(0, source)
+    from sophon_swift.modeling_duplexjev import DuplexJevConfig, DuplexJevProjector
+
+    metadata = json.loads((root / "encoder.json").read_text())
+    files = metadata["files"]
+    config = verify_file(root, "projector-config.json", files["projector-config.json"]["sha256"])
+    weights = verify_file(root, "projector.safetensors", files["projector.safetensors"]["sha256"])
+    model = DuplexJevProjector(DuplexJevConfig.from_dict(json.loads(config.read_text()))).to(dtype=torch.bfloat16)
+    model.load_state_dict(load_file(weights, device="cpu"), strict=True)
+    model.eval().requires_grad_(False)
+    return model
+
+
 class DuplexAcousticEncoder:
     """Load the exact native audio tower without loading the 4B language model."""
 
@@ -97,6 +117,12 @@ class LearnedDuplexTurnPolicy:
                 any(a[0] >= b[0] or a[1] < b[1] for a, b in zip(self.schedule, self.schedule[1:]))):
             raise ValueError("invalid causal duplex threshold schedule")
         self.encoder = DuplexAcousticEncoder(root, upstream_finetune)
+        self.projector = None
+        if descriptor.get("feature_space") == "native_projector":
+            metadata = json.loads((root / "encoder.json").read_text())
+            if descriptor["projector_sha256"] != metadata["files"]["projector.safetensors"]["sha256"]:
+                raise ValueError("turn readout belongs to a different native projector")
+            self.projector = load_native_turn_projector(root, upstream_finetune)
         self.readout = make_turn_readout(descriptor["architecture"], descriptor["input_size"], descriptor["hidden_size"])
         weights = verify_file(root, "readout.safetensors", descriptor["readout_sha256"])
         self.readout.load_state_dict(load_file(weights, device="cpu"), strict=True)
@@ -107,6 +133,8 @@ class LearnedDuplexTurnPolicy:
 
         encoded = self.encoder.features(pcm)
         with torch.inference_mode():
+            if self.projector is not None:
+                encoded = self.projector(encoded[None].to(torch.bfloat16))[0].float()
             probabilities = self.readout(encoded[None], torch.tensor([len(encoded)])).softmax(-1)[0].tolist()
         return dict(zip(TURN_STATES, probabilities))
 

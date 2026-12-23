@@ -149,6 +149,7 @@ def main():
     parser.add_argument("--teacher-weight", type=float, default=1.)
     parser.add_argument("--architecture", choices=("DuplexTurnReadout", "DuplexPooledReadout"), default="DuplexTurnReadout")
     parser.add_argument("--causal-schedule", action="store_true")
+    parser.add_argument("--native-projector-sha256")
     args = parser.parse_args()
     calibration_limit = args.false_release_limit if args.calibration_release_limit is None else args.calibration_release_limit
     if not 0 <= calibration_limit <= args.false_release_limit:
@@ -156,6 +157,9 @@ def main():
     torch.set_num_threads(args.threads)
     torch.manual_seed(42)
     train, calibration = Prefixes(args.train, "train"), Prefixes(args.calibration, "calibration")
+    if args.native_projector_sha256 and any(row.get("projector_sha256") != args.native_projector_sha256
+            for dataset in (train, calibration) for row, *_ in dataset.examples):
+        raise ValueError("projected feature receipt does not match original native projector")
     if train.meetings & calibration.meetings:
         raise ValueError("teacher training and calibration meetings overlap")
     args.output.mkdir(parents=True, exist_ok=True)
@@ -205,6 +209,8 @@ def main():
                   "readout_sha256": hashlib.sha256((args.output / "readout.safetensors").read_bytes()).hexdigest()}
     if best[5] is not None:
         descriptor["causal_schedule"] = best[5]
+    if args.native_projector_sha256:
+        descriptor.update(feature_space="native_projector", projector_sha256=args.native_projector_sha256)
     (args.output / "readout.json").write_text(json.dumps(descriptor, indent=2, allow_nan=False) + "\n")
 
 

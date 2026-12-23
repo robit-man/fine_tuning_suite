@@ -15,6 +15,25 @@ def duplex(monkeypatch):
     return importlib.import_module("score_workstation_duplex_gate")
 
 
+def test_floor_ranking_uses_only_manually_annotated_pairs(duplex):
+    torch = pytest.importorskip("torch")
+    from fit_duplex_turn_readout import loss_fn
+
+    labels = torch.tensor([1, 0, 2, -1])
+    teacher = torch.full((4, 4), .25)
+    logits = torch.tensor([[4., 0., 0., 0.], [0., 4., 0., 0.], [0., 0., 4., 0.], [5., 0., 0., 0.]])
+
+    def ranking(scores):
+        return (loss_fn(scores, teacher, labels, teacher_weight=.2, ranking_weight=1.)
+                - loss_fn(scores, teacher, labels, teacher_weight=.2))
+
+    misordered = logits[[1, 0, 2, 3]]
+    assert ranking(logits) < ranking(misordered)
+    teacher_only_changed = logits.clone()
+    teacher_only_changed[3] = torch.tensor([0., 0., 0., 10.])
+    assert torch.allclose(ranking(logits), ranking(teacher_only_changed), atol=1e-6)
+
+
 @pytest.mark.parametrize("model", ["ornith", "prism"])
 def test_floor_transfer_uses_causal_window_generation_fence_and_playout(duplex, model):
     spec = duplex.RUNTIMES[f"{model}-matched-duplex.v1"]

@@ -54,7 +54,7 @@ def collate(rows):
             torch.stack(probs), torch.tensor(labels))
 
 
-def loss_fn(logits, teacher, labels, *, teacher_weight=1.0):
+def loss_fn(logits, teacher, labels, *, teacher_weight=1.0, ranking_weight=0.0):
     soft = teacher_weight * F.kl_div(F.log_softmax(logits, -1), teacher, reduction="batchmean")
     endpoint = (labels == 0) | (labels == 1)
     if endpoint.any():
@@ -63,6 +63,16 @@ def loss_fn(logits, teacher, labels, *, teacher_weight=1.0):
     backchannels = labels == 2
     if backchannels.any():
         soft = soft + F.cross_entropy(logits[backchannels], labels[backchannels])
+    if ranking_weight:
+        # The deployment threshold is set by the most confident annotated
+        # holds, so penalize incorrectly ordered handoff/hold pairs directly.
+        # Unreviewed teacher-only windows never enter the categorical ranking.
+        release = labels == 1
+        hold = (labels == 0) | backchannels
+        if release.any() and hold.any():
+            odds = logits[:, 0] - torch.logsumexp(logits[:, 1:], -1)
+            ranking = F.softplus(odds[hold, None] - odds[None, release]).mean()
+            soft = soft + ranking_weight * ranking
     return soft
 
 
@@ -200,6 +210,7 @@ def main():
     parser.add_argument("--learning-rate", type=float, default=8e-4)
     parser.add_argument("--dropout", type=float, default=0.)
     parser.add_argument("--teacher-weight", type=float, default=1.)
+    parser.add_argument("--ranking-weight", type=float, default=0.)
     parser.add_argument("--architecture", choices=("DuplexTurnReadout", "DuplexPooledReadout"), default="DuplexTurnReadout")
     parser.add_argument("--causal-schedule", action="store_true")
     parser.add_argument("--causal-checkpoints", type=int, nargs="+", default=[200, 350, 500, 800])
@@ -208,6 +219,8 @@ def main():
     calibration_limit = args.false_release_limit if args.calibration_release_limit is None else args.calibration_release_limit
     if not 0 <= calibration_limit <= args.false_release_limit:
         parser.error("calibration budget must fit the registered false-release gate")
+    if not np.isfinite(args.ranking_weight) or args.ranking_weight < 0:
+        parser.error("ranking weight must be finite and nonnegative")
     if args.causal_checkpoints[0] != 200 or any(a >= b for a, b in zip(args.causal_checkpoints, args.causal_checkpoints[1:])):
         parser.error("causal checkpoints must increase from 200 milliseconds")
     torch.set_num_threads(args.threads)
@@ -229,7 +242,8 @@ def main():
         start = time.monotonic()
         for features, lengths, teacher, label in loader:
             optimizer.zero_grad(set_to_none=True)
-            loss = loss_fn(model(features, lengths), teacher, label, teacher_weight=args.teacher_weight)
+            loss = loss_fn(model(features, lengths), teacher, label, teacher_weight=args.teacher_weight,
+                           ranking_weight=args.ranking_weight)
             loss.backward()
             torch.nn.utils.clip_grad_norm_(model.parameters(), 1.)
             optimizer.step()
@@ -261,7 +275,8 @@ def main():
                   "calibration": best[2], "calibration_kl": best[3], "selected_epoch": best[4],
                   "original_teacher_calibration": metrics(teacher_events, teacher_labels, teacher_cutoff),
                   "training_count": len(train), "calibration_count": len(calibration),
-                  "training_options": {"learning_rate": args.learning_rate, "dropout": args.dropout, "teacher_weight": args.teacher_weight},
+                  "training_options": {"learning_rate": args.learning_rate, "dropout": args.dropout,
+                                       "teacher_weight": args.teacher_weight, "ranking_weight": args.ranking_weight},
                   "training_receipts": [hashlib.sha256(path.read_bytes()).hexdigest() for path in args.train],
                   "calibration_receipts": [hashlib.sha256(path.read_bytes()).hexdigest() for path in args.calibration],
                   "readout_sha256": hashlib.sha256((args.output / "readout.safetensors").read_bytes()).hexdigest()}

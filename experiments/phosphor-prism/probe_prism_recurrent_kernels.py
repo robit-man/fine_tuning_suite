@@ -111,9 +111,13 @@ def main():
         report["fla_core"] = importlib.metadata.version("fla-core")
         for length in (64, 256, 1024):
             inputs = fixture(length)
-            options = {"output_final_state": True, "use_qk_l2norm_in_kernel": True}
-            row, fallback, fast = probe(f"chunk-{length}", native.torch_chunk_gated_delta_rule, inputs, options)
-            explicit, _ = measure(chunk_gated_delta_rule, inputs, options)
+            # The actual native GatedDeltaNet supplies decay and beta by
+            # keyword. FLA's recurrent function has additional parameters
+            # between them; a positional beta would be interpreted as gk.
+            options = {"g": inputs[3], "beta": inputs[4], "output_final_state": True,
+                       "use_qk_l2norm_in_kernel": True}
+            row, fallback, fast = probe(f"chunk-{length}", native.torch_chunk_gated_delta_rule, inputs[:3], options)
+            explicit, _ = measure(chunk_gated_delta_rule, inputs[:3], options)
             row["native_wrapper_matches_explicit_fla"] = bool(torch.equal(fast[0], explicit[0]))
             save(row)
             if args.component == "mixed":
@@ -122,8 +126,9 @@ def main():
                 reference_steps, candidate_steps = [], []
                 for _ in range(8):
                     step = fixture(1)
-                    reference_output, reference_state = reference_recurrent(*step, initial_state=reference_state, **options)
-                    candidate_output, candidate_state = reference_recurrent(*step, initial_state=candidate_state, **options)
+                    step_options = {**options, "g": step[3], "beta": step[4]}
+                    reference_output, reference_state = reference_recurrent(*step[:3], initial_state=reference_state, **step_options)
+                    candidate_output, candidate_state = reference_recurrent(*step[:3], initial_state=candidate_state, **step_options)
                     reference_steps.append(reference_output)
                     candidate_steps.append(candidate_output)
                 save({"name": f"reference-recurrent-after-accelerated-chunk-{length}",
@@ -131,9 +136,9 @@ def main():
                                   compare(reference_state, candidate_state)]})
                 continue
             step = fixture(1)
-            options["initial_state"] = fallback[1]
-            row, _, fast = probe(f"recurrent-after-{length}", native.torch_recurrent_gated_delta_rule, step, options)
-            explicit, _ = measure(fused_recurrent_gated_delta_rule, step, options)
+            step_options = {**options, "g": step[3], "beta": step[4], "initial_state": fallback[1]}
+            row, _, fast = probe(f"recurrent-after-{length}", native.torch_recurrent_gated_delta_rule, step[:3], step_options)
+            explicit, _ = measure(fused_recurrent_gated_delta_rule, step[:3], step_options)
             row["native_wrapper_matches_explicit_fla"] = bool(torch.equal(fast[0], explicit[0]))
             save(row)
 

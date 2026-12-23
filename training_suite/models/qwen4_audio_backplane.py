@@ -117,13 +117,18 @@ def qwen4_text_trunk(composite):
     return text, table_names
 
 
-def _host_experts_forward(self, hidden_states, top_k_index, top_k_weights):
+def _host_experts_forward(self, hidden_states, top_k_index, top_k_weights, *, compute_on_cpu=False):
     """Preserve the native eager expert calculation with explicit host weight storage."""
     import torch
     from torch.nn import functional as F
 
     if not hidden_states.is_cuda:
         raise RuntimeError("host-stored experts require CUDA input and compute")
+    device = hidden_states.device
+    if compute_on_cpu:
+        hidden_states = hidden_states.cpu()
+        top_k_index = top_k_index.cpu()
+        top_k_weights = top_k_weights.cpu()
     mask = F.one_hot(top_k_index, num_classes=self.num_experts + 1).permute(2, 1, 0)
     active = mask.sum(dim=(-1, -2)).nonzero().flatten().tolist()
     output = torch.zeros_like(hidden_states)
@@ -137,7 +142,7 @@ def _host_experts_forward(self, hidden_states, top_k_index, top_k_weights):
         contribution = F.linear(self.act_fn(gate) * up, down)
         contribution = contribution * top_k_weights[token, slot, None]
         output.index_add_(0, token, contribution.to(output.dtype))
-    return output
+    return output.to(device)
 
 
 def _host_experts_single_token_forward(self, hidden_states, top_k_index, top_k_weights, *, compute_on_cpu=False):

@@ -533,7 +533,7 @@ class Qwen4AudioBackplane:
             options["position_ids"] = packed.position_ids
         return self.model(**options, use_cache=True, logits_to_keep=1)
 
-    def _prefill_with_system_cache(self, packed, snapshot):
+    def _prefill_with_system_cache(self, packed, snapshot, *, retain_existing_prefix=False):
         import torch
 
         available = packed.system_prefix_tokens
@@ -545,6 +545,11 @@ class Qwen4AudioBackplane:
         length = snapshot.tokens.shape[1] if snapshot.tokens is not None else 0
         hit = 0 < length <= available and torch.equal(snapshot.tokens, packed.input_ids[:, :length])
         if not hit:
+            # Native task rounds can have a different system/tool catalog.
+            # Keep the reusable conversational prefix instead of replacing it
+            # with a one-round cache that the next caller turn cannot reuse.
+            if length and retain_existing_prefix:
+                return self.prefill(packed), 0, 0
             length = self.warm_system_prefix(packed, snapshot)
 
         tokens = packed.input_ids[:, length:]
@@ -575,7 +580,7 @@ class Qwen4AudioBackplane:
                           labels=packed.labels, use_cache=False).loss
 
     def generate_token_ids(self, packed: Qwen4AudioInput, *, max_new_tokens: int, cancelled: Event, observe=None,
-                           trace_decode=None, system_prefix_cache=None):
+                           trace_decode=None, system_prefix_cache=None, retain_existing_prefix=False):
         """Return native IDs and whether the model emitted a pinned stop token.
 
         Decoding is greedy unless the backplane was given sampling settings. A thinking
@@ -629,7 +634,7 @@ class Qwen4AudioBackplane:
                 })
 
             logits, reused_prefix_tokens, built_prefix_tokens = (
-                self._prefill_with_system_cache(packed, system_prefix_cache)
+                self._prefill_with_system_cache(packed, system_prefix_cache, retain_existing_prefix=retain_existing_prefix)
                 if system_prefix_cache is not None else (self.prefill(packed), 0, 0)
             )
             decision_budget = _CONVERSATION_REASONING_BUDGET.get()
@@ -838,7 +843,8 @@ class Qwen4AudioBackplane:
         turn = self.complete_turn(prompt, media=media, tools=definitions, audio_index=index,
                                   max_new_tokens=max_new_tokens, cancelled=cancelled,
                                   on_speech_prefix=prepare if on_speech_prefix is not None else None,
-                                  trace_decode=trace_decode, system_prefix_cache=system_prefix_cache)
+                                  trace_decode=trace_decode, system_prefix_cache=system_prefix_cache,
+                                  refresh_conversation_prefix=True)
         if turn is None or cancelled.is_set():
             return None
         turn = resolve_disposition(validate_visible_turn(turn))
@@ -856,7 +862,7 @@ class Qwen4AudioBackplane:
 
     def complete_turn(
         self, messages, *, media=None, tools=None, audio_index=None, max_new_tokens: int, cancelled: Event,
-        on_speech_prefix=None, trace_decode=None, system_prefix_cache=None,
+        on_speech_prefix=None, trace_decode=None, system_prefix_cache=None, refresh_conversation_prefix=False,
     ) -> NativeAssistantTurn | None:
         import torch
 
@@ -888,6 +894,8 @@ class Qwen4AudioBackplane:
             options["trace_decode"] = trace
         if system_prefix_cache is not None:
             options["system_prefix_cache"] = system_prefix_cache
+            if self.stable_native_prefix and not refresh_conversation_prefix:
+                options["retain_existing_prefix"] = True
         generation = self.generate_token_ids(packed, max_new_tokens=max_new_tokens, cancelled=cancelled, **options)
         if generation is None or cancelled.is_set():
             return None

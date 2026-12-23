@@ -64,6 +64,16 @@ def test_qwen4_system_prefix_hit_preserves_projected_suffix_and_snapshot():
 
     changed = ids.clone()
     changed[0, 30] = 3
+    # A temporary tool catalog can change the leading tokens. The subsequent
+    # conversational turn must still reuse its exact original warmed snapshot.
+    transient, reused, built = backplane._prefill_with_system_cache(
+        Qwen4AudioInput(changed, system_prefix_tokens=1024), warmed, retain_existing_prefix=True,
+    )
+    assert (reused, built) == (0, 0)
+    assert transient.logits.item() == first.logits.item() + 2
+    next_reply, reused, built = backplane._prefill_with_system_cache(packed, warmed)
+    assert (reused, built) == (1024, 0)
+    assert torch.equal(next_reply.logits, first.logits)
     third, reused, built = backplane._prefill_with_system_cache(
         Qwen4AudioInput(changed, embeds, system_prefix_tokens=1024), snapshot,
     )

@@ -34,6 +34,23 @@ def test_floor_ranking_uses_only_manually_annotated_pairs(duplex):
     assert torch.allclose(ranking(logits), ranking(teacher_only_changed), atol=1e-6)
 
 
+def test_deadline_calibration_uses_actual_off_grid_causal_check_times(duplex):
+    import numpy as np
+    from types import SimpleNamespace
+    from fit_duplex_turn_readout import causal_schedule
+
+    labels = np.array([0, 2, 1, 1])
+    finished = np.array([.2, .1, .8, .9], dtype=np.float32)
+    probabilities = np.column_stack((finished, (1 - finished) / 3, (1 - finished) / 3, (1 - finished) / 3))
+    examples = [({"meeting": "cal", "id": str(index), "checkpoint_delay_ms": delay},)
+                for index, delay in enumerate((200, 200, 200, 620))]
+    _, scores = causal_schedule(probabilities, labels, SimpleNamespace(examples=examples), .01,
+                                (200, 350, 500, 800), handoff_deadline_ms=500)
+    assert scores["within_pause"]["releases"] == scores["backchannel"]["releases"] == 0
+    assert scores["handoff"]["releases"] == 2
+    assert scores["handoff"]["releases_by_deadline"] == 1
+
+
 @pytest.mark.parametrize("model", ["ornith", "prism"])
 def test_floor_transfer_uses_causal_window_generation_fence_and_playout(duplex, model):
     spec = duplex.RUNTIMES[f"{model}-matched-duplex.v1"]

@@ -55,6 +55,14 @@ def wait_for(check, process, seconds):
     raise TimeoutError('native Prism service did not become ready')
 
 
+def listening(port):
+    try:
+        with socket.create_connection(('127.0.0.1', port), timeout=.3):
+            return True
+    except OSError:
+        return False
+
+
 def settled(rows):
     active, pcm = set(), set()
     last = None
@@ -111,6 +119,8 @@ def main():
     root.mkdir(mode=0o700)
     state = root / 'state'
     state.mkdir(mode=0o700)
+    workspace = state / 'workspace'
+    workspace.mkdir(mode=0o700)
     profile = json.loads(args.profile.read_text())
     if args.incremental_speech or args.native_direct_stream:
         profile['qwen4']['incremental_speech'] = True
@@ -149,9 +159,13 @@ def main():
                                               'rate=48000'], text=True).strip()
             stack.callback(subprocess.run, ['pactl', 'unload-module', module], check=False)
         portal = launch(stack, [fields['tools_python'], '-m', 'sophon_harness.portal_server', '--adapters',
-                                str(sources / 'qwen_omni_adapters'), '--state', str(state), '--workspace', str(state / 'workspace'),
+                                str(sources / 'qwen_omni_adapters'), '--state', str(state), '--workspace', str(workspace),
                                 '--port', str(portal_port)], args.out / 'portal.log', env={**env, 'CUDA_VISIBLE_DEVICES': ''})
-        wait_for(lambda: token.is_file(), portal, 90)
+        wait_for(lambda: token.is_file() and listening(portal_port), portal, 90)
+        from sophon_harness.tools import PortalTools
+        with PortalTools(profile['phosphor_harness']['url'], token) as tools:
+            if not tools.definitions:
+                raise RuntimeError('native Prism tool catalog is empty')
         worker = '/work/fine_tuning_suite/runs/sophon-omni-native/intake/sophon/sophon_expressive/talker220_server.py'
         if hashlib.sha256(Path(worker).read_bytes()).hexdigest() != '5773ee9fb78709e34bd3b9b5574fa1f49010445c1a7f3cc3012c908f83336f93':
             raise ValueError('unexpected original Talker source')

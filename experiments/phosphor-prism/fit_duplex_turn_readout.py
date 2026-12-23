@@ -122,8 +122,11 @@ def metrics(probs, labels, threshold):
     return result
 
 
-def causal_schedule(probabilities, labels, dataset, limit=0., delays=(200, 350, 500, 800)):
+def causal_schedule(probabilities, labels, dataset, limit=0., delays=(200, 350, 500, 800), *, handoff_deadline_ms=None):
     """Calibrate monotone release thresholds under an event-level premature-release budget."""
+    if handoff_deadline_ms is not None and (not np.isfinite(handoff_deadline_ms)
+                                            or not delays[0] <= handoff_deadline_ms <= delays[-1]):
+        raise ValueError("handoff deadline must fit the registered causal schedule")
     observed = np.array([row.get("checkpoint_delay_ms", 200) for row, *_ in dataset.examples])
     buckets = np.clip(np.searchsorted(delays, observed + 10, side="right") - 1, 0, len(delays) - 1)
     holds = labels != 1
@@ -145,6 +148,7 @@ def causal_schedule(probabilities, labels, dataset, limit=0., delays=(200, 350, 
                 event_labels.append(labels[index])
             group_indices.append(events[key])
         event_labels = np.asarray(event_labels)
+        group_indices = np.asarray(group_indices)
         maxima = np.full((len(events), len(delays)), -np.inf)
         np.maximum.at(maxima, (group_indices, buckets), probabilities[:, 0])
         pause = event_labels == 0
@@ -160,6 +164,16 @@ def causal_schedule(probabilities, labels, dataset, limit=0., delays=(200, 350, 
             by_delay = releases[handoff]
             released = by_delay.any(axis=1)
             earliest = np.argmax(by_delay[released], axis=1)
+            if handoff_deadline_ms is not None:
+                # Optimize the observed causal check time, including off-grid
+                # prefixes. The final fallback already releases silent turns,
+                # so prioritize handoffs before the registered timing target.
+                observed_release = (labels == 1) & (probabilities[:, 0] >= schedule[buckets])
+                event_delays = np.full(len(events), np.inf)
+                np.minimum.at(event_delays, group_indices[observed_release], observed[observed_release])
+                early = event_delays[handoff] <= handoff_deadline_ms
+                saved = np.maximum(0, delays[-1] - event_delays[handoff]).sum()
+                return int(early.sum()), float(saved), int(released.sum()), -false_pauses
             return int(released.sum()), -int(np.asarray(delays)[earliest].sum()), -false_pauses
 
         # Search the finite confidence breakpoints of calibration handoffs.
@@ -194,6 +208,10 @@ def causal_schedule(probabilities, labels, dataset, limit=0., delays=(200, 350, 
         earliest[key] = min(earliest.get(key, float("inf")), observed[index])
     scores["handoff"]["earliest_release_p50_ms"] = float(np.median(list(earliest.values()))) if earliest else None
     scores["handoff"]["earliest_release_p95_ms"] = float(np.percentile(list(earliest.values()), 95)) if earliest else None
+    if handoff_deadline_ms is not None:
+        scores["handoff"]["deadline_ms"] = handoff_deadline_ms
+        scores["handoff"]["releases_by_deadline"] = int(sum(delay <= handoff_deadline_ms for delay in earliest.values()))
+        scores["handoff"]["time_saved_before_fallback_ms"] = float(sum(max(0, delays[-1] - delay) for delay in earliest.values()))
     schedule = [{"silence_ms": delay, "threshold": float(value)} for delay, value in zip(delays, thresholds)]
     return schedule, scores
 

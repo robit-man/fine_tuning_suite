@@ -79,6 +79,7 @@ class AudioBridgeTrainingConfig:
     ready_file: str | None = None
     paired_text_weight: float = 0.0
     floor_teacher_weight: float = 0.0
+    floor_release_weight: float = 0.0
     native_prefix_cache: bool = False
     cuda_memory_limit_mib: int | None = None
     train_input_projection: bool = False
@@ -102,6 +103,8 @@ class AudioBridgeTrainingConfig:
             raise ValueError("paired text weight must be finite and nonnegative")
         if not math.isfinite(self.floor_teacher_weight) or self.floor_teacher_weight < 0:
             raise ValueError("floor teacher weight must be finite and nonnegative")
+        if not math.isfinite(self.floor_release_weight) or self.floor_release_weight < 0:
+            raise ValueError("floor release weight must be finite and nonnegative")
         if self.cuda_memory_limit_mib is not None and self.cuda_memory_limit_mib <= 512:
             raise ValueError("CUDA memory budget must leave room for CUDA overhead")
         if not math.isfinite(self.input_projection_lr_scale) or self.input_projection_lr_scale <= 0:
@@ -336,8 +339,8 @@ def _move_batch(batch: dict[str, Any], device: str) -> dict[str, Any]:
     return {key: value.to(device) for key, value in batch.items()}
 
 
-def _native_floor_teacher_loss(result, record, tokenizer, suffix_labels):
-    """Distill the original four-way decision at its actual native answer position."""
+def _native_floor_losses(result, record, tokenizer, suffix_labels):
+    """Distill native choices and focus manual supervision on difficult release decisions."""
     import torch
 
     descriptions = {
@@ -372,8 +375,21 @@ def _native_floor_teacher_loss(result, record, tokenizer, suffix_labels):
         float(teacher.sum()), 1.0, rel_tol=1e-4, abs_tol=1e-4
     ):
         raise ValueError("invalid original native floor teacher distribution")
-    return torch.nn.functional.kl_div(torch.nn.functional.log_softmax(student, dim=-1), teacher,
-                                      reduction="sum")
+    teacher_loss = torch.nn.functional.kl_div(torch.nn.functional.log_softmax(student, dim=-1), teacher,
+                                               reduction="sum")
+    label = record["floor_label"]
+    if label == "teacher_only":
+        return teacher_loss, None
+    if label not in {"speaker_handoff", "within_act_pause", "backchannel"}:
+        raise ValueError("native floor release training requires an independently annotated label")
+    finished = next(index for index, letter in enumerate("ABCD") if choices[letter] == "finished")
+    alternatives = [index for index in range(4) if index != finished]
+    odds = student[finished] - torch.logsumexp(student[alternatives], dim=0)
+    signed = odds if label == "speaker_handoff" else -odds
+    # Focal binary release loss gives high-confidence incorrect holds and
+    # missed handoffs more weight without changing their annotated targets.
+    release_loss = torch.sigmoid(-signed).square() * torch.nn.functional.softplus(-signed)
+    return teacher_loss, release_loss
 
 
 def _sampling_group(record):
@@ -716,6 +732,8 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
         paired_records = 0
         accumulated_floor_teacher_loss = 0.0
         floor_teacher_records = 0
+        accumulated_floor_release_loss = 0.0
+        floor_release_records = 0
         for _ in range(config.gradient_accumulation_steps):
             if cursor == 0 and not config.sample_cycle:
                 random.shuffle(order)
@@ -733,8 +751,8 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
                     accumulated_paired_loss += float(paired_loss.detach().cpu())
                     paired_records += 1
                 combined_loss = result.loss if paired_loss is None else result.loss + config.paired_text_weight * paired_loss
-                if config.floor_teacher_weight and record.get("objective") == "native_floor_decision":
-                    floor_loss = _native_floor_teacher_loss(result, record, tokenizer, batch["suffix_labels"])
+                if (config.floor_teacher_weight or config.floor_release_weight) and record.get("objective") == "native_floor_decision":
+                    floor_loss, release_loss = _native_floor_losses(result, record, tokenizer, batch["suffix_labels"])
                     accumulated_floor_teacher_loss += float(floor_loss.detach().cpu())
                     floor_teacher_records += 1
                     weighted_floor_loss = config.floor_teacher_weight * floor_loss
@@ -742,6 +760,10 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
                     # original teacher distribution, never a manual endpoint.
                     combined_loss = (weighted_floor_loss if record.get("floor_label") == "teacher_only"
                                      else combined_loss + weighted_floor_loss)
+                    if release_loss is not None and config.floor_release_weight:
+                        accumulated_floor_release_loss += float(release_loss.detach().cpu())
+                        floor_release_records += 1
+                        combined_loss = combined_loss + config.floor_release_weight * release_loss
                 loss = combined_loss / config.gradient_accumulation_steps
                 if not bool(torch.isfinite(loss)):
                     raise RuntimeError(f"non-finite training loss at step {step}")
@@ -776,6 +798,9 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
         if config.floor_teacher_weight:
             event["floor_teacher_records"] = floor_teacher_records
             event["floor_teacher_loss"] = accumulated_floor_teacher_loss / floor_teacher_records if floor_teacher_records else None
+        if config.floor_release_weight:
+            event["floor_release_records"] = floor_release_records
+            event["floor_release_loss"] = accumulated_floor_release_loss / floor_release_records if floor_release_records else None
         check_due = step % config.check_interval == 0 or step == config.max_steps
         if check_due:
             objective_losses: dict[str, float] = {}
@@ -896,6 +921,7 @@ def main() -> None:
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--paired-text-weight", type=float, default=0.0)
     parser.add_argument("--floor-teacher-weight", type=float, default=0.0)
+    parser.add_argument("--floor-release-weight", type=float, default=0.0)
     parser.add_argument("--native-prefix-cache", action="store_true")
     parser.add_argument("--train-input-projection", action="store_true")
     parser.add_argument("--input-projection-lr-scale", type=float, default=0.5)
@@ -928,6 +954,7 @@ def main() -> None:
             ready_file=args.ready_file,
             paired_text_weight=args.paired_text_weight,
             floor_teacher_weight=args.floor_teacher_weight,
+            floor_release_weight=args.floor_release_weight,
             native_prefix_cache=args.native_prefix_cache,
             cuda_memory_limit_mib=args.cuda_memory_limit_mib,
             train_input_projection=args.train_input_projection,

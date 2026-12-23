@@ -146,3 +146,39 @@ def test_learned_gate_does_not_release_an_earlier_acoustic_prefix():
         sleep(.005)
     assert not gate.inflight
     assert not gate.ready(25)
+
+
+def test_learned_gate_observes_calibrated_causal_checks():
+    from time import monotonic, sleep
+    from training_suite.sophon_duplex_policy import DuplexTurnGate
+
+    class Scorer:
+        threshold = .9
+        checkpoints = (200, 350, 500, 800)
+
+        def __init__(self):
+            self.calls = 0
+
+        def __call__(self, pcm):
+            self.calls += 1
+            return {"finished": .1, "backchannel": 0.}
+
+        def threshold_at(self, silence_ms):
+            assert silence_ms in self.checkpoints
+            return self.threshold
+
+    scorer = Scorer()
+    gate = DuplexTurnGate(scorer)
+    for seq in range(100):
+        gate.append(seq, bytes(640))
+    gate.begin(0)
+    for seq, silence in enumerate((0, 32, 160, 192, 224, 288, 352, 448, 512, 640, 800, 1200, 1600)):
+        gate.observe(100 + seq, silence, 400)
+        deadline = monotonic() + 1
+        while gate.inflight and monotonic() < deadline:
+            gate.observe(100 + seq, silence, 400)
+            sleep(.002)
+        assert not gate.inflight
+    assert scorer.calls == 4
+    assert gate.latest.check_ms == 800
+    assert not gate.ready(100)

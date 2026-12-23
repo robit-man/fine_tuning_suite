@@ -283,7 +283,7 @@ def test_native_qwen35_prefix_cache_preserves_supervised_loss_and_bridge_gradien
     bridge = OmniAudioSequenceBridge(EncoderBridgeConfig(source_width=4, target_width=64))
     adapter = FrozenOmniAudioLanguageAdapter(Acoustic(), language, bridge)
     batch = {"input_features": torch.zeros(1, 128, 9), "feature_attention_mask": torch.ones(1, 9, dtype=torch.bool),
-             "prefix_input_ids": torch.randint(2, 64, (1, 32)), "prefix_attention_mask": torch.ones(1, 32, dtype=torch.bool),
+             "prefix_input_ids": torch.randint(2, 64, (1, 96)), "prefix_attention_mask": torch.ones(1, 96, dtype=torch.bool),
              "suffix_input_ids": torch.tensor([[4, 5, 6]]), "suffix_attention_mask": torch.ones(1, 3, dtype=torch.bool),
              "suffix_labels": torch.tensor([[-100, 5, 6]])}
     before = adapter(**batch, selective_logits=True)
@@ -292,6 +292,7 @@ def test_native_qwen35_prefix_cache_preserves_supervised_loss_and_bridge_gradien
     with torch.autograd.graph.allow_mutation_on_saved_tensors():
         after = adapter(**batch, selective_logits=True)
         cached_gradients = torch.autograd.grad(after.loss, tuple(bridge.parameters()))
+    assert len(adapter._native_prefix_cache[0]) == 64
     assert torch.allclose(before.logits, after.logits, atol=1e-5, rtol=1e-5)
     assert torch.allclose(before.loss, after.loss, atol=1e-6)
     assert all(torch.allclose(a, b, atol=1e-6, rtol=1e-5) for a, b in zip(gradients, cached_gradients))

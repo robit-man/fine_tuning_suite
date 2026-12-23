@@ -122,6 +122,7 @@ def main():
     models.add_argument('--component', type=Path)
     models.add_argument('--native-teacher-model', type=Path)
     parser.add_argument('--teacher-device', choices=('cpu', 'cuda'), default='cpu')
+    parser.add_argument('--learned-device', choices=('cpu', 'cuda'), default='cpu')
     parser.add_argument('--ready-file', type=Path)
     parser.add_argument('--cohort-sha256', required=True)
     parser.add_argument('--threads', type=int, default=4)
@@ -131,7 +132,7 @@ def main():
     if args.native_teacher_model:
         scorer = NativeTeacherPolicy(args.native_teacher_model, args.upstream_finetune, args.threads, args.teacher_device)
     else:
-        scorer = LearnedDuplexTurnPolicy(args.component, args.upstream_finetune)
+        scorer = LearnedDuplexTurnPolicy(args.component, args.upstream_finetune, device=args.learned_device)
     if args.ready_file:
         args.ready_file.write_text('resident\n')
     args.output.mkdir(parents=True, exist_ok=True)
@@ -162,7 +163,8 @@ def main():
                       teacher_index_sha256=hashlib.sha256((args.native_teacher_model / 'model.safetensors.index.json').read_bytes()).hexdigest(),
                       teacher_device=args.teacher_device, check_schedule=list(zip(scorer.checkpoints, scorer.thresholds)))
     else:
-        report['readout_sha256'] = hashlib.sha256((args.component / 'readout.safetensors').read_bytes()).hexdigest()
+        report.update(readout_sha256=hashlib.sha256((args.component / 'readout.safetensors').read_bytes()).hexdigest(),
+                      learned_device=args.learned_device)
     (args.output / 'summary.json').write_text(json.dumps(report, indent=2, allow_nan=False) + '\n')
     print(json.dumps(report), flush=True)
 

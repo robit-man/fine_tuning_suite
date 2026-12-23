@@ -116,7 +116,9 @@ def main():
                             observed_calls = [(call.name, call.arguments) for call in turn.calls]
                             expected_calls = [(call['function']['name'], call['function']['arguments']) for call in row['native_tool_calls']]
                             result['first_call_exact'] = observed_calls == expected_calls
+                            result['first_tool_names_match'] = [name for name, _ in observed_calls] == [name for name, _ in expected_calls]
                             counts['native_first_call_exact'] += int(valid and result['first_call_exact'])
+                            counts['native_first_tool_names_match'] += int(valid and result['first_tool_names_match'])
                     else:
                         answer = json.loads(output)
                         valid = Draft202012Validator(response_schema).is_valid(answer)

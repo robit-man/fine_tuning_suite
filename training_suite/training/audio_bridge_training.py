@@ -517,26 +517,37 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
 
     cache_verification = None
     if config.native_prefix_cache:
-        sample = next((row for row in train_records if row.get("objective") == "native_acoustic_turn"), None)
-        if sample is None:
+        native_records = [row for row in train_records if row.get("objective") == "native_acoustic_turn"]
+        if not native_records:
             raise ValueError("native prefix cache requires native acoustic turn training records")
-        sample_batch = _move_batch(collator([sample], training=False), config.device)
+        samples = [next((row for row in native_records if row.get("decision") == decision), None)
+                   for decision in ("reply", "task", "elsewhere")]
+        samples = [row for row in samples if row is not None] or native_records[:1]
         adapter.language_model.eval()
+        results = []
         with torch.no_grad():
-            before = adapter(**sample_batch, selective_logits=True)
-            adapter.native_prefix_cache_enabled = True
-            after = adapter(**sample_batch, selective_logits=True)
-            loss_delta = abs(float(before.loss) - float(after.loss))
-            argmax_equal = torch.equal(before.logits.argmax(-1), after.logits.argmax(-1))
-            max_logit_delta = float((before.logits.float() - after.logits.float()).abs().max())
-            passed = loss_delta <= .001 and argmax_equal and torch.allclose(before.logits, after.logits, rtol=.008, atol=.004)
+            for sample in samples:
+                sample_batch = _move_batch(collator([sample], training=False), config.device)
+                adapter.native_prefix_cache_enabled = False
+                before = adapter(**sample_batch, selective_logits=True)
+                adapter.native_prefix_cache_enabled = True
+                after = adapter(**sample_batch, selective_logits=True)
+                loss_delta = abs(float(before.loss) - float(after.loss))
+                argmax_equal = torch.equal(before.logits.argmax(-1), after.logits.argmax(-1))
+                max_logit_delta = float((before.logits.float() - after.logits.float()).abs().max())
+                matches = loss_delta <= .001 and argmax_equal and torch.allclose(before.logits, after.logits, rtol=.008, atol=.004)
+                results.append({"record": sample["id"], "loss_delta": loss_delta, "argmax_equal": argmax_equal,
+                                "max_logit_delta": max_logit_delta, "passed": bool(matches)})
+                del before, after, sample_batch
+        passed = all(row["passed"] for row in results)
         adapter.native_prefix_cache_enabled = bool(passed)
         if not passed:
             adapter._native_prefix_cache = None
-        cache_verification = {"record": sample["id"], "loss_delta": loss_delta, "argmax_equal": argmax_equal,
-                              "max_logit_delta": max_logit_delta, "enabled": bool(passed)}
+        cache_verification = {"record": results[0]["record"], "loss_delta": max(row["loss_delta"] for row in results),
+                              "argmax_equal": all(row["argmax_equal"] for row in results),
+                              "max_logit_delta": max(row["max_logit_delta"] for row in results),
+                              "samples": results, "enabled": bool(passed)}
         print(json.dumps({"event": "native_prefix_cache_verification", **cache_verification}), flush=True)
-        del before, after, sample_batch
         adapter.language_model.train()
 
     initial_objectives: dict[str, float] = {}

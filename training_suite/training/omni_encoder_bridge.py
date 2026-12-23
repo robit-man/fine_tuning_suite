@@ -745,13 +745,19 @@ if nn is not None:
             cache = None
             if cached and prefix_input_ids.shape[0] == 1:
                 prefix_length = int(prefix_attention_mask[0].sum())
-                tokens = prefix_input_ids[:, :prefix_length]
-                key = tuple(tokens[0].tolist())
-                if self._native_prefix_cache is None or self._native_prefix_cache[0] != key:
-                    with torch.no_grad():
-                        prefix = self.language_model(input_ids=tokens, use_cache=True, logits_to_keep=1)
-                    self._native_prefix_cache = (key, prefix.past_key_values)
-                cache = copy.deepcopy(self._native_prefix_cache[1])
+                if getattr(self.language_model.config, "model_type", "") in {"qwen3_5", "qwen3_5_text"}:
+                    # Qwen3.5's native gated-delta fallback processes 64-token
+                    # chunks. Retain the remaining text tokens in the suffix so
+                    # the cached split preserves the full-forward chunk boundaries.
+                    prefix_length -= prefix_length % 64
+                if prefix_length:
+                    tokens = prefix_input_ids[:, :prefix_length]
+                    key = tuple(tokens[0].tolist())
+                    if self._native_prefix_cache is None or self._native_prefix_cache[0] != key:
+                        with torch.no_grad():
+                            prefix = self.language_model(input_ids=tokens, use_cache=True, logits_to_keep=1)
+                        self._native_prefix_cache = (key, prefix.past_key_values)
+                    cache = copy.deepcopy(self._native_prefix_cache[1])
             targets = packed.labels[:, prefix_length + 1:]
             positions = (targets != IGNORE_INDEX).any(dim=0).nonzero(as_tuple=True)[0]
             options = {"past_key_values": cache} if cache is not None else {}

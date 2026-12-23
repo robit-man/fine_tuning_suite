@@ -112,8 +112,8 @@ def metrics(probs, labels, threshold):
     return result
 
 
-def causal_schedule(probabilities, labels, dataset):
-    """Calibrate monotone release thresholds at measured causal delays with zero calibration false releases."""
+def causal_schedule(probabilities, labels, dataset, limit=0.):
+    """Calibrate monotone release thresholds under an event-level premature-release budget."""
     delays = (200, 350, 500, 800)
     observed = np.array([row.get("checkpoint_delay_ms", 200) for row, *_ in dataset.examples])
     buckets = np.clip(np.searchsorted(delays, observed + 10, side="right") - 1, 0, len(delays) - 1)
@@ -127,10 +127,64 @@ def causal_schedule(probabilities, labels, dataset):
         thresholds.append(min(1., float(np.nextafter(np.float32(floor), np.float32(np.inf)))))
     # A later check must never demand a stronger confidence than an earlier one.
     thresholds = np.maximum.accumulate(thresholds[::-1])[::-1]
+    if limit > 0:
+        events, group_indices, event_labels = {}, [], []
+        for index, (record, *_other) in enumerate(dataset.examples):
+            key = (record["meeting"], ":".join(record["id"].split(":")[:2]))
+            if key not in events:
+                events[key] = len(events)
+                event_labels.append(labels[index])
+            group_indices.append(events[key])
+        event_labels = np.asarray(event_labels)
+        maxima = np.full((len(events), len(delays)), -np.inf)
+        np.maximum.at(maxima, (group_indices, buckets), probabilities[:, 0])
+        pause = event_labels == 0
+        handoff = event_labels == 1
+        pause_budget = int(limit * pause.sum())
+        strictly_above_backchannels = float(np.nextafter(np.float32(backchannel_floor), np.float32(np.inf)))
+
+        def quality(schedule):
+            releases = maxima >= schedule
+            false_pauses = int(releases[pause].any(axis=1).sum())
+            if false_pauses > pause_budget or releases[event_labels == 2].any():
+                return None
+            by_delay = releases[handoff]
+            released = by_delay.any(axis=1)
+            earliest = np.argmax(by_delay[released], axis=1)
+            return int(released.sum()), -int(np.asarray(delays)[earliest].sum()), -false_pauses
+
+        # Search the finite confidence breakpoints of calibration handoffs.
+        # Coordinate descent retains monotonicity and evaluates the union of
+        # premature releases across all checks of each annotated event.
+        best = quality(thresholds)
+        if best is None:
+            raise ValueError("initial causal schedule cannot fit the calibration release budget")
+        while True:
+            improved = False
+            for index in reversed(range(len(delays))):
+                lower_bound = max(strictly_above_backchannels, thresholds[index + 1] if index + 1 < len(delays) else 0.)
+                candidates = np.unique(maxima[handoff, index])
+                for value in candidates[(candidates >= lower_bound) & (candidates < thresholds[index])]:
+                    proposal = thresholds.copy()
+                    proposal[index] = value
+                    score = quality(proposal)
+                    if score is not None and score > best:
+                        thresholds, best = proposal, score
+                        improved = True
+            if not improved:
+                break
     margin = probabilities.copy()
     margin[:, 0] = probabilities[:, 0] - thresholds[buckets]
     event_probs, event_labels = event_probabilities(margin, labels, dataset)
     scores = metrics(event_probs, event_labels, 0.)
+    earliest = {}
+    for index, (record, *_other) in enumerate(dataset.examples):
+        if labels[index] != 1 or margin[index, 0] < 0:
+            continue
+        key = (record["meeting"], ":".join(record["id"].split(":")[:2]))
+        earliest[key] = min(earliest.get(key, float("inf")), observed[index])
+    scores["handoff"]["earliest_release_p50_ms"] = float(np.median(list(earliest.values()))) if earliest else None
+    scores["handoff"]["earliest_release_p95_ms"] = float(np.percentile(list(earliest.values()), 95)) if earliest else None
     schedule = [{"silence_ms": delay, "threshold": float(value)} for delay, value in zip(delays, thresholds)]
     return schedule, scores
 
@@ -184,10 +238,11 @@ def main():
         scores = metrics(event_probs, event_labels, cutoff)
         schedule = None
         if args.causal_schedule:
-            schedule, scores = causal_schedule(probs, labels, calibration)
+            schedule, scores = causal_schedule(probs, labels, calibration, args.calibration_release_limit or 0.)
         # Choose only on calibration data, retaining the existing false-release gate.
         divergence = float(np.sum(teacher * (np.log(np.maximum(teacher, 1e-9)) - np.log(np.maximum(probs, 1e-9))), axis=1).mean())
-        score = (scores["handoff"]["releases"], -divergence)
+        release_delay = scores["handoff"].get("earliest_release_p50_ms")
+        score = (scores["handoff"]["releases"], -release_delay if release_delay is not None else -float("inf"), -divergence)
         if best is None or score > best[0]:
             best = (score, cutoff, scores, divergence, epoch + 1, schedule)
             save_file({name: tensor.detach().contiguous() for name, tensor in model.state_dict().items()},

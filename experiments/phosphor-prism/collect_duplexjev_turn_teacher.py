@@ -52,7 +52,7 @@ def causal_examples(receipt, inventory, *, partition, limit, seconds, pause_ms=2
         start = max(0, end - round(seconds * RATE))
         with wave.open(str(inventory.parent / track["path"])) as audio:
             if audio.getparams()[:3] != (1, 2, RATE) or audio.getnframes() != track["frames"]:
-                raise ValueError("ICSI headset does not match its pinned inventory")
+                raise ValueError("headset does not match its pinned inventory")
             audio.setpos(start)
             pcm = audio.readframes(end - start)
         if not pcm or len(pcm) != 2 * (end - start):
@@ -215,6 +215,7 @@ def main():
     parser.add_argument("--floor-index", type=Path)
     parser.add_argument("--split", type=Path)
     parser.add_argument("--natural-recordings", action="store_true")
+    parser.add_argument("--causal-grid", action="store_true", help="collect all registered delays for manually annotated floor examples")
     parser.add_argument("--causal-delays", type=int, nargs="+", default=[200, 350, 500, 800])
     args = parser.parse_args()
     args.output.parent.mkdir(parents=True, exist_ok=True)
@@ -227,8 +228,10 @@ def main():
         examples = list(backchannel_examples(args.floor_index, args.split, args.inventory,
                                              partition=args.partition, limit=args.limit))
     else:
-        examples = list(causal_examples(args.receipt, args.inventory, partition=args.partition,
-                                        limit=args.limit, seconds=args.seconds, pause_ms=args.pause_ms))
+        delays = args.causal_delays if args.causal_grid else [args.pause_ms]
+        examples = [example for delay in delays for example in causal_examples(
+            args.receipt, args.inventory, partition=args.partition, limit=args.limit,
+            seconds=args.seconds, pause_ms=delay)]
     metadata = {"teacher_config_sha256": hashlib.sha256((args.model / "config.json").read_bytes()).hexdigest(),
                 "teacher_index_sha256": hashlib.sha256((args.model / "model.safetensors.index.json").read_bytes()).hexdigest(),
                 "source_receipt_sha256": hashlib.sha256(args.receipt.read_bytes()).hexdigest(),

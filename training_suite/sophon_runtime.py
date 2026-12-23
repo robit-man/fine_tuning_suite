@@ -322,6 +322,12 @@ class NativeTurnRuntime:
         self.speak_tool_prefaces = speak_tool_prefaces
         self._recent_room_speech = deque(maxlen=3)
 
+    def warm_acoustic_prefix(self, messages, tools, *, timing=None):
+        warm = getattr(self.backplane, "warm_speculative_prefix", None)
+        if callable(warm):
+            definitions = [*tools, _UPDATE_TOOL] if tools and self.speak_tool_prefaces else tools
+            warm(messages, definitions, timing=timing)
+
     def run_committed_turn(
         self,
         messages: Sequence[dict],

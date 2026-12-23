@@ -42,6 +42,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--manifest', type=Path, required=True)
     parser.add_argument('--computer-registration', type=Path, required=True)
+    parser.add_argument('--task-expansion', type=Path, action='append', default=[],
+                        help='independently screened training-only repair corpus')
     parser.add_argument('--output', type=Path, required=True)
     args = parser.parse_args()
     root = Path('/eval/fine-tuning-suite/phosphor-prism/receipts')
@@ -89,8 +91,22 @@ def main():
 
     if not menus:
         raise ValueError('no existing native device tool schemas')
+    original_rows = read_jsonl(args.manifest)
+    extra_rows = []
+    if args.task_expansion:
+        from prepare_duplex_response_alignment import expansion
+        for path in args.task_expansion:
+            extra_rows.extend(expansion(path, 'verified-computer-training'))
+    original_ids = {row['id'] for row in original_rows}
+    existing_hashes = {row['audio_sha256'] for row in original_rows}
+    extra_ids = set()
+    for row in extra_rows:
+        if row['id'] in original_ids or row['id'] in extra_ids or row['audio_sha256'] in existing_hashes:
+            raise ValueError(f'duplicate repaired task source: {row["id"]}')
+        extra_ids.add(row['id'])
+        existing_hashes.add(row['audio_sha256'])
     rows, counts = [], Counter()
-    for row in read_jsonl(args.manifest):
+    for row in [*original_rows, *extra_rows]:
         if row['objective'] == 'media_perception':
             rows.append(row)
             continue
@@ -101,6 +117,9 @@ def main():
         if decision == 'task':
             native = turns.get(row['id'])
             if native is None or not admissible(*native):
+                if row['id'] in extra_ids:
+                    counts['excluded_unverified_repaired_action'] += 1
+                    continue
                 # Keep the previously verified decision as supervision when
                 # exact matching native tool definitions are unavailable.
                 rows.append(row)

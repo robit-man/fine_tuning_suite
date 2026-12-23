@@ -61,6 +61,28 @@ def event(rows, name):
     return next((row for row in rows if row['event'] == name), None)
 
 
+def settled_turn(rows, now_ns):
+    """Wait for every draft and continuation of one paced input to settle."""
+    active = set()
+    last_terminal = None
+    latest_activity = 0
+    for row in rows:
+        kind = row['event']
+        generation = row.get('generation')
+        if kind in ('draft_started', 'turn_committed'):
+            active.add(generation)
+        elif kind in ('draft_revised', 'barge_in', 'turn_complete', 'turn_failed', 'turn_ignored'):
+            active.discard(generation)
+            if kind in ('turn_complete', 'turn_failed', 'turn_ignored'):
+                last_terminal = row
+        elif kind not in ('speech_detected', 'interruption_pending', 'interruption_captured', 'interruption_disposition'):
+            continue
+        latest_activity = row['observed_ns']
+    if not active and last_terminal is not None and now_ns - latest_activity >= 1_000_000_000:
+        return last_terminal
+    return None
+
+
 def send_recording(endpoint, pcm, vad):
     # Preserve the original waveform and pace each frame against the capture clock.
     data = bytes(8000) + pcm + bytes(96000)
@@ -98,14 +120,22 @@ def score(rows, capture, monitor):
                          'before_last_voiced_frame': capture['speech_end_ns'] is not None and began < capture['speech_end_ns'],
                          'voiced_frames_during_request': sum(began <= t <= (end or began) for t in capture['voiced_packet_ns'])})
     first = event(rows, 'first_non_silent_pcm')
+    rendered = event(rows, 'first_generated_pcm')
+    generated = event(rows, 'speculative_speech_pcm')
+    generation_commit = commits.get(generated.get('generation')) if generated else None
     terminal = [r for r in rows if r['event'] in ('turn_complete', 'turn_failed', 'turn_ignored')]
     audible = next((b for b in monitor.blocks if b['peak'] >= AUDIBLE_PEAK and
                     b['read_ns'] >= capture['first_packet_ns']), None)
     return {'requests': requests, 'commits': commits, 'capture': capture,
             'first_pcm_after_commit_s': first.get('after_turn_commit_s') if first else None,
+            'first_generated_pcm_after_commit_s': rendered.get('after_turn_commit_s') if rendered else None,
+            'first_held_pcm_after_commit_s': (generated['observed_ns'] - generation_commit) / 1e9
+            if generated and generation_commit is not None else None,
             'first_speaker_after_speech_s': (audible['read_ns'] - capture['speech_end_ns']) / 1e9
             if audible and capture['speech_end_ns'] is not None else None,
             'speaker_audible': audible is not None, 'terminal': terminal,
+            'playback_buffers': [r for r in rows if r['event'] == 'voice_playback_buffer'],
+            'playback_refills': [r for r in rows if r['event'] == 'voice_playback_refill_requested'],
             'replies': [r.get('text') for r in rows if r['event'] == 'voice_reply_prepared'],
             'tool_calls': [r for r in rows if r['event'] in ('tool_dispatch', 'tool_dispatch_end')],
             'precommit_tool_calls': [r for r in rows if r['event'] == 'tool_dispatch' and
@@ -123,10 +153,13 @@ def main():
     parser.add_argument('--talker-memory-mib', type=int, required=True)
     parser.add_argument('--candidate-projector', type=Path)
     parser.add_argument('--candidate-turn', type=Path)
+    parser.add_argument('--candidate-turn-device', choices=('cpu', 'cuda'), default='cpu')
     parser.add_argument('--response-version', choices=('1', '2', '3', 'native'), default='1')
     admission = parser.add_mutually_exclusive_group()
     admission.add_argument('--direct-response', action='store_true')
     admission.add_argument('--stream-response', action='store_true')
+    admission.add_argument('--stream-evidence', action='store_true')
+    parser.add_argument('--playback-prebuffer-ms', type=int, choices=range(0, 2001), metavar='0..2000')
     parser.add_argument('--harness-source', type=Path)
     parser.add_argument('--suite-source', type=Path)
     args = parser.parse_args()
@@ -160,6 +193,8 @@ def main():
                                                     'sink_name=' + name, 'rate=48000'], text=True).strip())
         profile = json.loads((args.runtime / 'current/ornith-profile.example.json').read_text())
         profile.update(live_validation_audio=True, log_voice_diagnostics=True)
+        if args.playback_prebuffer_ms is not None:
+            profile['playback_prebuffer_ms'] = args.playback_prebuffer_ms
         (root / 'profile.json').write_text(json.dumps(profile) + '\n')
         original = (args.runtime / 'service.env').read_text().splitlines()
         talker_python = next(shlex.split(line.partition('=')[2])[0] for line in original
@@ -189,6 +224,7 @@ def main():
             projector = args.candidate_projector or original_weights / 'backplane/mmproj-bf16.gguf'
             (weights / 'backplane/mmproj-bf16.gguf').symlink_to(projector.resolve())
             if args.candidate_turn:
+                os.environ['PHOSPHOR_DUPLEX_TEST_DEVICE'] = args.candidate_turn_device
                 component_root = original_weights / 'voice-components'
                 candidate_root = weights / 'voice-components'
                 candidate_root.mkdir()
@@ -217,6 +253,8 @@ def main():
                     os.environ['PHOSPHOR_SPECULATIVE_REPLY_ADMISSION'] = 'direct'
                 elif args.stream_response:
                     os.environ['PHOSPHOR_SPECULATIVE_REPLY_ADMISSION'] = 'stream'
+                elif args.stream_evidence:
+                    os.environ['PHOSPHOR_SPECULATIVE_REPLY_ADMISSION'] = 'stream-evidence'
         (root / 'service.env').write_text('\n'.join(
             line.partition('=')[0] + '=' + shlex.quote(changes[line.partition('=')[0]])
             if line.partition('=')[0] in changes else line for line in original) + '\n')
@@ -243,8 +281,7 @@ def main():
                 time.sleep(.2)
                 capture = send_recording(ready['socket'], pcm, vad)
                 try:
-                    service.wait(lambda rows: next((r for r in rows[start:] if r['event'] in
-                                 ('turn_complete', 'turn_failed', 'turn_ignored')), None), 240)
+                    service.wait(lambda rows: settled_turn(rows[start:], time.monotonic_ns()), 240)
                     fault = None
                 except TimeoutError as error:
                     fault = str(error)

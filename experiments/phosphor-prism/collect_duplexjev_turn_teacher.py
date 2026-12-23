@@ -39,12 +39,16 @@ def original_question(marker, tokens):
 
 def causal_examples(receipt, inventory, *, partition, limit, seconds, pause_ms=200):
     tracks = {(row["meeting"], row["channel"]): row for row in json.loads(inventory.read_text())["tracks"]}
-    rows = [row for row in json.loads(receipt.read_text())["examples"] if row["split"] == partition]
+    registration = json.loads(receipt.read_text())
+    rows = [row for row in registration["examples"] if row["split"] == partition]
     # A deterministic, balanced prefix is suitable for the initial pilot.
     groups = {kind: [row for row in rows if row["kind"] == kind] for kind in ("within_act_pause", "speaker_handoff")}
     for group in groups.values():
         random.Random(42).shuffle(group)
-    selected = [row for pair in zip(*groups.values()) for row in pair]
+    if registration.get("preserve_class_counts"):
+        selected = rows
+    else:
+        selected = [row for pair in zip(*groups.values()) for row in pair]
     for row in selected[:limit or None]:
         track = tracks[row["meeting"], row["channel"]]
         end_s = min(row["boundary_s"] + pause_ms / 1000, row["next_speech_s"], track["frames"] / RATE)
@@ -217,6 +221,8 @@ def main():
     parser.add_argument("--natural-recordings", action="store_true")
     parser.add_argument("--causal-grid", action="store_true", help="collect all registered delays for manually annotated floor examples")
     parser.add_argument("--causal-delays", type=int, nargs="+", default=[200, 350, 500, 800])
+    parser.add_argument("--exact-causal-checkpoints", action="store_true",
+                        help="skip checks whose registered delay would extend beyond the next annotated speech")
     args = parser.parse_args()
     args.output.parent.mkdir(parents=True, exist_ok=True)
     if args.natural_recordings:
@@ -231,13 +237,16 @@ def main():
         delays = args.causal_delays if args.causal_grid else [args.pause_ms]
         examples = [example for delay in delays for example in causal_examples(
             args.receipt, args.inventory, partition=args.partition, limit=args.limit,
-            seconds=args.seconds, pause_ms=delay)]
+            seconds=args.seconds, pause_ms=delay)
+            if not args.exact_causal_checkpoints or abs(example[0]["checkpoint_delay_ms"] - delay) < 1.]
     metadata = {"teacher_config_sha256": hashlib.sha256((args.model / "config.json").read_bytes()).hexdigest(),
                 "teacher_index_sha256": hashlib.sha256((args.model / "model.safetensors.index.json").read_bytes()).hexdigest(),
                 "source_receipt_sha256": hashlib.sha256(args.receipt.read_bytes()).hexdigest(),
                 "source_inventory_sha256": hashlib.sha256(args.inventory.read_bytes()).hexdigest()}
     if args.device != "cpu":
         metadata["teacher_device"] = args.device
+    if args.exact_causal_checkpoints:
+        metadata["exact_causal_checkpoints"] = True
     if args.floor_index is not None:
         metadata["floor_index_sha256"] = hashlib.sha256(args.floor_index.read_bytes()).hexdigest()
         metadata["meeting_split_sha256"] = hashlib.sha256(args.split.read_bytes()).hexdigest()

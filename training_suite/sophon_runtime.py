@@ -554,7 +554,7 @@ class NativeTurnRuntime:
                     if malformed:
                         turn = replace(turn, calls=tuple(
                             replace(call, arguments={}) if call.id in malformed else call for call in turn.calls))
-                if continuing is None and release is not None and (not release() or cancel.is_set()):
+                if (continuing is None or turn.calls) and release is not None and (not release() or cancel.is_set()):
                     return
                 if conversation_disposition and media is not None and round_index == 0:
                     if turn.disposition == "ignored":

@@ -47,7 +47,7 @@ def meeting_candidates(archive, meeting, participants, excluded_labels, *, minim
     return candidates
 
 
-def extend_registered_floor(annotations, registration, output, minimum_gap, maximum_gap, quota):
+def extend_registered_floor(annotations, registration, output, minimum_gap, maximum_gap, quota, *, preserve_class_counts=False):
     """Add longer manually annotated gaps on the same disjoint speaker partitions."""
     prior = json.loads(registration.read_text())
     if digest(annotations) != prior['source_annotation_sha256']:
@@ -71,11 +71,16 @@ def extend_registered_floor(annotations, registration, output, minimum_gap, maxi
         groups = [examples[split, kind] for kind in ('within_act_pause', 'speaker_handoff')]
         for group in groups:
             group.sort(key=lambda row: hashlib.sha256(repr(row).encode()).digest())
-        balanced.extend(row for pair in zip(*groups) for row in pair)
+        if preserve_class_counts:
+            balanced.extend(row for group in groups for row in group)
+        else:
+            balanced.extend(row for pair in zip(*groups) for row in pair)
     if not balanced:
         raise ValueError('no manually annotated longer causal examples')
     receipt = {**prior, 'parent_registration_sha256': digest(registration), 'gap_range_seconds': [minimum_gap, maximum_gap],
                'label_counts': dict(Counter(f'{row["split"]}_{row["kind"]}' for row in balanced)), 'examples': balanced}
+    if preserve_class_counts:
+        receipt['preserve_class_counts'] = True
     output.mkdir(parents=True, exist_ok=True)
     (output / 'causal.json').write_text(json.dumps(receipt, indent=2) + '\n')
     print(json.dumps({'event': 'registered', 'counts': receipt['label_counts'], 'candidate_counts': {
@@ -91,12 +96,14 @@ def main():
     parser.add_argument('--calibration-meetings', type=int, default=4)
     parser.add_argument('--quota', type=int, default=30)
     parser.add_argument('--download-workers', type=int, default=1)
+    parser.add_argument('--preserve-class-counts', action='store_true', help='retain sparse label families in an extended registration')
     parser.add_argument('--extend-registration', type=Path, help='reuse previously registered speaker splits and existing headset files')
     parser.add_argument('--minimum-gap', type=float, default=1.65)
     parser.add_argument('--maximum-gap', type=float, default=3.2)
     args = parser.parse_args()
     if args.extend_registration:
-        extend_registered_floor(args.annotations, args.extend_registration, args.output, args.minimum_gap, args.maximum_gap, args.quota)
+        extend_registered_floor(args.annotations, args.extend_registration, args.output, args.minimum_gap, args.maximum_gap,
+                                args.quota, preserve_class_counts=args.preserve_class_counts)
         return
     args.output.mkdir(parents=True, exist_ok=True)
     excluded_meetings = {row['meeting'] for row in json.loads(args.excluded_inventory.read_text())['tracks']}

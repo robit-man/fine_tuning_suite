@@ -199,7 +199,8 @@ def main():
     for name in ("checkpoint", "manifest", "panel", "base-projector", "donor-projector", "harness", "runtime", "output"):
         parser.add_argument("--" + name, type=Path)
     parser.add_argument("--partition", choices=("validation", "test"), default="test")
-    parser.add_argument("--live", choices=("none", "reviewed", "direct", "stream", "incremental", "both", "all"), default="both")
+    parser.add_argument("--live", choices=("none", "reviewed", "direct", "stream", "incremental", "private-direct",
+                                           "private", "both", "all"), default="both")
     parser.add_argument("--candidate-turn", type=Path)
     parser.add_argument("--gpus", default="1,0,2")
     parser.add_argument("--workflow-prefix", default="phosphor-native-checkpoint")
@@ -251,8 +252,13 @@ def main():
             command.append("--stream-response")
         if mode == "incremental":
             command.append("--stream-incremental")
+        if mode == "private-direct":
+            command.append("--stream-private-direct")
+        if mode == "private":
+            command.append("--stream-private")
+        parallel = mode in ("incremental", "private")
         run_scoped(args, args.workflow_prefix + "-" + mode, output, command, output / "run.log", output / "ready",
-                   wanted=20000 if mode == "incremental" else 17000, floor=19000 if mode == "incremental" else 16000,
+                   wanted=20000 if parallel else 17000, floor=19000 if parallel else 16000,
                    total=len(json.loads(args.panel.read_text())), require="case",
                    title=f"Native production speaker replay ({mode} admission)")
 

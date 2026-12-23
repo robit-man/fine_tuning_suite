@@ -14,6 +14,7 @@ from training_suite.training.audio_bridge_training import (
     AudioBridgeTrainingConfig,
     _dataset_provenance,
     _native_floor_teacher_loss,
+    _sampling_group,
     _select_validation_records,
     _signal_ready,
     load_audio_bridge_records,
@@ -42,6 +43,17 @@ def test_native_floor_distillation_uses_original_choice_order_and_first_answer()
     assert not logits.grad[0, 1:].any()
     with pytest.raises(ValueError, match="registered choice token"):
         _native_floor_teacher_loss(result, record, tokenizer, torch.tensor([[-100, 2, 10]]))
+
+
+def test_unreviewed_floor_teacher_has_a_separate_training_group_and_no_heldout_rows(tmp_path):
+    record = {"schema": AUDIO_BRIDGE_DATASET_SCHEMA, "id": "teacher-only", "audio": "input.wav",
+              "current_visual_input": False, "objective": "native_floor_decision", "floor_label": "teacher_only",
+              "split": "validation", "assistant_target": "B"}
+    assert _sampling_group(record) == "native_floor_teacher_only"
+    manifest = tmp_path / "manifest.jsonl"
+    manifest.write_text(json.dumps(record) + "\n")
+    with pytest.raises(ValueError, match="outside training"):
+        load_audio_bridge_records(manifest)
 
 
 def test_training_prompt_matches_no_thinking_generation_prefill() -> None:

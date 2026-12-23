@@ -119,6 +119,9 @@ def load_audio_bridge_records(manifest: Path) -> list[dict[str, Any]]:
             raise ValueError(f"line {line_number} has an unsupported dataset schema")
         if record.get("split") not in {"train", "validation", "test"}:
             raise ValueError(f"line {line_number} has an invalid split")
+        if record.get("floor_label") == "teacher_only" and (
+                record.get("objective") != "native_floor_decision" or record["split"] != "train"):
+            raise ValueError(f"line {line_number} contains unreviewed floor evidence outside training")
         if record.get("current_visual_input") is not False:
             raise ValueError(f"line {line_number} violates audio-only visual provenance")
         if "<visual_observation" in str(record.get("assistant_target") or ""):
@@ -373,6 +376,12 @@ def _native_floor_teacher_loss(result, record, tokenizer, suffix_labels):
                                       reduction="sum")
 
 
+def _sampling_group(record):
+    if record.get("objective") == "native_floor_decision" and record.get("floor_label") == "teacher_only":
+        return "native_floor_teacher_only"
+    return record.get("decision") or record.get("objective", "media_perception")
+
+
 def _select_validation_records(
     records: list[dict[str, Any]],
     *,
@@ -523,6 +532,8 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
     dataset_manifest = Path(config.dataset_manifest).expanduser().resolve()
     records = load_audio_bridge_records(dataset_manifest)
     train_records = [record for record in records if record["split"] == "train"]
+    if any(record.get("floor_label") == "teacher_only" for record in train_records) and not config.floor_teacher_weight:
+        raise ValueError("unreviewed native floor training requires a nonzero teacher distillation weight")
     all_validation_records = [
         record for record in records if record["split"] == "validation"
     ]
@@ -693,8 +704,7 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
     sample_counts = Counter()
     if config.sample_cycle:
         from training_suite.training.acoustic_projection import scheduled_examples
-        groups = [SimpleNamespace(target_kind=row.get("decision") or row.get("objective", "media_perception"))
-                  for row in train_records]
+        groups = [SimpleNamespace(target_kind=_sampling_group(row)) for row in train_records]
         order = scheduled_examples(groups, list(config.sample_cycle),
                                    config.max_steps * config.gradient_accumulation_steps, config.seed)
     cursor = 0
@@ -711,7 +721,7 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
                 random.shuffle(order)
             record = train_records[order[cursor]]
             cursor = (cursor + 1) % len(order)
-            sample_counts[record.get("decision") or record.get("objective", "media_perception")] += 1
+            sample_counts[_sampling_group(record)] += 1
             batch = _move_batch(collator([record]), config.device)
             native = record.get("objective") in {"native_acoustic_turn", "native_floor_decision"}
             mutation_context = (torch.autograd.graph.allow_mutation_on_saved_tensors()
@@ -727,7 +737,11 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
                     floor_loss = _native_floor_teacher_loss(result, record, tokenizer, batch["suffix_labels"])
                     accumulated_floor_teacher_loss += float(floor_loss.detach().cpu())
                     floor_teacher_records += 1
-                    combined_loss = combined_loss + config.floor_teacher_weight * floor_loss
+                    weighted_floor_loss = config.floor_teacher_weight * floor_loss
+                    # Unreviewed natural conversation supplies only a soft
+                    # original teacher distribution, never a manual endpoint.
+                    combined_loss = (weighted_floor_loss if record.get("floor_label") == "teacher_only"
+                                     else combined_loss + weighted_floor_loss)
                 loss = combined_loss / config.gradient_accumulation_steps
                 if not bool(torch.isfinite(loss)):
                     raise RuntimeError(f"non-finite training loss at step {step}")

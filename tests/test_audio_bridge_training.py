@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from types import SimpleNamespace
 import wave
 
 import pytest
@@ -12,10 +13,35 @@ from training_suite.training.audio_bridge_training import (
     AudioBridgeCollator,
     AudioBridgeTrainingConfig,
     _dataset_provenance,
+    _native_floor_teacher_loss,
     _select_validation_records,
     _signal_ready,
     load_audio_bridge_records,
 )
+
+
+def test_native_floor_distillation_uses_original_choice_order_and_first_answer():
+    torch = pytest.importorskip("torch")
+    tokenizer = SimpleNamespace(encode=lambda letter, **_: ["ABCD".index(letter) + 2])
+    record = {
+        "native_floor_instruction": ("Options:\nA. just a backchannel, not taking the turn\n"
+                                     "B. not finished, still talking\nC. finished, the assistant can reply\n"
+                                     "D. hesitating or asking to wait"),
+        "assistant_target": "C",
+        "teacher_probabilities": {"finished": .6, "continuing": .2, "backchannel": .05, "waiting": .15},
+    }
+    logits = torch.randn(1, 3, 12, requires_grad=True)
+    result = SimpleNamespace(logits=logits, selected_positions=torch.tensor([9, 10, 11]))
+    labels = torch.tensor([[-100, -100, 4, 10, 11]])
+    loss = _native_floor_teacher_loss(result, record, tokenizer, labels)
+    expected = torch.nn.functional.kl_div(logits[0, 0, 2:6].log_softmax(dim=-1),
+                                          torch.tensor([.05, .2, .6, .15]), reduction="sum")
+    assert torch.allclose(loss, expected)
+    loss.backward()
+    assert logits.grad[0, 0, 2:6].abs().sum() > 0
+    assert not logits.grad[0, 1:].any()
+    with pytest.raises(ValueError, match="registered choice token"):
+        _native_floor_teacher_loss(result, record, tokenizer, torch.tensor([[-100, 2, 10]]))
 
 
 def test_training_prompt_matches_no_thinking_generation_prefill() -> None:

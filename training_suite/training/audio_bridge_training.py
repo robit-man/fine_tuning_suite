@@ -78,6 +78,7 @@ class AudioBridgeTrainingConfig:
     seed: int = 42
     ready_file: str | None = None
     paired_text_weight: float = 0.0
+    floor_teacher_weight: float = 0.0
     native_prefix_cache: bool = False
     cuda_memory_limit_mib: int | None = None
     train_input_projection: bool = False
@@ -99,6 +100,8 @@ class AudioBridgeTrainingConfig:
             raise ValueError("training values must be positive: " + ", ".join(invalid))
         if not math.isfinite(self.paired_text_weight) or self.paired_text_weight < 0:
             raise ValueError("paired text weight must be finite and nonnegative")
+        if not math.isfinite(self.floor_teacher_weight) or self.floor_teacher_weight < 0:
+            raise ValueError("floor teacher weight must be finite and nonnegative")
         if self.cuda_memory_limit_mib is not None and self.cuda_memory_limit_mib <= 512:
             raise ValueError("CUDA memory budget must leave room for CUDA overhead")
         if not math.isfinite(self.input_projection_lr_scale) or self.input_projection_lr_scale <= 0:
@@ -328,6 +331,46 @@ class AudioBridgeCollator:
 
 def _move_batch(batch: dict[str, Any], device: str) -> dict[str, Any]:
     return {key: value.to(device) for key, value in batch.items()}
+
+
+def _native_floor_teacher_loss(result, record, tokenizer, suffix_labels):
+    """Distill the original four-way decision at its actual native answer position."""
+    import torch
+
+    descriptions = {
+        "finished, the assistant can reply": "finished",
+        "not finished, still talking": "continuing",
+        "just a backchannel, not taking the turn": "backchannel",
+        "hesitating or asking to wait": "waiting",
+    }
+    choices = {}
+    for line in record["native_floor_instruction"].splitlines():
+        letter, separator, description = line.partition(". ")
+        if separator and letter in ("A", "B", "C", "D") and description in descriptions:
+            choices[letter] = descriptions[description]
+    if len(choices) != 4 or set(choices.values()) != set(descriptions.values()):
+        raise ValueError("native floor teacher requires the original four registered choices")
+    probabilities = record["teacher_probabilities"]
+    if set(probabilities) != set(choices.values()):
+        raise ValueError("original teacher distribution differs from the native choices")
+    letter_tokens = [tokenizer.encode(letter, add_special_tokens=False) for letter in "ABCD"]
+    if any(len(tokens) != 1 for tokens in letter_tokens) or len({tokens[0] for tokens in letter_tokens}) != 4:
+        raise ValueError("native floor answer choices must be distinct single tokens")
+    token_ids = [tokens[0] for tokens in letter_tokens]
+    first_target = suffix_labels[0][suffix_labels[0] != -100][0].item()
+    if first_target != token_ids["ABCD".index(record["assistant_target"])]:
+        raise ValueError("native floor target does not start with its registered choice token")
+    if result.logits.shape[0] != 1 or not hasattr(result, "selected_positions"):
+        raise ValueError("native floor teacher requires a single selectively projected answer")
+    student = result.logits[0, 0, token_ids].float()
+    teacher = torch.tensor([probabilities[choices[letter]] for letter in "ABCD"], device=student.device,
+                           dtype=torch.float32)
+    if not bool(torch.isfinite(teacher).all()) or bool((teacher < 0).any()) or not math.isclose(
+        float(teacher.sum()), 1.0, rel_tol=1e-4, abs_tol=1e-4
+    ):
+        raise ValueError("invalid original native floor teacher distribution")
+    return torch.nn.functional.kl_div(torch.nn.functional.log_softmax(student, dim=-1), teacher,
+                                      reduction="sum")
 
 
 def _select_validation_records(
@@ -661,6 +704,8 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
         accumulated_loss = 0.0
         accumulated_paired_loss = 0.0
         paired_records = 0
+        accumulated_floor_teacher_loss = 0.0
+        floor_teacher_records = 0
         for _ in range(config.gradient_accumulation_steps):
             if cursor == 0 and not config.sample_cycle:
                 random.shuffle(order)
@@ -678,6 +723,11 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
                     accumulated_paired_loss += float(paired_loss.detach().cpu())
                     paired_records += 1
                 combined_loss = result.loss if paired_loss is None else result.loss + config.paired_text_weight * paired_loss
+                if config.floor_teacher_weight and record.get("objective") == "native_floor_decision":
+                    floor_loss = _native_floor_teacher_loss(result, record, tokenizer, batch["suffix_labels"])
+                    accumulated_floor_teacher_loss += float(floor_loss.detach().cpu())
+                    floor_teacher_records += 1
+                    combined_loss = combined_loss + config.floor_teacher_weight * floor_loss
                 loss = combined_loss / config.gradient_accumulation_steps
                 if not bool(torch.isfinite(loss)):
                     raise RuntimeError(f"non-finite training loss at step {step}")
@@ -709,6 +759,9 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
         if config.paired_text_weight:
             event["paired_text_records"] = paired_records
             event["paired_text_loss"] = accumulated_paired_loss / paired_records if paired_records else None
+        if config.floor_teacher_weight:
+            event["floor_teacher_records"] = floor_teacher_records
+            event["floor_teacher_loss"] = accumulated_floor_teacher_loss / floor_teacher_records if floor_teacher_records else None
         check_due = step % config.check_interval == 0 or step == config.max_steps
         if check_due:
             objective_losses: dict[str, float] = {}
@@ -828,6 +881,7 @@ def main() -> None:
     parser.add_argument("--gradient-clip-norm", type=float, default=1.0)
     parser.add_argument("--seed", type=int, default=42)
     parser.add_argument("--paired-text-weight", type=float, default=0.0)
+    parser.add_argument("--floor-teacher-weight", type=float, default=0.0)
     parser.add_argument("--native-prefix-cache", action="store_true")
     parser.add_argument("--train-input-projection", action="store_true")
     parser.add_argument("--input-projection-lr-scale", type=float, default=0.5)
@@ -859,6 +913,7 @@ def main() -> None:
             seed=args.seed,
             ready_file=args.ready_file,
             paired_text_weight=args.paired_text_weight,
+            floor_teacher_weight=args.floor_teacher_weight,
             native_prefix_cache=args.native_prefix_cache,
             cuda_memory_limit_mib=args.cuda_memory_limit_mib,
             train_input_projection=args.train_input_projection,

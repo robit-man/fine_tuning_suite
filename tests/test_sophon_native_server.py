@@ -92,6 +92,11 @@ def test_profile_accepts_cpu_expert_decode_with_reference_recurrent_kernels(prof
         profile_file.write_text(json.dumps({**profile, "qwen4": {**pins, **incompatible}}))
         with pytest.raises(ValueError, match="host_expert_cpu_threads"):
             read_profile(profile_file)
+    profile_file.write_text(json.dumps({**profile, "qwen4": {**pins, "host_expert_cpu_prefill": True}}))
+    assert read_profile(profile_file)["qwen4"]["host_expert_cpu_prefill"] is True
+    profile_file.write_text(json.dumps({**profile, "qwen4": {**pins, "host_expert_cpu_prefill": True, "host_expert_cpu_threads": 0}}))
+    with pytest.raises(ValueError, match="host_expert_cpu_prefill"):
+        read_profile(profile_file)
 
 
 def test_profile_validates_native_qwen4_reasoning_effort(profile_file):

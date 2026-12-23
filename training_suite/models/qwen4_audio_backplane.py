@@ -177,6 +177,13 @@ def _host_experts_cpu_decode(self, hidden_states, top_k_index, top_k_weights):
     return _host_experts_single_token_forward(self, hidden_states, top_k_index, top_k_weights, compute_on_cpu=True)
 
 
+def _host_experts_cpu_compute(self, hidden_states, top_k_index, top_k_weights):
+    """Keep frozen host BF16 matrices resident for both prefill and decode."""
+    if hidden_states.shape[0] == 1:
+        return _host_experts_cpu_decode(self, hidden_states, top_k_index, top_k_weights)
+    return _host_experts_forward(self, hidden_states, top_k_index, top_k_weights, compute_on_cpu=True)
+
+
 class Qwen4HostExpertWeights:
     """Reuse frozen BF16 device copies without changing the eager projections."""
 
@@ -245,7 +252,7 @@ class _HostExpertMatrix:
 
 def place_qwen4_compute(model, table_names: set[str], *, host_expert_layers: tuple[int, ...] = (),
                         single_token_host_experts: bool = False, host_expert_cache_mib: int = 0,
-                        host_expert_cpu_threads: int = 0) -> None:
+                        host_expert_cpu_threads: int = 0, host_expert_cpu_prefill: bool = False) -> None:
     """Use one scoped CUDA device with explicit storage for PLE and optional frozen expert banks."""
     from types import MethodType
 
@@ -263,13 +270,15 @@ def place_qwen4_compute(model, table_names: set[str], *, host_expert_layers: tup
     if type(host_expert_cpu_threads) is not int or host_expert_cpu_threads < 0 or (
             host_expert_cpu_threads and (not host_expert_layers or single_token_host_experts or host_expert_cache_mib)):
         raise ValueError("CPU expert decode requires host-stored experts, without other single-token dispatch or caching")
+    if type(host_expert_cpu_prefill) is not bool or (host_expert_cpu_prefill and not host_expert_cpu_threads):
+        raise ValueError("CPU expert prefill requires CPU expert threads")
     host_names = set(table_names)
     host_forward = _host_experts_single_token_forward if single_token_host_experts else _host_experts_forward
     if host_expert_cpu_threads:
         import os
 
         torch.set_num_threads(min(host_expert_cpu_threads, len(os.sched_getaffinity(0))))
-        host_forward = _host_experts_cpu_decode
+        host_forward = _host_experts_cpu_compute if host_expert_cpu_prefill else _host_experts_cpu_decode
     cache_bytes = host_expert_cache_mib * 1024**2 // max(len(host_expert_layers), 1)
     for index in host_expert_layers:
         prefix = f"model.layers.{index}.mlp.experts"

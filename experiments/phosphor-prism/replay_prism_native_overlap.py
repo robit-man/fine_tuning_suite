@@ -114,6 +114,8 @@ def main():
     parser.add_argument('--stable-native-prefix', action='store_true')
     parser.add_argument('--reference-recurrent-kernels', action='store_true')
     parser.add_argument('--host-expert-cpu-threads', type=int, default=0)
+    parser.add_argument('--host-expert-cpu-prefill', action='store_true')
+    parser.add_argument('--fused-bf16-experts', action='store_true')
     parser.add_argument('--decoder-kernel-path', action='append', type=Path, default=[])
     args = parser.parse_args()
     if os.environ.get('CUDA_VISIBLE_DEVICES') != args.gpu:
@@ -137,6 +139,10 @@ def main():
     if args.host_expert_cpu_threads:
         profile['qwen4']['host_expert_cpu_threads'] = args.host_expert_cpu_threads
         profile['qwen4']['host_expert_cache_mib'] = 0
+    if args.host_expert_cpu_prefill:
+        profile['qwen4']['host_expert_cpu_prefill'] = True
+    if args.fused_bf16_experts:
+        profile['qwen4'].update(fused_bf16_decode=True, fused_bf16_prefill=True)
     decoder_mib = args.scope_mib - 9000
     size_plan = plan(profile, decoder_mib, 6500)
     portal_port, decoder_port, speech_port = free_ports(3)

@@ -133,7 +133,7 @@ def read_profile(path: Path) -> dict:
 
         pins = profile["qwen4"]
         optional = {"host_expert_layers", "resident_int8_experts", "int8_expert_layers", "single_token_host_experts",
-                    "host_expert_cache_mib", "host_expert_cpu_threads",
+                    "host_expert_cache_mib", "host_expert_cpu_threads", "host_expert_cpu_prefill",
                     *_QWEN4_INT8_KERNEL_FLAGS, *_QWEN4_BF16_KERNEL_FLAGS,
                     "adapter", "reasoning_effort", "defer_eos_in_native_blocks", "attention",
                     "sampling", "thinking_budget", "incremental_speech", "native_direct_stream", "stable_native_prefix",
@@ -174,6 +174,9 @@ def read_profile(path: Path) -> dict:
         cpu_threads = pins.get("host_expert_cpu_threads", 0)
         if type(cpu_threads) is not int or cpu_threads < 0 or (cpu_threads and (not expert_layers or single_token or cache_mib)):
             raise ValueError("Qwen4 host_expert_cpu_threads requires host layers and excludes other decode dispatch or cache")
+        cpu_prefill = pins.get("host_expert_cpu_prefill", False)
+        if type(cpu_prefill) is not bool or (cpu_prefill and not cpu_threads):
+            raise ValueError("Qwen4 host_expert_cpu_prefill requires CPU expert threads")
         resident_int8 = pins.get("resident_int8_experts", False)
         if type(resident_int8) is not bool or (resident_int8 and expert_layers):
             raise ValueError("Qwen4 resident_int8_experts requires a boolean and excludes host expert storage")
@@ -449,11 +452,18 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
         print(json.dumps({"status": "models-resident", "phase": "native-system-prefix-warmup"}), flush=True)
         with PrismPortalTools(harness_settings["url"], harness_settings["token_file"]) as tools:
             definitions = tools.definitions
-            visible = active_tools(definitions, messages, 1)
+            warm_messages = messages
+            inventory = getattr(tools, "native_prefix_context", None)
+            if callable(inventory):
+                definitions, context = inventory(visual_session=callable(getattr(backplane, "observe_camera", None)))
+                if context:
+                    system, *history = messages
+                    warm_messages = [{**system, "content": f"{system['content']}\n\n{context}"}, *history]
+            visible = active_tools(definitions, warm_messages, 1)
             task_speech = bool(definitions) and speak_tool_prefaces
             if task_speech and not any(tool["function"]["name"] == _UPDATE_NAME for tool in visible):
                 visible = [*visible, _UPDATE_TOOL]
-            prompt = phosphor_round_prompt(messages, visible, 1)
+            prompt = phosphor_round_prompt(warm_messages, visible, 1)
             index = 1
             if task_speech:
                 prompt, index = _with_system_notice(prompt, index, _TASK_SPEECH_GUIDANCE)
@@ -514,6 +524,7 @@ def _place_qwen4_experts(model, host_tables, settings):
     single_token = settings.get("single_token_host_experts", False)
     cache_mib = settings.get("host_expert_cache_mib", 0)
     cpu_threads = settings.get("host_expert_cpu_threads", 0)
+    cpu_prefill = settings.get("host_expert_cpu_prefill", False)
     int8_decode, int8_prefill = (settings.get(name, False) for name in _QWEN4_INT8_KERNEL_FLAGS)
     bf16_decode, bf16_prefill = (settings.get(name, False) for name in _QWEN4_BF16_KERNEL_FLAGS)
     if (bf16_decode or bf16_prefill) and len(host_layers) + len(int8_layers) == layer_count:
@@ -531,7 +542,8 @@ def _place_qwen4_experts(model, host_tables, settings):
                             native_resident_int8_expert_layers=list(int8_layers),
                             native_resident_int8_expert_weight_bytes=int8_bytes)
     place_qwen4_compute(model, host_tables, host_expert_layers=host_layers, single_token_host_experts=single_token,
-                        host_expert_cache_mib=cache_mib, host_expert_cpu_threads=cpu_threads)
+                        host_expert_cache_mib=cache_mib, host_expert_cpu_threads=cpu_threads,
+                        host_expert_cpu_prefill=cpu_prefill)
     if single_token:
         metadata["native_single_token_host_experts"] = True
     if cache_mib:
@@ -540,6 +552,7 @@ def _place_qwen4_experts(model, host_tables, settings):
         import torch
 
         metadata["native_host_expert_cpu_threads"] = torch.get_num_threads()
+        metadata["native_host_expert_cpu_prefill"] = cpu_prefill
     if bf16_decode or bf16_prefill:
         metadata["native_fused_bf16_expert_layers"] = enable_fused_bf16_experts(
             model, host_expert_layers=host_layers, int8_expert_layers=int8_layers,

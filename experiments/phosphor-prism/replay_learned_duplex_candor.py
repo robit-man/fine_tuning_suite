@@ -98,6 +98,59 @@ class NativeTeacherPolicy:
                      if silence_ms >= delay), self.threshold)
 
 
+class NativeEndpointPolicy(NativeTeacherPolicy):
+    """Ask the grafted Thinker the same native four-way question with real audio."""
+
+    def __init__(self, endpoint, schedule=None):
+        import httpx
+
+        self.client = httpx.Client(timeout=30)
+        self.endpoint = endpoint
+        self.protocol_misses = 0
+        if schedule is not None:
+            registered = json.loads(schedule.read_text())['causal_schedule']
+            self.checkpoints = tuple(int(row['silence_ms']) for row in registered)
+            self.thresholds = tuple(float(row['threshold']) for row in registered)
+            if (not self.checkpoints or self.checkpoints[0] != 200
+                    or any(a >= b for a, b in zip(self.checkpoints, self.checkpoints[1:]))
+                    or any(not 0 <= threshold <= 1 for threshold in self.thresholds)):
+                raise ValueError('invalid calibrated native floor schedule')
+            self.threshold = self.thresholds[0]
+
+    def __call__(self, pcm):
+        import numpy as np
+        import base64
+        import io
+        import wave
+        from collect_duplexjev_turn_teacher import original_question, LABELS, LETTERS
+
+        buffer = io.BytesIO()
+        with wave.open(buffer, 'wb') as output:
+            output.setparams((1, 2, 16000, 0, 'NONE', 'not compressed'))
+            output.writeframes(pcm)
+        question, order = original_question('', 0)
+        content = [{'type': 'input_audio', 'input_audio': {'data': base64.b64encode(buffer.getvalue()).decode(), 'format': 'wav'}},
+                   {'type': 'text', 'text': question.removeprefix('The user said: \n\n')}]
+        response = self.client.post(self.endpoint, json={'model': 'phosphor', 'messages': [{'role': 'user', 'content': content}],
+                                    'max_tokens': 1, 'temperature': 0, 'logprobs': True, 'top_logprobs': 20,
+                                    'chat_template_kwargs': {'enable_thinking': False}})
+        response.raise_for_status()
+        choice = response.json()['choices'][0]
+        top = {}
+        for token in choice['logprobs']['content'][0]['top_logprobs']:
+            key = token['token'].strip()
+            top[key] = max(top.get(key, -1e9), token['logprob'])
+        if not any(letter in top for letter in LETTERS):
+            # A model that cannot emit the registered protocol has supplied no
+            # evidence for release. Keep this failure visible in the receipt.
+            self.protocol_misses += 1
+            return {'finished': 0., 'continuing': 0., 'backchannel': 0., 'waiting': 1.}
+        scores = np.array([top.get(letter, -1e9) for letter in LETTERS])
+        probabilities = np.exp(scores - scores.max())
+        probabilities /= probabilities.sum()
+        return {LABELS[category]: float(probability) for category, probability in zip(order, probabilities)}
+
+
 def replay(pcm, vad, scorer):
     evaluator = MeasuredClockGate(scorer)
     detector = SophonVoiceBoundaries(SileroSpeechProbability(vad), start_ms=128, draft_silence_ms=64,
@@ -121,6 +174,8 @@ def main():
     models = parser.add_mutually_exclusive_group(required=True)
     models.add_argument('--component', type=Path)
     models.add_argument('--native-teacher-model', type=Path)
+    models.add_argument('--native-endpoint')
+    parser.add_argument('--native-schedule', type=Path)
     parser.add_argument('--teacher-device', choices=('cpu', 'cuda'), default='cpu')
     parser.add_argument('--learned-device', choices=('cpu', 'cuda'), default='cpu')
     parser.add_argument('--ready-file', type=Path)
@@ -129,7 +184,9 @@ def main():
     args = parser.parse_args()
     torch.set_num_threads(args.threads)
     cohort = load_cohort(args.cohort, args.cohort_sha256)
-    if args.native_teacher_model:
+    if args.native_endpoint:
+        scorer = NativeEndpointPolicy(args.native_endpoint, args.native_schedule)
+    elif args.native_teacher_model:
         scorer = NativeTeacherPolicy(args.native_teacher_model, args.upstream_finetune, args.threads, args.teacher_device)
     else:
         scorer = LearnedDuplexTurnPolicy(args.component, args.upstream_finetune, device=args.learned_device)
@@ -158,7 +215,13 @@ def main():
     outcomes = summarize(records, ('learned', 'vad'))
     report = {'scope': __doc__.splitlines()[0], 'cohort_sha256': args.cohort_sha256,
               'threshold': scorer.threshold, 'outcomes': outcomes}
-    if args.native_teacher_model:
+    if args.native_endpoint:
+        report.update(scope='Grafted native Thinker four-way turn decision with original measured-clock release schedule',
+                      endpoint=args.native_endpoint, protocol_misses=scorer.protocol_misses,
+                      check_schedule=list(zip(scorer.checkpoints, scorer.thresholds)))
+        if args.native_schedule:
+            report['calibration_schedule_sha256'] = hashlib.sha256(args.native_schedule.read_bytes()).hexdigest()
+    elif args.native_teacher_model:
         report.update(scope='Original 4B native teacher measured-clock CANDOR replay with original check schedule',
                       teacher_index_sha256=hashlib.sha256((args.native_teacher_model / 'model.safetensors.index.json').read_bytes()).hexdigest(),
                       teacher_device=args.teacher_device, check_schedule=list(zip(scorer.checkpoints, scorer.thresholds)))

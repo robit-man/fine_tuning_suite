@@ -99,6 +99,13 @@ def run_scoped(args, workflow, output, command, log, ready, *, wanted, floor, to
     push(workflow, status="running", kind="eval", curriculum=CURRICULUM, stage=args.stage, done=0, total=total,
          resources=[f"gpu:{index}", f"lease:{workflow}"], log="Exact scoped candidate qualification starting.")
     actual = [part.replace("{gpu}", uuid) for part in command]
+    provenance = {"command": actual, "gpu_uuid": uuid, "reservation_mib": memory,
+                  "suite_commit": subprocess.check_output(["git", "-C", str(SUITE), "rev-parse", "HEAD"], text=True).strip(),
+                  "suite_dirty": bool(subprocess.check_output(["git", "-C", str(SUITE), "status", "--porcelain"], text=True))}
+    if getattr(args, "harness", None):
+        provenance["harness_commit"] = subprocess.check_output(["git", "-C", str(args.harness), "rev-parse", "HEAD"], text=True).strip()
+        provenance["harness_dirty"] = bool(subprocess.check_output(["git", "-C", str(args.harness), "status", "--porcelain"], text=True))
+    (output / "run-provenance.json").write_text(json.dumps(provenance, indent=2) + "\n")
     with log.open("x", buffering=1) as stream:
         process = subprocess.run(["docker", "gpu", "run", "--owner", workflow, "--justification", title,
                                   "--expected-duration", "900", "--gpu", uuid, "--vram-mib", str(memory),
@@ -153,9 +160,22 @@ def component_worker(config_path):
             else:
                 raise TimeoutError("native model server did not become ready")
             env = {**os.environ, "PYTHONPATH": config["harness"] + ":" + str(SUITE)}
-            subprocess.run([values["voice_python"], "-u", str(SUITE / "experiments/phosphor-prism/score_duplex_response_alignment.py"),
-                            "--manifest", config["manifest"], "--output", str(output / "results"), "--partition", config["partition"],
-                            "--endpoint", address + "/v1/chat/completions"], cwd=SUITE, env=env, check=True)
+            if floor := config.get("floor_replay"):
+                command = [values["voice_python"], "-u", str(SUITE / "experiments/phosphor-prism/replay_learned_duplex_candor.py"),
+                           "--native-endpoint", address + "/v1/chat/completions", "--output", str(output / "results")]
+                if calibration_manifest := config.get("floor_calibration_manifest"):
+                    calibration = output / "calibration"
+                    subprocess.run([values["voice_python"], "-u", str(SUITE / "experiments/phosphor-prism/calibrate_native_floor.py"),
+                                    "--manifest", calibration_manifest, "--endpoint", address + "/v1/chat/completions",
+                                    "--output", str(calibration)], cwd=SUITE, env=env, check=True)
+                    command.extend(["--native-schedule", str(calibration / "schedule.json")])
+                for name, value in floor.items():
+                    command.extend(["--" + name.replace("_", "-"), str(value)])
+            else:
+                command = [values["voice_python"], "-u", str(SUITE / "experiments/phosphor-prism/score_duplex_response_alignment.py"),
+                           "--manifest", config["manifest"], "--output", str(output / "results"), "--partition", config["partition"],
+                           "--endpoint", address + "/v1/chat/completions"]
+            subprocess.run(command, cwd=SUITE, env=env, check=True)
         finally:
             if server.poll() is None:
                 server.terminate()

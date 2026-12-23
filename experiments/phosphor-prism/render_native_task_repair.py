@@ -46,14 +46,18 @@ def canonical_identifier_words(value):
     value = value.casefold()
     value = re.sub(r"\b([\w+-]+)\s+dot\s+((?:[a-z]\b\s+){1,7}[a-z]\b|[a-z0-9]+\b)",
                    lambda match: match[1] + "." + ("json" if match[2] == "jason" else "".join(match[2].split())), value)
-    return re.sub(r"\b([\w.+-]+)\s+at\s+([\w-]+(?:\.[\w-]+)+)\b", r"\1@\2", value)
+    value = re.sub(r"\b([\w.+-]+)\s+at\s+([\w-]+(?:\.[\w-]+)+)\b", r"\1@\2", value)
+    digits = dict(zip(("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine"), "0123456789"))
+    digit_word = "(?:" + "|".join(digits) + ")"
+    return re.sub(r"\b" + digit_word + r"(?:\s+" + digit_word + r"){2,}\b",
+                  lambda match: "".join(digits[word] for word in match[0].split()), value)
 
 
 def identifier_equivalent(reference, hypothesis):
     from training_suite.evals.transcription import word_error_rate
 
     expected, observed = (canonical_identifier_words(value) for value in (reference, hypothesis))
-    pattern = r"(?<![\w@])(?:[\w.+-]+@[\w.-]+\.[a-z]{2,}|[\w+-]+(?:\.[a-z0-9_+-]+)+)(?![\w@])"
+    pattern = r"(?<![\w@])(?:[\w.+-]+@[\w.-]+\.[a-z]{2,}|[\w+-]+(?:\.[a-z0-9_+-]+)+|[0-9]{3,})(?![\w@])"
     identifiers = re.findall(pattern, expected)
     return bool(identifiers and identifiers == re.findall(pattern, observed)
                 and word_error_rate(normalize_numbers(expected), normalize_numbers(observed)) == 0)
@@ -204,7 +208,7 @@ def verify_identifiers(args, rows):
     if any(prior[key] != value for key, value in identity.items()):
         raise ValueError("identifier verifier resume sources changed")
     outcomes = prior["outcomes"]
-    model = WhisperModel(str(args.model), device="cpu", compute_type="int8", cpu_threads=3, local_files_only=True)
+    model = None
     for index, row in enumerate(eligible, 1):
         name = row["id"]
         recording = rendered["recordings"][name]
@@ -213,6 +217,8 @@ def verify_identifiers(args, rows):
         if waveform_hash != recording["waveform_sha256"] or waveform_hash != first["outcomes"][name]["waveform_sha256"]:
             raise ValueError(f"identifier verification waveform changed: {name}")
         if name not in outcomes:
+            if model is None:
+                model = WhisperModel(str(args.model), device="cpu", compute_type="int8", cpu_threads=3, local_files_only=True)
             segments, _ = model.transcribe(waveform_samples(path), language="en", beam_size=5, condition_on_previous_text=False)
             observed = " ".join(segment.text.strip() for segment in segments)
             outcomes[name] = {"waveform_sha256": waveform_hash, "transcript": observed,
@@ -220,7 +226,10 @@ def verify_identifiers(args, rows):
             write_json(progress, {**identity, "outcomes": outcomes})
         elif outcomes[name]["waveform_sha256"] != waveform_hash:
             raise ValueError(f"cached identifier verification waveform changed: {name}")
+        else:
+            outcomes[name]["equivalent"] = identifier_equivalent(row["request"], outcomes[name]["transcript"])
         print(json.dumps({"id": name, "done": index, "total": len(eligible), "passed": outcomes[name]["equivalent"]}), flush=True)
+    write_json(progress, {**identity, "outcomes": outcomes})
     write_json(args.output / "identifier-admission.json", {**identity, "outcomes": outcomes,
                "admitted": [row["id"] for row in eligible if outcomes[row["id"]]["equivalent"]]})
 

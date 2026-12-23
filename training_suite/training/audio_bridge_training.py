@@ -202,9 +202,16 @@ class AudioBridgeCollator:
         if self.inkling:
             raise ValueError("native acoustic turn requires the matching Qwen chat template")
         marker = "PHOSPHOR_AUDIO_MARKER"
-        messages = [{"role": "system", "content": NATIVE_ACOUSTIC_TURN_PROMPT},
-                    {"role": "user", "content": marker + "\n" + DIRECT_AUDIO_RESPONSE_INSTRUCTION}]
-        options = {"tools": record["tools"], "tokenize": False, "enable_thinking": False}
+        if record.get("objective") == "native_floor_decision":
+            instruction = record["native_floor_instruction"]
+            if not instruction or record["assistant_target"] not in {"A", "B", "C", "D"}:
+                raise ValueError("invalid native acoustic floor decision")
+            messages = [{"role": "user", "content": marker + "\n" + instruction}]
+            options = {"tokenize": False, "enable_thinking": False}
+        else:
+            messages = [{"role": "system", "content": NATIVE_ACOUSTIC_TURN_PROMPT},
+                        {"role": "user", "content": marker + "\n" + DIRECT_AUDIO_RESPONSE_INSTRUCTION}]
+            options = {"tools": record["tools"], "tokenize": False, "enable_thinking": False}
         prompt = self.tokenizer.apply_chat_template(messages, add_generation_prompt=True, **options)
         answer = {"role": "assistant", "content": record["assistant_target"]}
         if record.get("native_tool_calls"):
@@ -237,7 +244,7 @@ class AudioBridgeCollator:
             if int(sample_rate) != 16_000 or getattr(samples, "ndim", 1) != 1:
                 raise ValueError(f"audio is not 16 kHz mono: {record['audio_path']}")
             audio_values.append(samples)
-            if record.get("objective") == "native_acoustic_turn":
+            if record.get("objective") in {"native_acoustic_turn", "native_floor_decision"}:
                 prefix, suffix, labels = self._tokenize_native_turn(record)
             else:
                 prefix, suffix, labels = self._tokenize_target(
@@ -327,7 +334,10 @@ def _select_validation_records(
 
     buckets: dict[tuple[str, bool], list[dict[str, Any]]] = {}
     for record in records:
-        key = (str(record.get("source") or "unknown"), bool(record.get("transcript")))
+        source = str(record.get("source") or "unknown")
+        if record.get("objective") == "native_floor_decision":
+            source += ":" + record["floor_label"]
+        key = (source, bool(record.get("transcript")))
         buckets.setdefault(key, []).append(record)
     rng = random.Random(seed)
     for bucket in buckets.values():
@@ -423,13 +433,15 @@ def _validation_loss(
     for record in records[:batches]:
         with torch.no_grad():
             result = adapter(**_move_batch(collator([record], training=False), device),
-                             selective_logits=record.get("objective") == "native_acoustic_turn")
+                             selective_logits=record.get("objective") in {"native_acoustic_turn", "native_floor_decision"})
         value = float(result.loss.detach().cpu())
         losses.append(value)
         if objective_losses is not None:
             objective = record.get("objective", "media_perception")
             if group_native_decisions and objective == "native_acoustic_turn":
                 objective += ":" + record["decision"]
+            elif group_native_decisions and objective == "native_floor_decision":
+                objective += ":" + record["floor_label"]
             grouped.setdefault(objective, []).append(value)
     adapter.bridge.train()
     if objective_losses is not None:
@@ -509,7 +521,7 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
         Path(config.initial_checkpoint),
         device=config.device,
         dtype=torch.float32 if collator.inkling or any(
-            row.get("objective") in {"direct_audio_response", "direct_audio_response_v2", "direct_audio_response_v3", "native_acoustic_turn"}
+            row.get("objective") in {"direct_audio_response", "direct_audio_response_v2", "direct_audio_response_v3", "native_acoustic_turn", "native_floor_decision"}
             for row in train_records
         ) else dtype,
     )
@@ -629,7 +641,7 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
             cursor = (cursor + 1) % len(order)
             sample_counts[record.get("decision") or record.get("objective", "media_perception")] += 1
             batch = _move_batch(collator([record]), config.device)
-            native = record.get("objective") == "native_acoustic_turn"
+            native = record.get("objective") in {"native_acoustic_turn", "native_floor_decision"}
             mutation_context = (torch.autograd.graph.allow_mutation_on_saved_tensors()
                                 if native and adapter.native_prefix_cache_enabled else nullcontext())
             with mutation_context:

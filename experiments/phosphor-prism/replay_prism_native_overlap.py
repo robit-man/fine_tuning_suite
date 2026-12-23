@@ -163,8 +163,7 @@ def main():
            'PHOSPHOR_TRAINING_TRACE_DIR': str(root / 'training-trace'), 'PHOSPHOR_PERSONALITY_ROOT': str(root),
            'S220_SLOTS': '1', 'S220_KVC_WARM': '0', 'S220_AD_GRAPH': '0', 'S220_HIFT_GRAPH': '0', 'S220_PREP_WARM': '0'}
     model_env = {**env, 'OMP_NUM_THREADS': '4'}
-    decoder_env = {**model_env, 'PYTHONPATH': ':'.join([*(str(path.resolve(strict=True)) for path in args.decoder_kernel_path),
-                                                       model_env['PYTHONPATH']])}
+    decoder_paths = ':'.join(str(path.resolve(strict=True)) for path in args.decoder_kernel_path)
     source, sink = 'prism_overlap_input', 'prism_overlap_output'
     with ExitStack() as stack:
         for name in (source, sink):
@@ -187,14 +186,26 @@ def main():
                                 str(args.runtime / 'weights/voice-components/Phosphor-Prism/speech'), '--port', str(speech_port),
                                 '--memory-mib', '8000', '--voice-state', str(state)], args.out / 'speech.log', env=model_env)
         managed = args.runtime / 'prism-managed-backend/env.sh'
-        native = ['bash', '-c', 'source "$1"; export PYTHONPATH="$2:$3:$PYTHONPATH"; shift 3; exec "$server" "$@"', 'prism',
-                  str(managed), str(args.harness_source), str(args.suite_source), '-u', str(args.harness_source / 'scripts/run_prism_backend.py'),
+        # The managed environment replaces PYTHONPATH, so apply isolated
+        # decoder dependencies after sourcing it. Check the actual worker
+        # import environment before loading the CUDA checkpoint.
+        kernel_probe = ('import causal_conv1d, fla, sys; from pathlib import Path; '
+                        'from fla.ops.gated_delta_rule import chunk_gated_delta_rule; '
+                        'roots = [Path(p).resolve() for p in sys.argv[1].split(":")]; '
+                        'paths = [Path(m.__file__).resolve() for m in (causal_conv1d, fla)]; '
+                        'assert all(any(p.is_relative_to(root) for root in roots) for p in paths), paths; '
+                        'print("native decoder kernels:", *paths, flush=True)')
+        native = ['bash', '-c', 'source "$1"; export PYTHONPATH="$2:$3:${4:+$4:}$PYTHONPATH"; '
+                  'if [[ -n "$4" ]]; then "$server" -c "$5" "$4" || exit $?; fi; '
+                  'shift 5; exec "$server" "$@"', 'prism',
+                  str(managed), str(args.harness_source), str(args.suite_source), decoder_paths, kernel_probe,
+                  '-u', str(args.harness_source / 'scripts/run_prism_backend.py'),
                   '--performance-profile', 'balanced', '--speech-language-guidance', '--profile', str(root / 'profile.json'),
                   '--trace-input-digests', '--trace-turn-timing', '--trace-input-pcm-dir', str(root / 'committed-pcm'),
                   '--transcript-dir', str(root / 'transcript'), '--cache-system-prefix', '--progressive-speech',
                   '--port', str(decoder_port), '--cuda-memory-limit-mib', str(decoder_mib)]
         model_log = args.out / 'model.log'
-        model = launch(stack, native, model_log, env=decoder_env)
+        model = launch(stack, native, model_log, env=model_env)
         wait_for(lambda: subprocess.run(['curl', '-fsS', '--max-time', '1', f'http://127.0.0.1:{speech_port}/health'],
                                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0, speech, 180)
         if args.stable_native_prefix:

@@ -1192,6 +1192,7 @@ class NativeTurnRuntime:
     ):
         prefix = Future()
         updates = SimpleQueue() if prepare_before_commit and getattr(self.backplane, "incremental_acoustic_speech", False) else None
+        approval = Future() if prepare_before_commit and getattr(self.backplane, "private_acoustic_prefix_approval", False) else None
 
         def publish_text(text):
             if not prefix.done():
@@ -1199,10 +1200,15 @@ class NativeTurnRuntime:
             elif updates is not None:
                 updates.put(speech_text(text))
 
+        def approve_text():
+            if not approval.done():
+                approval.set_result(True)
+
         executor = resources.enter_context(ThreadPoolExecutor(max_workers=1))
         completion = executor.submit(
             contextvars.copy_context().run, complete_turn or self._complete_turn, history, media, definitions, audio_index, max_new_tokens, cancel,
             on_speech_prefix=publish_text, trace_decode=trace_decode,
+            **({"on_speech_approved": approve_text} if approval is not None else {}),
         )
 
         def stop_pending_decode():
@@ -1247,6 +1253,16 @@ class NativeTurnRuntime:
         if release is not None and (not release() or cancel.is_set()):
             cancel.set()
             return None, None
+        if approval is not None:
+            # The native acoustic proposal may prepare PCM before the independent
+            # evidence arrives. Hold it until both the acoustic commit and the
+            # model's admission checks have succeeded.
+            while not approval.done() and not completion.done() and not cancel.is_set():
+                wait((approval, completion), timeout=.05, return_when=FIRST_COMPLETED)
+            if not approval.done() or cancel.is_set():
+                held.close()
+                frames.close()
+                return (resolved_turn() if completion.done() and not cancel.is_set() else None), None
         released_pcm = False
         while not completion.done() and not cancel.is_set():
             try:

@@ -789,6 +789,70 @@ def test_private_native_incremental_stream_forwards_words_before_decode_finishes
     assert events == [NativeSpeechFrame(first), NativeAssistantTurn(answer, ()), NativeSpeechFrame(second)]
 
 
+@pytest.mark.parametrize("approve", [True, False])
+def test_native_pcm_prepares_before_admission_and_stays_private_until_approved(approve):
+    from concurrent.futures import ThreadPoolExecutor, TimeoutError
+
+    private_ready, committed, decide, released = Event(), Event(), Event(), Event()
+    prefix, answer = "The garden", "The garden is quiet."
+    private_pcm = bytes([1, 0]) * 320
+    final_pcm = bytes([2, 0]) * 320
+
+    class Backplane:
+        direct_acoustic_streaming = True
+        incremental_acoustic_speech = True
+        private_acoustic_prefix_approval = True
+
+        def complete_direct_acoustic_turn(self, *_args, on_speech_prefix, on_speech_approved, **_options):
+            on_speech_prefix(prefix)
+            assert private_ready.wait(2)
+            assert decide.wait(2)
+            if approve:
+                on_speech_approved()
+                assert released.wait(2)
+            return NativeAssistantTurn(answer, ())
+
+    class Speech:
+        def continuing_frames(self, text, final, _language, *, cancelled, updates):
+            assert text == prefix
+            private_ready.set()
+            yield private_pcm
+            while not cancelled.is_set():
+                try:
+                    assert final.result(timeout=.05) == answer
+                    yield final_pcm
+                    return
+                except TimeoutError:
+                    yield None
+
+        def frames(self, text, _language, **_options):
+            assert text == answer
+            yield final_pcm
+
+    def commit():
+        committed.set()
+        return True
+
+    def consume():
+        runtime = NativeTurnRuntime(Backplane(), Speech())
+        for event in runtime.run_committed_turn([{"role": "user", "content": "Describe the garden."}],
+                                                media=object(), conversation_disposition=True, await_commit=commit):
+            if isinstance(event, NativeSpeechFrame) and event.pcm == private_pcm:
+                released.set()
+            yield event
+
+    with ThreadPoolExecutor(max_workers=1) as executor:
+        completed = executor.submit(lambda: list(consume()))
+        assert private_ready.wait(2) and committed.wait(2)
+        assert not released.is_set()
+        decide.set()
+        events = completed.result(timeout=3)
+    expected = [NativeAssistantTurn(answer, ()), NativeSpeechFrame(final_pcm)]
+    if approve:
+        expected.insert(0, NativeSpeechFrame(private_pcm))
+    assert events == expected
+
+
 def test_private_streamed_sentence_continues_approved_full_reply():
     pytest.importorskip("sophon_harness.conversation_recovery")
     ready = Event()

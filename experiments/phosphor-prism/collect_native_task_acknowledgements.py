@@ -12,6 +12,7 @@ import random
 import httpx
 from jsonschema import Draft202012Validator, ValidationError
 
+from sophon_harness.conversation_recovery import copied_caller_reply, partial_caller_reply, prefixed_caller_reply
 from training_suite.sophon_speech import validate_speech_text
 
 
@@ -19,7 +20,9 @@ TEACHER_GUIDANCE = (
     "Write the words a participant in a live conversation would naturally say before beginning the caller's task. "
     "The independently verified first action is supplied as context and has not run yet. "
     "A longer task can begin with a brief acknowledgement, while immediate work may begin in silence. "
-    "Use an empty acknowledgement when no words are appropriate. Speak only what is true before that action runs."
+    "Use your own natural words addressed to the caller, and an empty acknowledgement when no words are appropriate. "
+    "When speaking, use at most one short sentence. Do not echo the caller's question or ask it back to them. "
+    "Speak only what is true before that action runs."
 )
 ACK_SCHEMA = {"type": "object", "additionalProperties": False,
               "properties": {"acknowledgement": {"type": "string"}}, "required": ["acknowledgement"]}
@@ -56,6 +59,10 @@ def complete(client, endpoint, messages, **options):
     return result.json()["choices"][0]["message"]
 
 
+def is_caller_echo(text, caller):
+    return copied_caller_reply(text, caller) or prefixed_caller_reply(text, caller) or partial_caller_reply(text, caller)
+
+
 def collect(client, endpoint, row):
     expected = [(call["function"]["name"], call["function"]["arguments"]) for call in row["native_tool_calls"]]
     evidence = {"caller": row["transcript"], "verified_first_action": expected}
@@ -71,13 +78,16 @@ def collect(client, endpoint, row):
     if not text:
         return receipt
     validate_speech_text(text)
-    if len(text.split()) > 40:
+    if is_caller_echo(text, row["transcript"]):
+        return {**receipt, "rejection": "caller_echo"}
+    if len(text.split()) > 16:
         return {**receipt, "rejection": "overlong_before_action"}
     result = complete(client, endpoint, [
         {"role": "system", "content": (
             "Review a spoken acknowledgement before the listed verified first action actually runs. "
             "Assess whether it is natural, appropriate to the caller's request, and contains no claim about an "
-            "unobserved result or an action already completed. Appropriate silence is allowed in this curriculum. "
+            "unobserved result or an action already completed. Echoing the caller's question or asking it back "
+            "is not an appropriate acknowledgement. Appropriate silence is allowed in this curriculum. "
             "Return the three boolean properties only.")},
         {"role": "user", "content": json.dumps({**evidence, "acknowledgement": text}, ensure_ascii=False)},
     ], max_tokens=96, chat_template_kwargs={"enable_thinking": False}, response_format={
@@ -91,9 +101,10 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--manifest", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
-    parser.add_argument("--endpoint", required=True)
+    parser.add_argument("--endpoint")
     parser.add_argument("--limit", type=int, default=150)
     parser.add_argument("--seed", type=int, default=4921)
+    parser.add_argument("--prior-cases", type=Path)
     args = parser.parse_args()
     rows = [json.loads(line) for line in args.manifest.read_text().splitlines()]
     ids = {row["id"] for row in rows}
@@ -105,13 +116,33 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     plan = {"manifest_sha256": hashlib.sha256(args.manifest.read_bytes()).hexdigest(),
             "seed": args.seed, "selected_ids": [row["id"] for row in selected], "scope": "training only, no tool dispatch"}
+    prior = {}
+    if args.prior_cases:
+        previous = args.prior_cases.read_bytes()
+        prior = {row["id"]: row for row in map(json.loads, previous.splitlines())}
+        plan["prior_cases_sha256"] = hashlib.sha256(previous).hexdigest()
+    if not args.endpoint and not all(row["id"] in prior for row in selected):
+        raise ValueError("a native teacher endpoint is required for previously uncollected training rows")
     (args.output / "plan.json").write_text(json.dumps(plan, indent=2) + "\n")
     counts = Counter()
     acknowledged = {}
     with httpx.Client(timeout=120) as client, (args.output / "cases.jsonl").open("x", buffering=1) as stream:
         for done, row in enumerate(selected, 1):
             try:
-                result = collect(client, args.endpoint, row)
+                if row["id"] in prior:
+                    result = prior[row["id"]].copy()
+                    if result["audio_sha256"] != row["audio_sha256"]:
+                        raise ValueError("prior acknowledgement audio identity changed")
+                    expected = [[call["function"]["name"], call["function"]["arguments"]] for call in row["native_tool_calls"]]
+                    if result.get("verified_first_action") != expected:
+                        raise ValueError("prior acknowledgement action identity changed")
+                    result["reused"] = True
+                    if result.get("accepted") and is_caller_echo(result["text"], row["transcript"]):
+                        result.update(accepted=False, rejection="caller_echo")
+                    if result.get("accepted") and len(result["text"].split()) > 16:
+                        result.update(accepted=False, rejection="overlong_before_action")
+                else:
+                    result = collect(client, args.endpoint, row)
             except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, ValidationError) as error:
                 result = {"accepted": False, "error": str(error)}
             entry = {"id": row["id"], "audio_sha256": row["audio_sha256"], **result}

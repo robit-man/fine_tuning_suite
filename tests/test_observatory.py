@@ -20,6 +20,26 @@ def test_rate_waits_for_live_increments_then_estimates():
     assert 2500 < rate.eta_seconds(53, 100) < 3500
 
 
+def test_native_bridge_forecast_excludes_completed_validation_from_optimizer_rate(tmp_path):
+    import importlib.util
+    from pathlib import Path
+
+    script = Path(__file__).resolve().parents[1] / "experiments/phosphor-prism/observe_native_bridge_fit.py"
+    spec = importlib.util.spec_from_file_location("native_bridge_forecast", script)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    (tmp_path / "progress.jsonl").write_text("\n".join(json.dumps({"step": step, "elapsed_seconds": elapsed})
+                                                        for step, elapsed in ((1, 10), (2, 20), (3, 36))))
+    for step, done, total, elapsed in ((0, 10, 10, 4), (2, 10, 10, 6), (4, 5, 10, 3)):
+        (tmp_path / f"validation-{step:06d}.jsonl").write_text(json.dumps({"done": done, "total": total, "elapsed_s": elapsed}))
+    result = module.forecast(tmp_path, 6, 2)
+    assert result["done"] == 4 and result["active_validation"] == 4
+    assert result["seconds_per_update"] == 10
+    assert result["optimizer_seconds"] == 20
+    assert result["validation_seconds"] == 8
+    assert result["remaining_seconds"] == 28
+
+
 def test_completed_gpu_scope_retries_normal_release_and_leaves_peer_running(tmp_path, monkeypatch):
     from types import SimpleNamespace
     from training_suite.observatory import release_gpu_scope as scope

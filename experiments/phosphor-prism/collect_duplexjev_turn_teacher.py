@@ -150,7 +150,7 @@ def load_teacher(model_dir, source, threads, device="cpu"):
     return model, SophonRealtimeProcessor.from_pretrained(str(model_dir), config=model.config, local_files_only=True)
 
 
-def distribution(model, processor, pcm, *, capture_features=False, projected_capture=None):
+def distribution(model, processor, pcm, *, capture_features=False, projected_capture=None, semantic_capture=None):
     import torch
     from sophon_swift.modeling_qwen3_asr_encoder import _get_feat_extract_output_lengths
 
@@ -183,6 +183,13 @@ def distribution(model, processor, pcm, *, capture_features=False, projected_cap
             def capture_projector(_module, _inputs, output):
                 projected_capture.append(output[0, :count].detach().cpu())
             projector_hook = model.multi_modal_projector.register_forward_hook(capture_projector)
+        semantic_hook = None
+        if semantic_capture is not None:
+            def capture_semantics(_module, inputs):
+                # Capture the exact final native language representation that
+                # the original four-way turn question's output head reads.
+                semantic_capture.append(inputs[0][0, -1].detach().float().cpu().numpy())
+            semantic_hook = model.get_output_embeddings().register_forward_pre_hook(capture_semantics)
         try:
             logits = model(input_ids=ids, attention_mask=torch.ones_like(ids), use_cache=False,
                            logits_to_keep=1, **features).logits[0, -1].float()
@@ -191,6 +198,8 @@ def distribution(model, processor, pcm, *, capture_features=False, projected_cap
                 hook.remove()
             if projector_hook is not None:
                 projector_hook.remove()
+            if semantic_hook is not None:
+                semantic_hook.remove()
         # The original server takes the highest log-probability token for each
         # option after stripping leading whitespace, then renormalizes.
         values = []

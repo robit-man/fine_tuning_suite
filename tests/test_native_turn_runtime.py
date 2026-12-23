@@ -744,6 +744,51 @@ def test_invalid_direct_acoustic_stream_recovers_through_reviewed_turn():
     assert events == [NativeAssistantTurn(answer, ()), NativeSpeechFrame(pcm)]
 
 
+def test_private_native_incremental_stream_forwards_words_before_decode_finishes():
+    from concurrent.futures import TimeoutError
+
+    first, second = bytes([1, 0]) * 320, bytes([2, 0]) * 320
+    prefix = "The garden"
+    update_text = "The garden is quiet"
+    answer = "The garden is quiet this morning."
+    spoken = Event()
+    updated = Event()
+
+    class Backplane:
+        direct_acoustic_streaming = True
+        incremental_acoustic_speech = True
+
+        def complete_direct_acoustic_turn(self, _history, _media, _tools, _index, _tokens, cancelled, *, on_speech_prefix, **_options):
+            on_speech_prefix(prefix)
+            assert spoken.wait(2)
+            on_speech_prefix(update_text)
+            assert updated.wait(2)
+            return NativeAssistantTurn(answer, ()) if not cancelled.is_set() else None
+
+    class Speech:
+        def continuing_frames(self, text, final_text, _language, *, cancelled, updates):
+            assert text == prefix
+            yield first
+            assert updates.get(timeout=2) == update_text
+            updated.set()
+            while not cancelled.is_set():
+                try:
+                    assert final_text.result(timeout=.05) == answer
+                    yield second
+                    return
+                except TimeoutError:
+                    yield None
+
+    events = []
+    runtime = NativeTurnRuntime(Backplane(), Speech())
+    for event in runtime.run_committed_turn([{"role": "user", "content": "Describe the garden."}], media=object(),
+                                            conversation_disposition=True, await_commit=lambda: True):
+        events.append(event)
+        if isinstance(event, NativeSpeechFrame) and event.pcm == first:
+            spoken.set()
+    assert events == [NativeSpeechFrame(first), NativeAssistantTurn(answer, ()), NativeSpeechFrame(second)]
+
+
 def test_private_streamed_sentence_continues_approved_full_reply():
     pytest.importorskip("sophon_harness.conversation_recovery")
     ready = Event()

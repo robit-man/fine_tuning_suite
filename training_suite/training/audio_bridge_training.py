@@ -272,6 +272,16 @@ class AudioBridgeCollator:
                         shared += 1
                     reference_label_rows.append([-100] * (len(prefix) + len(spoken_words) + answer_start + shared)
                                                 + labels[answer_start + shared:])
+                elif (record.get("objective") == "native_acoustic_turn" and transcript
+                      and record.get("decision") in {"reply", "task"}):
+                    spoken_words = self.tokenizer.encode("Words heard: " + transcript, add_special_tokens=False)
+                    reference_rows.append(prefix + spoken_words + suffix)
+                    # Preserve the independently verified native route through
+                    # CE. Match the frozen text Thinker's continuation on the
+                    # exact same teacher-forced reply or action tokens.
+                    answer_start = next(index for index, token in enumerate(labels) if token != -100)
+                    reference_label_rows.append([-100] * (len(prefix) + len(spoken_words) + answer_start + 1)
+                                                + labels[answer_start + 1:])
                 else:
                     reference_rows.append([self.pad_id])
                     reference_label_rows.append([-100])

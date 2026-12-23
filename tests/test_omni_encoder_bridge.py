@@ -208,7 +208,7 @@ def test_checkpoint_contains_only_the_compact_bridge(tmp_path) -> None:
         assert torch.equal(value, restored.state_dict()[name])
 
 
-@pytest.mark.parametrize("mode", ["regular", "paired", "selective"])
+@pytest.mark.parametrize("mode", ["regular", "paired", "selective", "native_paired"])
 def test_stage_one_wrapper_freezes_both_large_models_and_trains_bridge_only(mode) -> None:
     torch = pytest.importorskip("torch")
     from torch import nn
@@ -256,7 +256,7 @@ def test_stage_one_wrapper_freezes_both_large_models_and_trains_bridge_only(mode
     adapter = FrozenOmniAudioLanguageAdapter(FakeOmni(), FakeLanguage(), bridge)
     reference = {"reference_input_ids": torch.tensor([[1, 2, 9, 4, 5], [0, 0, 0, 0, 0]]),
                  "reference_attention_mask": torch.tensor([[1, 1, 1, 1, 1], [1, 0, 0, 0, 0]], dtype=torch.bool),
-                 "reference_labels": torch.tensor([[-100, -100, -100, -100, 5], [-100] * 5])} if mode == "paired" else {}
+                 "reference_labels": torch.tensor([[-100, -100, -100, -100, 5], [-100] * 5])} if mode in {"paired", "native_paired"} else {}
     batch = dict(
         input_features=torch.zeros(2, 4, 9),
         feature_attention_mask=torch.tensor(
@@ -270,11 +270,15 @@ def test_stage_one_wrapper_freezes_both_large_models_and_trains_bridge_only(mode
         suffix_labels=torch.tensor([[4, 5], [6, 7]]),
         **reference,
     )
-    result = adapter(**batch, selective_logits=mode == "selective")
+    result = adapter(**batch, selective_logits=mode in {"selective", "native_paired"})
     loss = result.loss
     if mode == "selective":
         assert torch.allclose(loss, adapter(**batch).loss)
-    if mode == "paired":
+    if mode == "native_paired":
+        full = adapter(**batch)
+        assert torch.allclose(loss, full.loss)
+        assert torch.allclose(result.paired_text_loss, full.paired_text_loss)
+    if mode in {"paired", "native_paired"}:
         assert torch.isfinite(result.paired_text_loss)
         loss = loss + result.paired_text_loss
     loss.backward()

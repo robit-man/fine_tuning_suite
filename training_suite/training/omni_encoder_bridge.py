@@ -822,6 +822,7 @@ if nn is not None:
             selected_targets = targets.index_select(1, positions)
             result.loss = torch.nn.functional.cross_entropy(result.logits.float().reshape(-1, result.logits.shape[-1]),
                                                              selected_targets.reshape(-1), ignore_index=IGNORE_INDEX)
+            result.selected_positions = positions + prefix_length
             return result
 
         def forward(
@@ -846,11 +847,18 @@ if nn is not None:
                 # Distill only teacher-forced answer positions. The transcript
                 # reference is available during fitting only.
                 with torch.no_grad():
-                    reference_output = self.language_model(input_ids=reference_input_ids,
-                        attention_mask=reference_attention_mask, use_cache=False)
                     reference_mask = reference_labels[:, 1:] != -100
-                    teacher_logits = reference_output.logits[:, :-1][reference_mask].float()
-                    del reference_output
+                    if reference_mask.any():
+                        if selective_logits:
+                            positions = reference_mask.any(dim=0).nonzero(as_tuple=True)[0]
+                            reference_output = self.language_model(input_ids=reference_input_ids,
+                                attention_mask=reference_attention_mask, use_cache=False, logits_to_keep=positions)
+                            teacher_logits = reference_output.logits[reference_mask.index_select(1, positions)].float()
+                        else:
+                            reference_output = self.language_model(input_ids=reference_input_ids,
+                                attention_mask=reference_attention_mask, use_cache=False)
+                            teacher_logits = reference_output.logits[:, :-1][reference_mask].float()
+                        del reference_output
             frame_lengths = feature_attention_mask.sum(dim=1)
             with torch.no_grad():
                 encoded = self._encode_audio(
@@ -900,8 +908,8 @@ if nn is not None:
                 ),
             )
             if selective_logits:
-                if packed.labels is None or teacher_logits is not None:
-                    raise ValueError("selective native answer logits require supervised labels without paired logits")
+                if packed.labels is None:
+                    raise ValueError("selective native answer logits require supervised labels")
                 # Native tool catalogs can be thousands of tokens. Only next
                 # tokens immediately preceding supervised answer tokens enter
                 # the causal loss; avoid materializing vocabulary logits for
@@ -930,7 +938,10 @@ if nn is not None:
                 student_mask = answer_mask & (remaining_answer_tokens <= reference_mask.sum(dim=1)[:, None])
                 if not torch.equal(packed.labels[:, 1:][student_mask], reference_labels[:, 1:][reference_mask]):
                     raise ValueError("paired text and acoustic answer tokens do not match")
-                student_logits = result.logits[:, :-1][student_mask].float()
+                if selective_logits:
+                    student_logits = result.logits[student_mask.index_select(1, result.selected_positions)].float()
+                else:
+                    student_logits = result.logits[:, :-1][student_mask].float()
                 result.paired_text_loss = torch.nn.functional.kl_div(
                     torch.nn.functional.log_softmax(student_logits, dim=-1),
                     torch.nn.functional.softmax(teacher_logits, dim=-1), reduction="batchmean")

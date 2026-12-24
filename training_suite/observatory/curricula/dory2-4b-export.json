@@ -1,0 +1,48 @@
+{
+  "id": "dory2-4b-export",
+  "revision": 1,
+  "title": "Nemotron-Labs Dory2.0 4B — GGUF quantize and robit/ publication",
+  "goal": "Pull NVIDIA's Dory2.0-4B BF16 checkpoint, produce Q8_0 and Q4_K_M GGUF quantizations with the repo's llama-quantize runbook, qualify them, and publish robit/nemotron-labs-dory2.0-4b tags (bf16 base, q8_0, q4_k_m) to the Ollama registry.",
+  "stages": [
+    {
+      "id": "download",
+      "title": "Download official BF16 GGUF and pin dory2-enabled llama.cpp",
+      "status": "done",
+      "estimate_minutes": 10,
+      "workflows": ["dory2-download"],
+      "note": "Official nvidia/NVIDIA-Nemotron-Labs-Dory2.0-4B-GGUF BF16 GGUF downloaded (8,243,635,229 bytes, 774 tensors, general.architecture=dory2). Pinned nemotron-academia revision c7a2009584dce855eb7dece379010e89f1ceb521 cloned per the model README."
+    },
+    {
+      "id": "quantize",
+      "title": "Quantize Q8_0 and Q4_K_M from the BF16 GGUF",
+      "status": "running",
+      "estimate_minutes": 12,
+      "workflows": ["dory2-quantize-q8", "dory2-quantize-q4"],
+      "note": "Running repo-runbook llama-quantize (vendor build) over the official BF16 master GGUF."
+    },
+    {
+      "id": "qualify",
+      "title": "Verify inference through the dory2-enabled llama.cpp runtime",
+      "status": "waiting",
+      "estimate_minutes": 15,
+      "workflows": ["dory2-qualify"],
+      "note": "Local ollama 0.40.21 predates dory2 support; qualification uses the pinned nemotron-academia llama-server build per the model README."
+    },
+    {
+      "id": "register",
+      "title": "Create production Ollama model tags",
+      "status": "waiting",
+      "estimate_minutes": 8,
+      "workflows": ["dory2-register"],
+      "note": "Planned: local tags nemotron-labs-dory2.0-4b:bf16/:q8_0/:q4_k_m with Modelfiles following the cascade-3 export conventions."
+    },
+    {
+      "id": "publish",
+      "title": "Publish qualified tags under robit/ on the Ollama registry",
+      "status": "waiting",
+      "estimate_minutes": 20,
+      "workflows": ["dory2-publish"],
+      "note": "Planned: ollama cp + push robit/nemotron-labs-dory2.0-4b tags; cascade-3 precedent shows the robit/ namespace accepts authenticated pushes."
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "id": "dory2-4b-coding-eval",
+  "revision": 1,
+  "title": "Dory2.0-4B — FreeHand coding & debugging evaluation",
+  "goal": "Evaluate Dory2.0-4B (Q8_0, k=4) as a coding agent through FreeHand 0.1.37 on six standard tasks with hidden graders, and report the teacher assessment.",
+  "stages": [
+    {
+      "id": "suite",
+      "title": "Build the graded task suite and run all six tasks",
+      "status": "done",
+      "estimate_minutes": 15,
+      "workflows": ["dory2-coding-eval"],
+      "note": "6 tasks (2 implementation, 2 debugging, 1 algorithm, 1 agentic CSV) with hidden graders: 55/55 test cases, 6/6 tasks fully passed. Two grader/stub corrections made mid-eval: task4 expected-encoding typo (model was right), task3 stub had accidentally shipped correct code so a genuine <= off-by-one was planted and the task re-run (fixed in <2 min with self-written verification)."
+    }
+  ]
+}

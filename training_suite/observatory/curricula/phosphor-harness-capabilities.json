@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 56,
+  "revision": 59,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -449,6 +449,22 @@
         "phosphor-duplex-native-v6-final-private-evidence"
       ],
       "note": "Release held for both bundles. V6 step 120 scored 77/83 conversational replies against 82/83 shipped, 15/40 exact readings against 1/40 and 0/5 exact first calls. CANDOR met the premature commit budget (4/277) but missed timing (2.000s median). Four paced production replays were audible and complete, with no precommit tool calls, no overlap and 4.430s median from last voiced frame to first speaker monitor audio. Prism completed two of four turns. The third missed a milestone and the fourth was skipped. GPU1 released. See the duplex grafting SOP for the pinned results."
+    },
+    {
+      "id": "egg-first-turn-memory",
+      "title": "Investigate and repair first-turn memory pressure on Egg 192.168.1.42",
+      "status": "done",
+      "estimate_minutes": 45,
+      "workflows": ["phosphor-egg42-first-turn-memory"],
+      "note": "Removed the 22 GiB throttle and 24 GiB cap on user.slice at the operator's request. The initial 65,536-token candidate completed the recorded turn, with 2,206 MiB minimum available RAM and full swap. The final run retained 3,149 MiB minimum available RAM and again filled swap. No cgroup OOM events."
+    },
+    {
+      "id": "egg-continuous-playback",
+      "title": "Remove gaps in Egg speech playback under sustained synthesis",
+      "status": "done",
+      "estimate_minutes": 25,
+      "workflows": ["phosphor-egg42-playback"],
+      "note": "The initial recorded turn produced 38.96 seconds of audio with 14 refills. With the single-slot Talker graph and adaptive buffering, the same input produced 42.00 seconds of audio with no refills. ReSpeaker monitor activity spanned 42.02 seconds, with 0.72 seconds as the longest quiet interval. Verified public npm 0.4.127 against the tested package and GitHub main 5d2d1d6. The installed service reached live microphone readiness. The response trial used recorded input."
     }
   ]
 }

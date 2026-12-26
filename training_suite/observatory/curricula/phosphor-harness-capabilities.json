@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 59,
+  "revision": 61,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -465,6 +465,14 @@
       "estimate_minutes": 25,
       "workflows": ["phosphor-egg42-playback"],
       "note": "The initial recorded turn produced 38.96 seconds of audio with 14 refills. With the single-slot Talker graph and adaptive buffering, the same input produced 42.00 seconds of audio with no refills. ReSpeaker monitor activity spanned 42.02 seconds, with 0.72 seconds as the longest quiet interval. Verified public npm 0.4.127 against the tested package and GitHub main 5d2d1d6. The installed service reached live microphone readiness. The response trial used recorded input."
+    },
+    {
+      "id": "egg-live-input-repair",
+      "title": "Verify live input and playback interruption on Egg 192.168.1.42",
+      "status": "failed",
+      "estimate_minutes": 12,
+      "workflows": ["phosphor-egg42-live-input-repair"],
+      "note": "Five of eight live turns yielded empty transcripts on raw channel 1. All three audible replies were interrupted near playback onset. Changed the installed and live ReSpeaker route to processed channel 0 and verified capture_FL through the echo canceller. Of six live turns, three were interrupted, one failed draft review, one had an empty transcript and one completed with 391,680 PCM bytes after 57.524 seconds to first speaker PCM. The service is listening. The repeat report remains unresolved."
     }
   ]
 }

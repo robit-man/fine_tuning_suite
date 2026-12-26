@@ -74,6 +74,7 @@ Read `training_suite/AGENTS.md` when working in the training suite.
 
 ## Duplex model grafting
 
+- For a fresh Phosphor or Phosphor-Prism session, read the [Phosphor handoff](experiments/phosphor-prism/PHOSPHOR_HANDOFF.md) after launching and checking the observatory. It records the held V6 release, exact evaluation inputs and the next independent test of the original 4B turn detector. Check live state before resuming work.
 - Follow [the duplex grafting SOP](experiments/phosphor-prism/DUPLEX_GRAFT_SOP.md) for every Sophon-derived model or component replacement. Preserve the original trained acoustic turn decision, overlapping private response preparation, native tool commit fencing, and voice activity telemetry. Qualify measured overlap, real microphone-to-speaker latency, and full capability retention on both model bundles before publishing.
 
 ## Speech engines

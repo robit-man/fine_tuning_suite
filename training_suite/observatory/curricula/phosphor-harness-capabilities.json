@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 86,
+  "revision": 87,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -593,6 +593,14 @@
       "estimate_minutes": 2,
       "workflows": ["phosphor-live-prompt-alignment", "phosphor-live-prompt-alignment-voice", "phosphor-live-prompt-alignment-tokenizer"],
       "note": "Verified live instruction parity with the private harness on the exact Ornith tokenizer. The original manifest had zero spoken task prefaces among 150 training actions and no shell targets. The screened manifest changes exactly 48 training answers and keeps the actions, audio and all held rows intact. All 596 native prompts passed, including 429 training, 79 validation and 88 test rows. The first attempts stopped on a missing referencing dependency and an incorrect expected count. The complete CPU retry passed. No fit or live latency test in this stage. Receipt /eval/fine-tuning-suite/phosphor-prism/receipts/live-native-prompt-20261227.oWqD1q/tokenizer/summary.json."
+    },
+    {
+      "id": "phosphor-native-4b-response",
+      "title": "Fit a native 4B response adapter with the original acoustic tower and turn decision frozen",
+      "status": "running",
+      "estimate_minutes": 10,
+      "workflows": ["phosphor-4b-response-fit"],
+      "note": "DuplexJev-4B-Para a0aea2e7 and Sophon 2eddefbd. Compare stock and fitted response on 79 validation turns. Use 429 training turns including 48 screened spoken acknowledgments. Freeze the floor, tower and audio projection. GPU1 A100. /eval/fine-tuning-suite/phosphor-prism/receipts/first-response-4b-20261227.lkOKG7"
     }
   ]
 }

@@ -21,6 +21,7 @@ class Qwen4LowRankLinear(nn.Module):
         self.base = base.requires_grad_(False)
         self.gain = alpha / rank
         self.enabled = True
+        self.reference = None
         self.down = nn.Parameter(torch.empty(rank, base.in_features, device=base.weight.device, dtype=torch.float32))
         self.up = nn.Parameter(torch.zeros(base.out_features, rank, device=base.weight.device, dtype=torch.float32))
         nn.init.kaiming_uniform_(self.down, a=5 ** 0.5)
@@ -29,7 +30,8 @@ class Qwen4LowRankLinear(nn.Module):
         base = self.base(values)
         if not self.enabled:
             return base
-        update = F.linear(F.linear(values.float(), self.down), self.up)
+        down, up = self.reference if self.reference is not None else (self.down, self.up)
+        update = F.linear(F.linear(values.float(), down), up)
         return base + (update * self.gain).to(dtype=base.dtype)
 
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import copy
 import re
+from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
 from typing import Any
@@ -749,6 +750,7 @@ if nn is not None:
             self.bridge = bridge
             self.native_prefix_cache_enabled = False
             self._native_prefix_cache = None
+            self.reference_layers = ()
             for module in (self.omni_audio_encoder, self.language_model):
                 module.requires_grad_(False)
                 module.eval()
@@ -759,6 +761,18 @@ if nn is not None:
             self.language_model.eval()
             self.bridge.train(mode)
             return self
+
+        @contextmanager
+        def _reference_model(self):
+            # The trainable low-rank update starts at zero. Keep the original
+            # text logits stable while learning against the same acoustic turn.
+            for layer in self.reference_layers:
+                layer.enabled = False
+            try:
+                yield
+            finally:
+                for layer in self.reference_layers:
+                    layer.enabled = True
 
         def _encode_audio(self, input_features, feature_attention_mask, frame_lengths):
             encoder_parameter = next(self.omni_audio_encoder.parameters())
@@ -846,7 +860,7 @@ if nn is not None:
                     raise ValueError("paired text supervision requires both answer masks")
                 # Distill only teacher-forced answer positions. The transcript
                 # reference is available during fitting only.
-                with torch.no_grad():
+                with self._reference_model(), torch.no_grad():
                     reference_mask = reference_labels[:, 1:] != -100
                     if reference_mask.any():
                         if selective_logits:

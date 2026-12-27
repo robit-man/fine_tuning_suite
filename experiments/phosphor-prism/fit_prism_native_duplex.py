@@ -89,6 +89,7 @@ def fit(args, profile, rows, cycle):
     attention = adapter_parameters(layers)
     for param in attention.values():
         param.requires_grad_(True)
+    original = {name: (layer.down.detach().clone(), layer.up.detach().clone()) for name, layer in layers.items()}
     from safetensors import safe_open
     from safetensors.torch import save_file
     with safe_open(profile["qwen4"]["adapter"]["path"], framework="pt", device="cpu") as source:
@@ -133,14 +134,14 @@ def fit(args, profile, rows, cycle):
         positions = gold.ne(-100).nonzero(as_tuple=True)[0]
         if not torch.equal(gold[positions], labels):
             raise ValueError("paired text and speech labels differ")
-        for layer in layers.values():
-            layer.enabled = False
+        for name, layer in layers.items():
+            layer.reference = original[name]
         try:
             backplane.model.eval()
             return backplane.model(input_ids=sequence, logits_to_keep=positions, use_cache=False).logits[0].float()
         finally:
             for layer in layers.values():
-                layer.enabled = True
+                layer.reference = None
             backplane.model.train()
 
     def loss(row):
@@ -157,7 +158,10 @@ def fit(args, profile, rows, cycle):
         if row["objective"] == "native_floor_decision":
             return floor_loss(backplane, row, logits, labels)
         result = F.cross_entropy(logits, labels)
-        if torch.is_grad_enabled() and row["objective"] == "native_acoustic_turn" and row.get("transcript"):
+        if torch.is_grad_enabled() and row["objective"] == "native_acoustic_turn":
+            result = result + F.cross_entropy(logits[:1], labels[:1])
+            if not row.get("transcript"):
+                return result
             teacher = text_reference(messages, tools, target, row["transcript"], labels)
             result = result + .15 * F.kl_div(logits.log_softmax(dim=-1), teacher.softmax(dim=-1),
                                              reduction="batchmean")

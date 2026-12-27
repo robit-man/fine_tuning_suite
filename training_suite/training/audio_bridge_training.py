@@ -89,8 +89,11 @@ class AudioBridgeTrainingConfig:
     balanced_validation: bool = False
     native_live_prompt: bool = False
     native_attention_rank: int = 0
+    native_answer_alignment: bool = False
 
     def __post_init__(self) -> None:
+        if self.native_answer_alignment and not self.native_live_prompt:
+            raise ValueError("native answer alignment requires the live speech and tool template")
         if self.native_attention_rank and (
             not 1 <= self.native_attention_rank <= 256 or self.native_prefix_cache or not self.native_live_prompt
         ):
@@ -635,6 +638,7 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
         rank = config.native_attention_rank
         layers = install_adapter(language, depth=4, rank=rank, alpha=rank, full_attention_only=True)
         attention = adapter_parameters(layers)
+        adapter.reference_layers = tuple(layers.values())
     _signal_ready(
         config.ready_file,
         model=config.target_source,
@@ -784,6 +788,10 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
                     accumulated_paired_loss += float(paired_loss.detach().cpu())
                     paired_records += 1
                 combined_loss = result.loss if paired_loss is None else result.loss + config.paired_text_weight * paired_loss
+                if config.native_answer_alignment and record.get("objective") == "native_acoustic_turn":
+                    first = batch["suffix_labels"][0]
+                    first = first[first != -100][:1]
+                    combined_loss = combined_loss + torch.nn.functional.cross_entropy(result.logits[0, :1].float(), first)
                 if (config.floor_teacher_weight or config.floor_release_weight) and record.get("objective") == "native_floor_decision":
                     floor_loss, release_loss = _native_floor_losses(result, record, tokenizer, batch["suffix_labels"])
                     accumulated_floor_teacher_loss += float(floor_loss.detach().cpu())
@@ -957,6 +965,8 @@ def main() -> None:
     parser.add_argument("--floor-teacher-weight", type=float, default=0.0)
     parser.add_argument("--floor-release-weight", type=float, default=0.0)
     parser.add_argument("--native-prefix-cache", action="store_true")
+    parser.add_argument("--native-answer-alignment", action="store_true",
+                        help="Supervise the first native answer position separately from its continuation")
     parser.add_argument("--native-attention-rank", type=int, default=0,
                         help="Jointly adapt the last four full attention outputs and the audio projector")
     parser.add_argument("--native-live-prompt", action="store_true",
@@ -996,6 +1006,7 @@ def main() -> None:
             native_prefix_cache=args.native_prefix_cache,
             native_live_prompt=args.native_live_prompt,
             native_attention_rank=args.native_attention_rank,
+            native_answer_alignment=args.native_answer_alignment,
             cuda_memory_limit_mib=args.cuda_memory_limit_mib,
             train_input_projection=args.train_input_projection,
             input_projection_lr_scale=args.input_projection_lr_scale,

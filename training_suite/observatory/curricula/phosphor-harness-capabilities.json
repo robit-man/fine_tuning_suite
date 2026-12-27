@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 93,
+  "revision": 94,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -645,10 +645,18 @@
     {
       "id": "phosphor-native-joint-9b-voice-fit",
       "title": "Jointly adapt Phosphor 9B full attention and the acoustic projector",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 15,
       "workflows": ["phosphor-native-9b-joint-fit"],
-      "note": "Four native attention output pairs with the screened speech, task, floor and media objectives. /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-attention-20261227.vfyCC4"
+      "note": "Completed 120 joint updates and released GPU1. Update 120 selected on the fixed balanced objective at 0.988786. Mean validation loss increased from 0.487325 to 0.494213. Four full attention output adapters with 524288 trainable parameters and the 6886656 parameter projector. /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-attention-20261227.vfyCC4"
+    },
+    {
+      "id": "phosphor-native-9b-independent-qualification",
+      "title": "Check 9B speech, verified tool calls and turn timing against independent panels",
+      "status": "running",
+      "estimate_minutes": 15,
+      "workflows": ["phosphor-native-9b-joint-component", "phosphor-native-9b-joint-replay", "phosphor-native-9b-joint-clock"],
+      "note": "Test speech, tool calls and media on 120 held-out items, then the frozen ICSI and CANDOR reference sets. /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-joint-held-20261227.hDS33g /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-joint-clock-20261227.3n0VE1"
     }
   ]
 }

@@ -800,13 +800,14 @@ class NativeTurnRuntime:
         # conversational reply in the same native decision. Preserve its words
         # and check the existing echo/history guards before ordinary delivery.
         # Requests routed to tools and ambiguous input keep the full path.
+        previous_replies = [message["content"] for message in reversed(history[:audio_index])
+                            if message.get("role") == "assistant" and isinstance(message.get("content"), str)
+                            and message["content"]][:6]
         direct_reply = getattr(media, "admitted_public_reply", None)
         if intent == "respond" and direct_reply and not continued_task:
             media.admitted_public_reply = None
-            prior_replies = [message["content"] for message in history[:audio_index]
-                             if message.get("role") == "assistant" and isinstance(message.get("content"), str)]
             if (not copied_caller_reply(direct_reply, caller) and not repeated_reply_span(direct_reply)
-                    and not any(copied_previous_reply(direct_reply, past) for past in prior_replies[-6:])):
+                    and not any(copied_previous_reply(direct_reply, past) for past in previous_replies)):
                 try:
                     direct = validate_visible_turn(NativeAssistantTurn(direct_reply, ()))
                     verify = getattr(self.backplane, "review_direct_acoustic_reply", None)
@@ -898,9 +899,6 @@ class NativeTurnRuntime:
             guidance += (" Give a direct conversational reply as final speech, once. For work requiring a tool, "
                          "you can speak a brief preface with the actual native call; progress updates become available during work.")
         prompt, index = _with_system_notice(history, audio_index, guidance)
-        previous_replies = [message["content"] for message in reversed(history[:audio_index])
-                            if message.get("role") == "assistant" and isinstance(message.get("content"), str)
-                            and message["content"]][:6]
         previous = previous_replies[0] if previous_replies else ""
         for attempt in range(3):
             if cancel.is_set():

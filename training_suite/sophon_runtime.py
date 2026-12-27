@@ -541,7 +541,9 @@ class NativeTurnRuntime:
                                 "message": ("Call a listed tool, and write each parameter as <parameter=name>, a newline, "
                                             "the value, a newline, then </parameter>."),
                             }
-                        elif select_tools is None:
+                        elif select_tools is None and not (conversation_disposition and media is not None):
+                            # Strict batch callers expect the schema exception. Live acoustic
+                            # turns can instead correct a rejected proposal in the same dialogue.
                             validators[call.name].validate(call.arguments)
                         elif call.name not in visible_names:
                             rejected_calls[call.id] = {"error": "tool_not_discovered", "dispatched": False,
@@ -549,6 +551,7 @@ class NativeTurnRuntime:
                         elif error := next(validators[call.name].iter_errors(call.arguments), None):
                             rejected_calls[call.id] = {"error": "invalid_arguments", "dispatched": False,
                                                        "retry_mode": "correct_arguments",
+                                                       "path": list(error.absolute_path), "rule": error.validator,
                                                        "message": error.message[:500]}
                         seen_calls.add(call.id)
                     if malformed:

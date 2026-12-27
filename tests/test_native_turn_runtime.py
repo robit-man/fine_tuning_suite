@@ -375,6 +375,49 @@ def test_invalid_or_cancelled_tool_call_cannot_dispatch():
     assert list(events) == []
 
 
+def test_live_acoustic_tool_schema_error_reaches_model_without_dispatch():
+    pytest.importorskip("referencing")
+    calls = []
+    invalid = NativeToolCall("first", "weather", {"city": "Melbourne"})
+    valid = NativeToolCall("second", "weather", {"city": "Seattle"})
+
+    class Backplane:
+        supports_speech_prefix = True
+        direct_acoustic_streaming = True
+
+        def complete_direct_acoustic_turn(self, *_args, **_options):
+            return NativeAssistantTurn("", (invalid,))
+
+        def complete_turn(self, messages, **_options):
+            if messages[-1]["tool_call_id"] == invalid.id:
+                assert "invalid_arguments" in messages[-1]["content"]
+                return NativeAssistantTurn("", (valid,))
+            return NativeAssistantTurn("It is seventeen degrees.", ())
+
+    class Speech:
+        def continuing_frames(self, *_args, **_options):
+            pytest.fail("no partial speech was proposed")
+
+        def frames(self, text, *_args, **_options):
+            assert text == "It is seventeen degrees."
+            yield b"\x01\x00"
+
+    def dispatch(call, _cancelled):
+        calls.append(call)
+        return NativeToolResult(call, "ok", {"temperature": 17})
+
+    runtime = NativeTurnRuntime(Backplane(), Speech(), progressive_speech=True)
+    events = list(runtime.run_committed_turn(
+        _USER, media=object(), conversation_disposition=True, await_commit=lambda: True,
+        tools=_DEFINITIONS, dispatch=dispatch,
+    ))
+    errors = [event for event in events if isinstance(event, NativeToolResult) and event.status == "error"]
+    assert len(errors) == 1 and errors[0].data["dispatched"] is False
+    assert errors[0].data["path"] == ["city"]
+    assert calls == [valid]
+    assert events[-1] == NativeSpeechFrame(b"\x01\x00")
+
+
 def test_progressive_speech_overlaps_decode_and_then_dispatches_the_validated_tool():
     pytest.importorskip("referencing")
     from training_suite.sophon_acoustic_session import AcousticCommitGate

@@ -19,6 +19,17 @@ from replay_egg_duplex_barge import SpeakerMonitor, AUDIBLE_PEAK
 from training_suite.sophon_vad import SileroSpeechProbability
 
 
+def original_floor_environment(model: Path, gpu: str):
+    """Pin the native decision model on the same brokered device for both replays."""
+    if os.environ.get('CUDA_VISIBLE_DEVICES') != gpu:
+        raise ValueError('native floor requires the exact broker scope')
+    from qualify_native_acoustic_checkpoint import digest
+    if digest(model / 'config.json') != 'b18b42e4dbc24ac574bcc81762b2c2f42eefeb0de6acebdb03dbeff4fe4c1685' or (
+            digest(model / 'model.safetensors.index.json') != 'd5081e7d6d7e41c1517bf52856139280dee90399ace0dcbe4fe62cb99f6a3f12'):
+        raise ValueError('unexpected original 4B checkpoint')
+    return {'PHOSPHOR_TEST_NATIVE_FLOOR': str(model.resolve(strict=True)), 'PHOSPHOR_NATIVE_DUPLEX_TIMING': '1'}
+
+
 class Service:
     def __init__(self, process, log):
         self.process = process
@@ -172,14 +183,7 @@ def main():
     if args.original_floor:
         if args.candidate_turn or not (args.suite_source and args.harness_source and args.candidate_projector):
             parser.error('original floor requires explicit source and projector pins and no alternate turn model')
-        if os.environ.get('CUDA_VISIBLE_DEVICES') != args.gpu:
-            raise ValueError('native floor requires the exact broker scope')
-        from qualify_native_acoustic_checkpoint import digest
-        if digest(args.original_floor / 'config.json') != 'b18b42e4dbc24ac574bcc81762b2c2f42eefeb0de6acebdb03dbeff4fe4c1685' or (
-                digest(args.original_floor / 'model.safetensors.index.json') != 'd5081e7d6d7e41c1517bf52856139280dee90399ace0dcbe4fe62cb99f6a3f12'):
-            raise ValueError('unexpected original 4B checkpoint')
-        os.environ['PHOSPHOR_TEST_NATIVE_FLOOR'] = str(args.original_floor.resolve(strict=True))
-        os.environ['PHOSPHOR_NATIVE_DUPLEX_TIMING'] = '1'
+        os.environ.update(original_floor_environment(args.original_floor, args.gpu))
     args.out.mkdir(parents=True, exist_ok=True)
     provenance = {'panel_sha256': hashlib.sha256(args.panel.read_bytes()).hexdigest(),
                   'gpu': args.gpu, 'context': args.context, 'talker_memory_mib': args.talker_memory_mib,

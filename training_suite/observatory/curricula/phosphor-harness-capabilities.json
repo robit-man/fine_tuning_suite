@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 66,
+  "revision": 67,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -509,10 +509,18 @@
     {
       "id": "sophon-warm-grounded-replay",
       "title": "Evaluate native Phosphor speech with the original warmed turn model and current tool evidence",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 8,
       "workflows": ["phosphor-4b-native-grounded"],
-      "note": "Restore recognition evidence and live native task speech guidance in the first acoustic request. Verify actual tool dispatch, grounded answers, final playback and first audio from the last voiced frame."
+      "note": "The grounded stream delivered three full replies at 2.108, 2.426 and 4.484 seconds. The model selected a native tool with an invalid enum. The live runtime raised a schema error before the tool could execute or the model could correct its arguments. No precommit action or PCM for that turn. GPU1 released. /eval/fine-tuning-suite/phosphor-prism/receipts/duplex-warm-grounded-20261227.NARTj8"
+    },
+    {
+      "id": "sophon-native-recovery-replay",
+      "title": "Check corrected live tool errors and final speech through native Phosphor",
+      "status": "running",
+      "estimate_minutes": 8,
+      "workflows": ["phosphor-4b-native-recovery"],
+      "note": "Repeat the original paced inputs with schema rejection returned to the model as a tool receipt. Verify native dispatches, first non-silent output, full playback and actual task evidence."
     }
   ]
 }

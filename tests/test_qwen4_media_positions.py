@@ -80,6 +80,21 @@ def test_qwen4_system_prefix_hit_preserves_projected_suffix_and_snapshot():
     assert (reused, built) == (0, 1024)
     assert third.logits.item() == first.logits.item() + 2
 
+    # A task round with the exact prewarmed tool catalog can reuse its own
+    # state without disturbing the conversational prefix or the acoustic tail.
+    warmed.task_prefix = snapshot
+    followup, reused, built = backplane._prefill_with_system_cache(
+        Qwen4AudioInput(changed, embeds, system_prefix_tokens=1024), warmed, retain_existing_prefix=True,
+    )
+    assert (reused, built) == (1024, 0)
+    assert torch.equal(followup.logits, third.logits)
+    assert snapshot.state.get_seq_length() == warmed.state.get_seq_length() == 1024
+    changed[0, 31] = 4
+    _, reused, built = backplane._prefill_with_system_cache(
+        Qwen4AudioInput(changed, system_prefix_tokens=1024), warmed, retain_existing_prefix=True,
+    )
+    assert (reused, built) == (0, 0)
+
 
 @pytest.mark.parametrize(("visible", "expected"), [
     ("An eclipse happens when the Moon blocks the light of the Sun. The sky darkens.",

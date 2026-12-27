@@ -109,16 +109,18 @@ def production_replay_queue(args, workflow):
         yield
 
 
-def run_scoped(args, workflow, output, command, log, ready, *, wanted, floor, total, require, title, expected_duration=900):
+def run_scoped(args, workflow, output, command, log, ready, *, wanted, floor, total, require, title,
+               expected_duration=900, ready_timeout=240):
     options = dict(wanted=wanted, floor=floor, total=total, require=require, title=title,
-                   expected_duration=expected_duration)
+                   expected_duration=expected_duration, ready_timeout=ready_timeout)
     if require == "case":
         with production_replay_queue(args, workflow):
             return _run_scoped(args, workflow, output, command, log, ready, **options)
     return _run_scoped(args, workflow, output, command, log, ready, **options)
 
 
-def _run_scoped(args, workflow, output, command, log, ready, *, wanted, floor, total, require, title, expected_duration):
+def _run_scoped(args, workflow, output, command, log, ready, *, wanted, floor, total, require, title,
+                expected_duration, ready_timeout):
     output.mkdir(parents=True, exist_ok=True)
     if require == "case":
         while True:
@@ -150,7 +152,7 @@ def _run_scoped(args, workflow, output, command, log, ready, *, wanted, floor, t
     with log.open("x", buffering=1) as stream:
         process = subprocess.run(["docker", "gpu", "run", "--owner", workflow, "--justification", title,
                                   "--expected-duration", str(expected_duration), "--gpu", uuid, "--vram-mib", str(memory),
-                                  "--ready-command", f"test -f {shlex.quote(str(ready))}", "--ready-timeout", "240",
+                                  "--ready-command", f"test -f {shlex.quote(str(ready))}", "--ready-timeout", str(ready_timeout),
                                   "--", *actual], stdout=stream, stderr=subprocess.STDOUT)
     released = release_completed_scope(workflow)
     coordinate(f"{workflow} process exit {process.returncode}; broker release {'confirmed' if released else 'pending' }.")

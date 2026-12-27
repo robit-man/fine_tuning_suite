@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 67,
+  "revision": 68,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -517,10 +517,18 @@
     {
       "id": "sophon-native-recovery-replay",
       "title": "Check corrected live tool errors and final speech through native Phosphor",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 8,
       "workflows": ["phosphor-4b-native-recovery"],
-      "note": "Repeat the original paced inputs with schema rejection returned to the model as a tool receipt. Verify native dispatches, first non-silent output, full playback and actual task evidence."
+      "note": "Native tool validation regression passed. The replay chose a valid system snapshot and reported 48 logical processors. Speaker monitor first PCM was 2.457 and 10.132 seconds on the first two recordings. The third submitted 399360 PCM bytes at 2.822 seconds from commit to first PCM. The monitor timed out during teardown, leaving the third monitor clock missing and fourth unattempted. GPU1 released. /eval/fine-tuning-suite/phosphor-prism/receipts/duplex-native-recovery-20261227.zj7u8p"
+    },
+    {
+      "id": "sophon-native-prism-replay",
+      "title": "Measure full native Prism with original Sophon 4B turn decisions and separate conversation and tool prefixes",
+      "status": "running",
+      "estimate_minutes": 25,
+      "workflows": ["phosphor-prism-native-4b-dual-prefix"],
+      "note": "The pinned full BF16 Qwen4 and original Talker share GPU1 with the native 4B turn model. Verify conversational and tool follow-up token reuse, first speaker PCM and playback completion. The offline pinned codec replay matched 5504 conversational and 5248 task prefix tokens."
     }
   ]
 }

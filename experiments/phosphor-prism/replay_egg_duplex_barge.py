@@ -39,9 +39,18 @@ class SpeakerMonitor:
 
     def __exit__(self, *_):
         self.process.terminate()
-        self.process.wait(timeout=5)
+        try:
+            self.process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            # The isolated monitor may still be blocked in the audio server
+            # after the player drains. Close its pipe so the WAV can finalize.
+            self.process.kill()
+            self.process.wait(timeout=5)
+            print(json.dumps({"event": "speaker_monitor_forced_stop", "source": self.source}), flush=True)
         self.reader.join(timeout=3)
         self.process.stdout.close()
+        if self.reader.is_alive():
+            raise TimeoutError("speaker capture did not finish writing its WAV")
 
     def capture(self):
         with wave.open(str(self.wav), "wb") as stream:

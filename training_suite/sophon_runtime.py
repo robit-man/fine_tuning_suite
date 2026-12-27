@@ -86,6 +86,18 @@ class NativeToolBudgetExhausted(RuntimeError):
     """The turn requested tool execution beyond its configured budget."""
 
 
+def with_tool_round_context(history, notice):
+    """Attach changing task guidance to the current prompt without rewriting stored receipts."""
+    if history[-1].get("role") != "tool":
+        raise ValueError("task context needs a current tool result")
+    result = history[-1]
+    payload = json.loads(result["content"])
+    existing = payload.get("runtime_guidance")
+    payload["runtime_guidance"] = f"{existing}\n{notice}" if existing else notice
+    content = json.dumps(payload, ensure_ascii=False).replace("<", r"\u003c").replace(">", r"\u003e")
+    return [*history[:-1], {**result, "content": content}]
+
+
 def _with_system_notice(history, audio_index, notice):
     if history and history[0]["role"] == "system":
         content = history[0]["content"]
@@ -443,13 +455,17 @@ class NativeTurnRuntime:
                     now = time.monotonic()
                     since = (f"{now - last_public_speech:.0f} seconds since public speech was last rendered"
                              if last_public_speech is not None else "no public speech has been rendered yet")
-                    guidance += (f"\nPrivate task state: {now - task_started:.0f} seconds elapsed; {since}; "
+                    update = (f"Private task state: {now - task_started:.0f} seconds elapsed; {since}; "
                                  f"{receipts_since_speech} tool receipts since the last public speech. "
                                  "Use this evidence to judge when a conversational update would help.")
                     if last_public_words:
-                        guidance += (" The caller has already heard these words: "
-                                     + json.dumps(last_public_words, ensure_ascii=False)
-                                     + ". Continue with new information rather than speaking them again.")
+                        update += (" The caller has already heard these words: "
+                                   + json.dumps(last_public_words, ensure_ascii=False)
+                                   + ". Continue with new information rather than speaking them again.")
+                    if getattr(self.backplane, "stable_native_prefix", False) and prompt[-1]["role"] == "tool":
+                        prompt = with_tool_round_context(prompt, update)
+                    else:
+                        guidance += "\n" + update
                 prompt, prompt_audio_index = _with_system_notice(prompt, prompt_audio_index, guidance)
             if definitions and round_index == max_tool_rounds:
                 prompt, prompt_audio_index = _with_system_notice(prompt, prompt_audio_index, _TOOL_LIMIT_REPLY)

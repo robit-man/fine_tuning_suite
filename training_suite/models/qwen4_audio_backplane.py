@@ -39,10 +39,11 @@ class Qwen4AudioInput:
 
 @dataclass
 class Qwen4SystemPrefixCache:
-    """One session-owned snapshot of the native cache before the first caller message."""
+    """Exact system and tool prefix snapshots before any caller audio."""
 
     tokens: Any | None = None
     state: Any | None = None
+    task_prefix: Qwen4SystemPrefixCache | None = None
 
 
 def expand_audio_tokens(tokens, audio_token_id, spans):
@@ -558,6 +559,8 @@ class Qwen4AudioBackplane:
             # Keep the reusable conversational prefix instead of replacing it
             # with a one-round cache that the next caller turn cannot reuse.
             if length and retain_existing_prefix:
+                if snapshot.task_prefix is not None:
+                    return self._prefill_with_system_cache(packed, snapshot.task_prefix, retain_existing_prefix=True)
                 return self.prefill(packed), 0, 0
             length = self.warm_system_prefix(packed, snapshot)
 

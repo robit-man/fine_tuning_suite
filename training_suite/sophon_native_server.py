@@ -467,11 +467,19 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
             index = 1
             if task_speech:
                 prompt, index = _with_system_notice(prompt, index, _TASK_SPEECH_GUIDANCE)
-            prompt, visible, _ = backplane.direct_acoustic_prompt(prompt, visible, index)
+            direct, direct_tools, _ = backplane.direct_acoustic_prompt(prompt, visible, index)
             warmed_prefix = Qwen4SystemPrefixCache()
             with torch.inference_mode():
-                packed = backplane.pack(prompt, tools=visible, cache_system_prefix=True)
+                packed = backplane.pack(direct, tools=direct_tools, cache_system_prefix=True)
                 metadata["native_warmed_prefix_tokens"] = backplane.warm_system_prefix(packed, warmed_prefix)
+                # The initial addressed-turn decision exposes a conversational
+                # control tool. Later native rounds have a distinct catalog.
+                if task_speech and direct_tools != visible:
+                    task = backplane.pack(prompt, tools=visible, cache_system_prefix=True)
+                    task_prefix = Qwen4SystemPrefixCache()
+                    if tokens := backplane.warm_system_prefix(task, task_prefix):
+                        warmed_prefix.task_prefix = task_prefix
+                        metadata["native_warmed_task_prefix_tokens"] = tokens
 
     @contextmanager
     def factory(*, speech_variant=None):

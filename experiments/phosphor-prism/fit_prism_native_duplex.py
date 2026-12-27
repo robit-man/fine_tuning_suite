@@ -20,6 +20,7 @@ from plan_prism_native_scope import plan
 from training_suite.models.acoustic_input import encode_qwen_waveform
 from training_suite.models.qwen4_audio_backplane import TURN_REASONING
 from training_suite.models.qwen4_tool_adapter import adapter_parameters
+from training_suite.models.qwen4_mapped_lookup import map_frozen_lookups
 from training_suite.sophon_model_floor import LETTERS, LABELS, question
 from training_suite.sophon_native_server import (
     _load_backplane, configure_scoped_cuda, load_native_acoustic_components, read_profile,
@@ -81,6 +82,7 @@ def fit(args, profile, rows, cycle):
     backplane, metadata = _load_backplane(profile, None)
     backplane.native_duplex = True
     backplane.model.requires_grad_(False).eval()
+    metadata["mapped_lookup_bytes"] = map_frozen_lookups(backplane.model, profile["model"])
     backplane.model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     targets = metadata["native_attention_adapter_targets"]
     layers = {name: backplane.model.get_submodule(name) for name in targets}
@@ -119,6 +121,28 @@ def fit(args, profile, rows, cycle):
                     pre_proj1=hasattr(connector, "input_projection")).cpu()
         return cache[key].to(device=parameter.device, dtype=parameter.dtype)
 
+    @torch.inference_mode()
+    def text_reference(messages, tools, target, transcript, labels):
+        # Match the same assistant labels under the frozen text model.
+        # This reference is training-only and cannot make a runtime decision.
+        reference = [*messages[:-1], {"role": "user", "content": "Words heard: " + transcript + "\n" + messages[-1]["content"]}]
+        ids, targets = backplane.encoder.render_tokens_and_labels(
+            [*reference, target], tools, **backplane.thinking_controls())
+        sequence = torch.tensor([ids], device=parameter.device)
+        gold = torch.tensor(targets[1:], device=parameter.device)
+        positions = gold.ne(-100).nonzero(as_tuple=True)[0]
+        if not torch.equal(gold[positions], labels):
+            raise ValueError("paired text and speech labels differ")
+        for layer in layers.values():
+            layer.enabled = False
+        try:
+            backplane.model.eval()
+            return backplane.model(input_ids=sequence, logits_to_keep=positions, use_cache=False).logits[0].float()
+        finally:
+            for layer in layers.values():
+                layer.enabled = True
+            backplane.model.train()
+
     def loss(row):
         backplane.model.train(torch.is_grad_enabled())
         messages, tools, target = native_example(backplane, row, profile["system_prompt"])
@@ -132,7 +156,12 @@ def fit(args, profile, rows, cycle):
         labels = labels[positions]
         if row["objective"] == "native_floor_decision":
             return floor_loss(backplane, row, logits, labels)
-        return F.cross_entropy(logits, labels)
+        result = F.cross_entropy(logits, labels)
+        if torch.is_grad_enabled() and row["objective"] == "native_acoustic_turn" and row.get("transcript"):
+            teacher = text_reference(messages, tools, target, row["transcript"], labels)
+            result = result + .15 * F.kl_div(logits.log_softmax(dim=-1), teacher.softmax(dim=-1),
+                                             reduction="batchmean")
+        return result
 
     @torch.no_grad()
     def validate(step):

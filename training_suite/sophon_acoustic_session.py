@@ -7,7 +7,7 @@ import json
 import logging
 from collections import deque
 from collections.abc import Callable, Iterator, Sequence
-from contextlib import closing
+from contextlib import closing, nullcontext
 from copy import deepcopy
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -453,10 +453,11 @@ class AcousticTurnSession:
 
     def _generate_events(self, turn: _Turn, media, gate, observed: set) -> bool:
         """Emit the turn's events; return False when the client stopped accepting them."""
-        with closing(self._run_turn(
-            turn.messages, media=media, cancelled=turn.cancelled,
-            await_commit=gate,
-        )) as events:
+        events = self._run_turn(turn.messages, media=media, cancelled=turn.cancelled, await_commit=gate)
+        # A generator can own a worker or an open speech stream. A plain
+        # iterator has no resources to close when the turn is superseded.
+        stream = closing(events) if callable(getattr(events, "close", None)) else nullcontext(events)
+        with stream:
             for event in events:
                 if isinstance(event, NativeAssistantTurn) and event.disposition == "ignored":
                     observed.add("ignored")

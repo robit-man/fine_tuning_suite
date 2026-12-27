@@ -1,4 +1,4 @@
-"""Plan a scoped full-BF16 Prism qualification using the pinned tensor inventory."""
+"""Plan Prism placement from the pinned native tensor inventory."""
 from __future__ import annotations
 
 import argparse
@@ -40,7 +40,7 @@ def inventory(snapshot):
     return resident, experts, host_lookup, depth, hashlib.sha256(index_path.read_bytes()).hexdigest()
 
 
-def plan(profile, decoder_mib, reserve_mib):
+def plan(profile, decoder_mib, reserve_mib, *, resident_only=False):
     if decoder_mib <= 0 or reserve_mib <= 0:
         raise ValueError('native decoder and runtime reserve must be positive')
     resident, experts, lookup, depth, identity = inventory(Path(profile['model']))
@@ -49,6 +49,28 @@ def plan(profile, decoder_mib, reserve_mib):
         raise ValueError('this plan requires the original BF16 expert storage')
     cache_bytes = settings.get('host_expert_cache_mib', 0) * 1024**2
     budget = (decoder_mib - reserve_mib) * 1024**2 - cache_bytes
+    if resident_only:
+        # Group-128 int8 uses one byte per weight and one float32 scale per
+        # 128 weights. Preserve BF16 everywhere else in the same native MoE.
+        original = resident + sum(experts.values())
+        required = original
+        compressed = []
+        for index in reversed(range(depth)):
+            if required <= budget:
+                break
+            required -= experts[index] * 31 // 64
+            compressed.append(index)
+        if required > budget or len(compressed) == depth:
+            raise ValueError('the native mixed expert inventory does not fit this scope')
+        settings.update(host_expert_layers=0, host_expert_cpu_threads=0, host_expert_cpu_prefill=False,
+                        host_expert_cache_mib=0, fused_bf16_decode=True, fused_bf16_prefill=True)
+        if compressed:
+            settings.update(int8_expert_layers=sorted(compressed), fused_int8_decode=True, fused_int8_prefill=True)
+        return {'model_index_sha256': identity, 'decoder_budget_mib': decoder_mib,
+                'runtime_reserve_mib': reserve_mib, 'host_expert_layers': 0, 'host_expert_mib': 0,
+                'int8_expert_layers': sorted(compressed), 'resident_tensor_mib': round(required / 1024**2, 1),
+                'host_lookup_mib': round(lookup / 1024**2, 1), 'expert_cache_mib': 0,
+                'scope': 'Resident native BF16 with group-128 int8 on selected expert banks only'}
     first_allowed = max(0, settings.get('host_expert_layers', 0))
     selected = next((count for count in range(first_allowed, depth + 1)
                      if resident + sum(experts[index] for index in range(depth - count)) <= budget), None)

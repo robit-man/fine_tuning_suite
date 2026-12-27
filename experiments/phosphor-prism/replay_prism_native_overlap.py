@@ -1,4 +1,4 @@
-"""Private native Prism production-client replay with exact full BF16 weights and real virtual audio routes."""
+"""Private native Prism production-client replay with pinned model weights and virtual audio routes."""
 from __future__ import annotations
 
 import argparse
@@ -130,6 +130,8 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--gpu', required=True)
     parser.add_argument('--scope-mib', type=int, required=True)
+    parser.add_argument('--resident-experts', action='store_true',
+                        help='Use resident expert banks with the minimum group-128 int8 storage needed to fit')
     floor = parser.add_mutually_exclusive_group()
     floor.add_argument('--candidate-turn', type=Path)
     floor.add_argument('--model-floor', action='store_true', help='Use the resident Prism backplane for both turn questions and replies')
@@ -145,6 +147,8 @@ def main():
     args = parser.parse_args()
     if os.environ.get('CUDA_VISIBLE_DEVICES') != args.gpu:
         raise ValueError('native Prism replay requires the exact broker GPU scope')
+    if args.resident_experts and not args.model_floor:
+        parser.error("resident experts require the same native model for floor and speech")
     native_floor = original_floor_environment(args.original_floor, args.gpu) if args.original_floor else {}
     args.out.mkdir(parents=True, exist_ok=True)
     root = args.out / 'runtime'
@@ -178,7 +182,7 @@ def main():
     # separately from the native decoder and the resident speech worker.
     floor_mib = 11000 if native_floor else 0
     decoder_mib = args.scope_mib - 9000 - floor_mib
-    size_plan = plan(profile, decoder_mib, 6500)
+    size_plan = plan(profile, decoder_mib, 6500, resident_only=args.resident_experts)
     size_plan['original_floor_mib'] = floor_mib
     portal_port, decoder_port, speech_port = free_ports(3)
     token = state / 'portal.token'
@@ -190,6 +194,11 @@ def main():
                   for name, source in (('harness', args.harness_source), ('suite', args.suite_source))}
     provenance['panel_sha256'] = hashlib.sha256(args.panel.read_bytes()).hexdigest()
     provenance['profile_sha256'] = hashlib.sha256(args.profile.read_bytes()).hexdigest()
+    if args.model_floor:
+        from qualify_native_acoustic_checkpoint import digest
+        connector = Path(profile['connector'])
+        provenance['connector_sha256'] = digest(connector / 'bridge.safetensors')
+        provenance['attention_sha256'] = profile['qwen4']['adapter']['sha256']
     if native_floor:
         provenance['original_floor'] = native_floor['PHOSPHOR_TEST_NATIVE_FLOOR']
     (args.out / 'provenance.json').write_text(json.dumps(provenance, indent=2) + '\n')

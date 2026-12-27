@@ -47,18 +47,23 @@ def inputs(args):
         if digest(args.model / name) != selection["provenance"][field]:
             raise ValueError(f"Original teacher changed: {name}")
     seen = {json.loads(line)["group"] for line in checked(args.floor / "results/cases.jsonl").splitlines()}
-    inventory = json.loads(checked(args.inventory))
-    tracks = {(t["meeting"], t["channel"]): t for t in inventory["tracks"]}
-    rows = [json.loads(line) for name in ("test.jsonl", "backchannel-test.jsonl")
-            for line in checked(args.teacher / name).splitlines()]
-    if Counter(row["label"] for row in rows) != COUNTS or len({row["id"] for row in rows}) != len(rows):
-        raise ValueError("ICSI test coverage changed")
-    if any(row["partition"] != "test" or row["meeting"] in seen for row in rows):
-        raise ValueError("ICSI training or calibration overlap")
+    tracks, rows = icsi_inputs(args.inventory, args.teacher, seen)
     cohort = load_cohort(args.cohort, PINS["cohort.json"])
     if len(cohort["cases"]) != 335:
         raise ValueError("CANDOR coverage changed")
     return head, tracks, rows, cohort
+
+
+def icsi_inputs(inventory_path, teacher, seen):
+    inventory = json.loads(checked(inventory_path))
+    tracks = {(t["meeting"], t["channel"]): t for t in inventory["tracks"]}
+    rows = [json.loads(line) for name in ("test.jsonl", "backchannel-test.jsonl")
+            for line in checked(teacher / name).splitlines()]
+    if Counter(row["label"] for row in rows) != COUNTS or len({row["id"] for row in rows}) != len(rows):
+        raise ValueError("ICSI test coverage changed")
+    if any(row["partition"] != "test" or row["meeting"] in seen for row in rows):
+        raise ValueError("ICSI training or calibration overlap")
+    return tracks, rows
 
 
 def windows(rows, tracks, inventory):

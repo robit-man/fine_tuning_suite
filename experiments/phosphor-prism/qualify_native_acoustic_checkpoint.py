@@ -146,7 +146,7 @@ def _run_scoped(args, workflow, output, command, log, ready, *, wanted, floor, t
                                       "stage": args.stage, "resources": resources, "title": title,
                                       "complete_on_total": False}))
         observe("attach", json.dumps({"id": workflow + "-worker", "workflow": workflow + "-worker",
-                                      "type": "process", "process": f"{getattr(args, 'worker', 'audio_bridge_training')}.*{output}/fit",
+                                      "type": "process", "process": f"{getattr(args, 'worker', 'audio_bridge_training')}.*--out {output}/fit",
                                       "kind": kind, "curriculum": CURRICULUM, "stage": args.stage,
                                       "title": "Native model loading, fitting and validation", "resources": resources}))
     else:
@@ -226,7 +226,13 @@ def component_worker(config_path):
             else:
                 raise TimeoutError("native model server did not become ready")
             env = {**os.environ, "PYTHONPATH": config["harness"] + ":" + str(SUITE)}
-            if floor := config.get("floor_replay"):
+            if clock := config.get("native_clock"):
+                command = [values["voice_python"], "-u", str(SUITE / "experiments/phosphor-prism/qualify_native_turn_clock.py"),
+                           "--native-endpoint", address + "/v1/chat/completions", "--output", str(output / "results"),
+                           "--manifest", config["manifest"]]
+                for name, value in clock.items():
+                    command.extend(["--" + name.replace("_", "-"), str(value)])
+            elif floor := config.get("floor_replay"):
                 command = [values["voice_python"], "-u", str(SUITE / "experiments/phosphor-prism/replay_learned_duplex_candor.py"),
                            "--native-endpoint", address + "/v1/chat/completions", "--output", str(output / "results")]
                 if calibration_manifest := config.get("floor_calibration_manifest"):

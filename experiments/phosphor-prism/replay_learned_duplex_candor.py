@@ -25,9 +25,11 @@ from training_suite.sophon_vad import SileroSpeechProbability, SophonVoiceBounda
 
 
 class MeasuredClockGate:
-    def __init__(self, scorer):
+    def __init__(self, scorer, *, native_timing=False):
         self.scorer = scorer
-        self.frames = deque(maxlen=WINDOW_FRAMES)
+        self.preroll = 29 if native_timing else 20
+        self.min_voiced = 120 if native_timing else 320
+        self.frames = deque(maxlen=1500 if native_timing else WINDOW_FRAMES)
         self.start_seq = 0
         self.records = []
         self.epoch = 0
@@ -38,7 +40,7 @@ class MeasuredClockGate:
         self.frames.append((seq, pcm))
 
     def begin(self, seq):
-        self.start_seq = max(0, seq - 20)
+        self.start_seq = max(0, seq - self.preroll)
         self.resume()
 
     def resume(self):
@@ -55,7 +57,7 @@ class MeasuredClockGate:
         schedule = getattr(self.scorer, 'checkpoints', ())
         delay = next((value for value in schedule if self.last_delay < value <= silence_ms), None)
         interval = 10 if silence_ms >= 200 else 50
-        if self.pending is not None or voiced_ms < 320:
+        if self.pending is not None or voiced_ms < self.min_voiced:
             return
         if schedule and delay is None:
             return
@@ -132,10 +134,13 @@ class NativeEndpointPolicy(NativeTeacherPolicy):
         return {LABELS[category]: float(probability) for category, probability in zip(order, probabilities)}
 
 
-def replay(pcm, vad, scorer):
-    evaluator = MeasuredClockGate(scorer)
-    detector = SophonVoiceBoundaries(SileroSpeechProbability(vad), start_ms=128, draft_silence_ms=64,
-                                     min_draft_speech_ms=320, learned_turn_gate=evaluator)
+def replay(pcm, vad, scorer, *, native_timing=False):
+    evaluator = MeasuredClockGate(scorer, native_timing=native_timing)
+    if native_timing:
+        detector = SophonVoiceBoundaries.native_timing(evaluator)
+    else:
+        detector = SophonVoiceBoundaries(SileroSpeechProbability(vad), start_ms=128, draft_silence_ms=64,
+                                         min_draft_speech_ms=320, learned_turn_gate=evaluator)
     baseline = SophonVoiceBoundaries(SileroSpeechProbability(vad), start_ms=128, draft_silence_ms=64,
                                      min_draft_speech_ms=320)
     events = {name: {kind: [] for kind in ('commit', 'draft', 'speech_resumed')} for name in ('learned', 'vad')}
@@ -157,6 +162,8 @@ def main():
     models.add_argument('--native-teacher-model', type=Path)
     models.add_argument('--native-endpoint')
     parser.add_argument('--native-schedule', type=Path)
+    parser.add_argument('--native-timing', action='store_true',
+                        help='Use the production native energy clock, full input span and preroll')
     parser.add_argument('--teacher-device', choices=('cpu', 'cuda'), default='cpu')
     parser.add_argument('--learned-device', choices=('cpu', 'cuda'), default='cpu')
     parser.add_argument('--ready-file', type=Path)
@@ -185,7 +192,7 @@ def main():
             if (row['subset'], row['case']) in seen:
                 continue
             _, pcm, labels = load_recording(args.dataset / row['subset'] / str(row['case']), row)
-            policies, decisions = replay(pcm, args.vad, scorer)
+            policies, decisions = replay(pcm, args.vad, scorer, native_timing=args.native_timing)
             result = {'subset': row['subset'], 'id': row['case'], 'input_sha256': row['input_sha256'],
                       'intervals': [label['timestamp'] for label in labels], 'policies': policies,
                       'decisions': decisions}
@@ -197,7 +204,8 @@ def main():
     report = {'scope': __doc__.splitlines()[0], 'cohort_sha256': args.cohort_sha256,
               'threshold': scorer.threshold, 'outcomes': outcomes}
     if args.native_endpoint:
-        report.update(scope='Grafted native Thinker four-way turn decision with original measured-clock release schedule',
+        report.update(scope='Grafted native Thinker four-way turn decision with measured-clock release schedule',
+                      native_timing=args.native_timing,
                       endpoint=args.native_endpoint, protocol_misses=scorer.protocol_misses,
                       check_schedule=list(zip(scorer.checkpoints, scorer.thresholds)))
         if args.native_schedule:

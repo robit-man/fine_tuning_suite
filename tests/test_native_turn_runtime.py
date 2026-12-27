@@ -375,6 +375,40 @@ def test_invalid_or_cancelled_tool_call_cannot_dispatch():
     assert list(events) == []
 
 
+def test_invalid_live_acoustic_arguments_return_to_the_model():
+    pytest.importorskip("sophon_harness.conversation_recovery")
+    import json
+
+    calls = []
+    invalid = NativeToolCall("first", "weather", {"city": "Melbourne"})
+    valid = NativeToolCall("second", "weather", {"city": "Seattle"})
+
+    class Backplane:
+        def classify_conversation(self, *_args, **_options):
+            return "respond"
+
+        def complete_turn(self, messages, **_options):
+            if messages[-1]["role"] == "user":
+                return NativeAssistantTurn("", (invalid,))
+            if messages[-1]["tool_call_id"] == invalid.id:
+                error = json.loads(messages[-1]["content"])["data"]
+                assert error["error"] == "invalid_arguments" and error["path"] == ["city"]
+                return NativeAssistantTurn("", (valid,))
+            return NativeAssistantTurn("It is seventeen degrees.", ())
+
+    def dispatch(call, _cancelled):
+        calls.append(call)
+        return NativeToolResult(call, "ok", {"temperature": 17})
+
+    media = SimpleNamespace(user_text="What is the weather?", admission_pcm=bytes(640))
+    events = list(NativeTurnRuntime(Backplane()).run_committed_turn(
+        _USER, media=media, conversation_disposition=True, await_commit=lambda: True,
+        tools=_DEFINITIONS, dispatch=dispatch, speak=False,
+    ))
+    assert calls == [valid]
+    assert events[-1] == NativeAssistantTurn("It is seventeen degrees.", ())
+
+
 def test_progressive_speech_overlaps_decode_and_then_dispatches_the_validated_tool():
     pytest.importorskip("referencing")
     from training_suite.sophon_acoustic_session import AcousticCommitGate
@@ -657,6 +691,45 @@ def test_model_review_can_request_clarification_after_conflicting_tool_evidence(
         tools=definitions, dispatch=dispatch, speak=False, conversation_disposition=True))
     assert actions == ["weather"]
     assert events[-1] == NativeAssistantTurn(question, (), disposition="clarification")
+
+
+@pytest.mark.parametrize("address", ["ambiguous", "elsewhere"])
+def test_unsupported_silence_asks_the_model_for_clarification(address):
+    pytest.importorskip("sophon_harness.conversation_recovery")
+    from sophon_harness.conversation_recovery import CONTROL_NAME
+
+    media = SimpleNamespace(user_text="Can you check that?", admission_pcm=bytes(640))
+    question = "Which item did you want me to check?"
+    attempts = []
+
+    class Backplane:
+        prefer_acoustic_conversation_intent = True
+
+        def classify_conversation_audio(self, *_args, **_options):
+            return "uncertain"
+
+        def classify_address_evidence(self, *_args, **_options):
+            return address
+
+        def complete_turn(self, messages, *, tools, **_options):
+            attempts.append(tools)
+            if len(attempts) == 1:
+                return NativeAssistantTurn("", (NativeToolCall("silence", CONTROL_NAME, {"action": "ignore"}),))
+            assert all(entry["function"]["name"] != CONTROL_NAME for entry in tools)
+            assert "no evidence of another addressee" in messages[0]["content"]
+            return NativeAssistantTurn("", (), disposition="ignored")
+
+        def clarify_unresolved_address(self, messages, *, media, cancelled):
+            assert address == "ambiguous" and not cancelled.is_set()
+            assert media.user_text in messages[-1]["content"]
+            return question
+
+    turns = list(NativeTurnRuntime(Backplane()).run_committed_turn(
+        [{"role": "user", "content": media.user_text}], media=media, speak=False, conversation_disposition=True))
+    if address == "elsewhere":
+        assert len(attempts) == 1 and turns == [NativeAssistantTurn("", (), disposition="ignored")]
+    else:
+        assert len(attempts) == 3 and turns == [NativeAssistantTurn(question, (), disposition="clarification")]
 
 
 def test_uncertain_addressee_cannot_be_silenced_without_positive_evidence():

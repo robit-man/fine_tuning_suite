@@ -419,7 +419,7 @@ class NativeTurnRuntime:
                                 "message": ("Call a listed tool, and write each parameter as <parameter=name>, a newline, "
                                             "the value, a newline, then </parameter>."),
                             }
-                        elif select_tools is None:
+                        elif select_tools is None and not (conversation_disposition and media is not None):
                             validators[call.name].validate(call.arguments)
                         elif call.name not in visible_names:
                             rejected_calls[call.id] = {"error": "tool_not_discovered", "dispatched": False,
@@ -427,6 +427,7 @@ class NativeTurnRuntime:
                         elif error := next(validators[call.name].iter_errors(call.arguments), None):
                             rejected_calls[call.id] = {"error": "invalid_arguments", "dispatched": False,
                                                        "retry_mode": "correct_arguments",
+                                                       "path": list(error.absolute_path), "rule": error.validator,
                                                        "message": error.message[:500]}
                         seen_calls.add(call.id)
                     if malformed:
@@ -948,6 +949,22 @@ class NativeTurnRuntime:
                     reason = "native silence lacked evidence that speech was addressed elsewhere"
                     allow_disposition = False
                     tools = available
+                    guidance = ("The last attempt to stay silent had no evidence of another addressee. "
+                                "Respond to the latest speech using the actual conversation, or ask a brief "
+                                "specific question about what remains unclear. Use available tools for requested work.")
+                    if attempt == 2 and not continued_task and caller and not cancel.is_set():
+                        recognition = getattr(media, "recognition_review", None) or {}
+                        question = (recognition.get("clarifying_question") or "") if recognition.get("resolution") == "clarify" else ""
+                        clarify = getattr(self.backplane, "clarify_unresolved_address", None)
+                        if not question and callable(clarify):
+                            messages, _ = intent_messages(history, audio_index, caller,
+                                                          recent_room_speech=recent_room_speech,
+                                                          recognition_review=recognition)
+                            question = clarify(messages, media=media, cancelled=cancel)
+                        if cancel.is_set():
+                            return None
+                        if isinstance(question, str) and question.strip() and not copied_caller_reply(question, caller):
+                            return validate_visible_turn(NativeAssistantTurn(question.strip(), (), disposition="clarification"))
                 elif not turn.text.strip() and not turn.calls:
                     reason = "empty conversational draft"
                 else:
@@ -992,7 +1009,8 @@ class NativeTurnRuntime:
             logger.warning("Native conversation retry %d: %s", attempt + 1, reason)
             if attempt == 2:
                 raise NativeAssistantFormatError(reason)
-            repair = ("Answer the admitted caller in ordinary speech or with the necessary device tools. "
+            repair = ("" if reason == "native silence lacked evidence that speech was addressed elsewhere" else
+                      "Answer the admitted caller in ordinary speech or with the necessary device tools. "
                       "Do not use a conversation disposition control for this answer."
                       if unavailable_disposition else
                       "Give an ordinary conversational answer once as final speech, or make an actual tool call if work is needed."

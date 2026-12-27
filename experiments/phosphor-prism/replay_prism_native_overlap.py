@@ -10,6 +10,7 @@ from pathlib import Path
 import shlex
 import socket
 import subprocess
+import sys
 import time
 import wave
 
@@ -189,6 +190,9 @@ def main():
                                 str(sources / 'qwen_omni_adapters'), '--state', str(state), '--workspace', str(workspace),
                                 '--port', str(portal_port)], args.out / 'portal.log', env={**env, 'CUDA_VISIBLE_DEVICES': ''})
         wait_for(lambda: token.is_file() and listening(portal_port), portal, 90)
+        # The parent also validates the live catalog using the selected
+        # harness. The child environment alone cannot select its imports.
+        sys.path.insert(0, str(args.harness_source.resolve(strict=True)))
         from sophon_harness.tools import PortalTools
         with PortalTools(profile['phosphor_harness']['url'], token) as tools:
             if not tools.definitions:

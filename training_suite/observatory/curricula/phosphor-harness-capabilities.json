@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 68,
+  "revision": 69,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -525,10 +525,18 @@
     {
       "id": "sophon-native-prism-replay",
       "title": "Measure full native Prism with original Sophon 4B turn decisions and separate conversation and tool prefixes",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 25,
       "workflows": ["phosphor-prism-native-4b-dual-prefix"],
-      "note": "The pinned full BF16 Qwen4 and original Talker share GPU1 with the native 4B turn model. Verify conversational and tool follow-up token reuse, first speaker PCM and playback completion. The offline pinned codec replay matched 5504 conversational and 5248 task prefix tokens."
+      "note": "The first Prism launch failed before CUDA initialization because the replay parent omitted its pinned harness source on the import path. GPU1 released. /eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-4b-20261227.NNb2h6"
+    },
+    {
+      "id": "sophon-native-prism-replay-retry",
+      "title": "Measure full native Prism with original Sophon 4B turn decisions and separate conversation and tool prefixes",
+      "status": "running",
+      "estimate_minutes": 25,
+      "workflows": ["phosphor-prism-native-4b-dual-prefix-retry"],
+      "note": "The pinned full BF16 Qwen4 and original Talker share GPU1 with the native 4B turn model. Verify conversational and tool follow-up token reuse, first speaker PCM and playback completion. The offline pinned codec replay matched 5504 conversational and 5248 task prefix tokens. The replay parent now validates the tools from the same pinned harness as the service."
     }
   ]
 }

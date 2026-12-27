@@ -19,6 +19,7 @@ from training_suite.sophon_speculative_response import (
     DIRECT_AUDIO_RESPONSE_PROMPT,
     DIRECT_AUDIO_RESPONSE_V2_PROMPT,
     DIRECT_AUDIO_RESPONSE_V3_PROMPT,
+    NATIVE_ACOUSTIC_LIVE_PROMPT,
     NATIVE_ACOUSTIC_TURN_PROMPT,
 )
 from training_suite.training.omni_encoder_bridge import (
@@ -86,6 +87,7 @@ class AudioBridgeTrainingConfig:
     input_projection_lr_scale: float = 0.5
     sample_cycle: tuple[str, ...] = ()
     balanced_validation: bool = False
+    native_live_prompt: bool = False
 
     def __post_init__(self) -> None:
         positive = {
@@ -150,12 +152,14 @@ def _pad_token_rows(rows: list[list[int]], *, pad_id: int, torch: Any):
 
 
 class AudioBridgeCollator:
-    def __init__(self, feature_extractor: Any, tokenizer: Any, *, model_type: str = "", paired_text: bool = False) -> None:
+    def __init__(self, feature_extractor: Any, tokenizer: Any, *, model_type: str = "", paired_text: bool = False,
+                 native_live_prompt: bool = False) -> None:
         self.feature_extractor = feature_extractor
         self.tokenizer = tokenizer
         self.pad_id = int(tokenizer.pad_token_id or tokenizer.eos_token_id or 0)
         self.inkling = model_type == "inkling2_loop_text"
         self.paired_text = paired_text
+        self.native_live_prompt = native_live_prompt
         if self.inkling:
             return
         self.prefix_ids = tokenizer.encode(
@@ -218,7 +222,8 @@ class AudioBridgeCollator:
             messages = [{"role": "user", "content": marker + "\n" + instruction}]
             options = {"tokenize": False, "enable_thinking": False}
         else:
-            messages = [{"role": "system", "content": NATIVE_ACOUSTIC_TURN_PROMPT},
+            system = NATIVE_ACOUSTIC_LIVE_PROMPT if self.native_live_prompt else NATIVE_ACOUSTIC_TURN_PROMPT
+            messages = [{"role": "system", "content": system},
                         {"role": "user", "content": marker + "\n" + DIRECT_AUDIO_RESPONSE_INSTRUCTION}]
             options = {"tools": record["tools"], "tokenize": False, "enable_thinking": False}
         prompt = self.tokenizer.apply_chat_template(messages, add_generation_prompt=True, **options)
@@ -570,7 +575,7 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
     tokenizer = AutoTokenizer.from_pretrained(config.target_source)
     language_config = AutoConfig.from_pretrained(config.target_source)
     collator = AudioBridgeCollator(feature_extractor, tokenizer, model_type=language_config.model_type,
-                                   paired_text=bool(config.paired_text_weight))
+                                   paired_text=bool(config.paired_text_weight), native_live_prompt=config.native_live_prompt)
     language = AutoModelForCausalLM.from_pretrained(
         config.target_source,
         config=language_config,
@@ -923,6 +928,8 @@ def main() -> None:
     parser.add_argument("--floor-teacher-weight", type=float, default=0.0)
     parser.add_argument("--floor-release-weight", type=float, default=0.0)
     parser.add_argument("--native-prefix-cache", action="store_true")
+    parser.add_argument("--native-live-prompt", action="store_true",
+                        help="Fit the native acoustic turn with the live tool and spoken task instructions")
     parser.add_argument("--train-input-projection", action="store_true")
     parser.add_argument("--input-projection-lr-scale", type=float, default=0.5)
     parser.add_argument("--sample-cycle", help="Comma-separated training target groups in their requested exposure order")
@@ -956,6 +963,7 @@ def main() -> None:
             floor_teacher_weight=args.floor_teacher_weight,
             floor_release_weight=args.floor_release_weight,
             native_prefix_cache=args.native_prefix_cache,
+            native_live_prompt=args.native_live_prompt,
             cuda_memory_limit_mib=args.cuda_memory_limit_mib,
             train_input_projection=args.train_input_projection,
             input_projection_lr_scale=args.input_projection_lr_scale,

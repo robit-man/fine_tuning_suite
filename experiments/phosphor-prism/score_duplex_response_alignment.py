@@ -21,7 +21,7 @@ from training_suite.sophon_speculative_response import (
     DIRECT_AUDIO_RESPONSE_INSTRUCTION, DIRECT_AUDIO_RESPONSE_PROMPT, DIRECT_AUDIO_RESPONSE_SCHEMA,
     DIRECT_AUDIO_RESPONSE_V2_PROMPT, DIRECT_AUDIO_RESPONSE_V2_SCHEMA,
     DIRECT_AUDIO_RESPONSE_V3_PROMPT,
-    NATIVE_ACOUSTIC_TURN_PROMPT,
+    NATIVE_ACOUSTIC_LIVE_PROMPT, NATIVE_ACOUSTIC_TURN_PROMPT,
 )
 from training_suite.training.audio_bridge_training import MEDIA_SYSTEM_PROMPT, MEDIA_INSTRUCTION
 
@@ -44,7 +44,10 @@ def main():
     parser.add_argument('--partition', choices=('validation', 'test'), default='test')
     parser.add_argument('--response-version', choices=('1', '2', '3'), default='2')
     parser.add_argument('--text-control', action='store_true')
+    parser.add_argument('--native-live-prompt', action='store_true',
+                        help='Use the serving instructions for native acoustic turns and their text controls')
     args = parser.parse_args()
+    native_prompt = NATIVE_ACOUSTIC_LIVE_PROMPT if args.native_live_prompt else NATIVE_ACOUSTIC_TURN_PROMPT
     source = args.manifest.read_bytes()
     cases = [row for line in source.splitlines() if (row := json.loads(line))['split'] == args.partition]
     if args.text_control:
@@ -59,7 +62,7 @@ def main():
         for index, row in enumerate(cases, 1):
             media = row['objective'] == 'media_perception'
             native = row['objective'] == 'native_acoustic_turn'
-            prompt = MEDIA_SYSTEM_PROMPT if media else NATIVE_ACOUSTIC_TURN_PROMPT if native else response_prompt
+            prompt = MEDIA_SYSTEM_PROMPT if media else native_prompt if native else response_prompt
             instruction = MEDIA_INSTRUCTION if media else DIRECT_AUDIO_RESPONSE_INSTRUCTION
             if args.text_control:
                 content = 'Words heard: ' + row['transcript'] + '\n' + instruction
@@ -149,7 +152,8 @@ def main():
     report = {'scope': 'native Thinker text evidence control' if args.text_control else
                        'native multimodal component, original PCM, no speaker or tool execution',
               'manifest_sha256': hashlib.sha256(source).hexdigest(), 'partition': args.partition,
-              'response_version': args.response_version, 'logical_cases': len(cases), 'counts': counts,
+              'response_version': args.response_version, 'native_live_prompt': args.native_live_prompt,
+              'logical_cases': len(cases), 'counts': counts,
               'media_mean_wer': statistics.mean(speech_wers) if speech_wers else None,
               'median_elapsed_s': statistics.median(timings)}
     (args.output / 'summary.json').write_text(json.dumps(report, indent=2) + '\n')

@@ -24,6 +24,16 @@ The grounded follow-up uses suite `1e0e44c` and [harness af02316](https://github
 
 The best direct timing came with capability failures. The grounded paths retained the requested content with slower tool turns. The frozen semantic head exceeded the 2.5% premature release limit. For a future candidate, retain the original floor and evaluate a continuously updated acoustic context so the accepted response can reuse work done during speech. Preserve native tool validation and measure the accepted generation's actual overlap. Repeat the capability and physical microphone-to-speaker checks before publishing either model.
 
+## December 27 response training preflight
+
+Stock Sophon's 0.447-second device response asked the caller to speak up. The reference measures time to speech. The control lacked a live device tool portal. For Phosphor, report first meaningful speech and verified task completion independently.
+
+The V6 projector used 150 native task examples with empty spoken text, two distinct menus and zero shell calls. The earlier text-only calibration matched 2 of 15 first calls. Audio matched 1 of 15 on the same requests. That control shows a tool generation problem even when the words are supplied. Use the original acoustic floor independently from response fitting.
+
+The [trainer](../../training_suite/training/audio_bridge_training.py) and [component scorer](score_duplex_response_alignment.py) now support `--native-live-prompt` for the exact [live system instructions](../../training_suite/sophon_speculative_response.py). This option preserves the original comparison by default. The live system prompt still needs representative conversation history and active tool menus in the training examples. Compare the paired text and audio paths on calibration data before changing the acoustic projector or the language model.
+
+The CPU check verified 596 native turns on the pinned Ornith tokenizer. The screened manifest at `/eval/fine-tuning-suite/phosphor-prism/receipts/overlap-qualification-20261222/response-alignment/native-turn/task-acknowledgement-collection-screened/final-screen/manifest.jsonl` changes only 48 training responses. All 48 acknowledgments precede the verified calls in the assistant targets. All held rows and action arguments match the original manifest. The receipt is at `/eval/fine-tuning-suite/phosphor-prism/receipts/live-native-prompt-20261227.oWqD1q/tokenizer/summary.json`. This check covered tokenization and supervision. A new fit and a deployment test are still required.
+
 ## Start here
 
 From `/work/fine_tuning_suite`, follow [AGENTS.md](../../AGENTS.md) and [training suite instructions](../../training_suite/AGENTS.md). The first two commands launch and check the observatory. The remaining commands inspect the current repository, services, broker and peer requests.

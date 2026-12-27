@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 82,
+  "revision": 86,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -585,6 +585,14 @@
       "estimate_minutes": 6,
       "workflows": ["phosphor-4b-grounded-parallel"],
       "note": "Grounded Phosphor with two warmed slots on GPU1 A100. All four turns completed with full PCM, no playback refills and zero precommit calls. From the last voiced frame to first monitored PCM, 3.581, 12.708, 2.978 and 7.014 seconds. Commit to first PCM took 2.531, 12.030, 1.947 and 6.192 seconds. One of four reached the target. The model corrected a rejected shell intent and verified 48 processors. The kernel and painted-box requests received relevant answers. The accepted requests all started after commit and the last voiced frame. GPU1 released. /eval/fine-tuning-suite/phosphor-prism/receipts/duplex-grounded-parallel-20261227.qDJDaE"
+    },
+    {
+      "id": "phosphor-live-prompt-preflight",
+      "title": "Verify live native instructions and screened spoken task targets on the exact Ornith tokenizer",
+      "status": "done",
+      "estimate_minutes": 2,
+      "workflows": ["phosphor-live-prompt-alignment", "phosphor-live-prompt-alignment-voice", "phosphor-live-prompt-alignment-tokenizer"],
+      "note": "Verified live instruction parity with the private harness on the exact Ornith tokenizer. The original manifest had zero spoken task prefaces among 150 training actions and no shell targets. The screened manifest changes exactly 48 training answers and keeps the actions, audio and all held rows intact. All 596 native prompts passed, including 429 training, 79 validation and 88 test rows. The first attempts stopped on a missing referencing dependency and an incorrect expected count. The complete CPU retry passed. No fit or live latency test in this stage. Receipt /eval/fine-tuning-suite/phosphor-prism/receipts/live-native-prompt-20261227.oWqD1q/tokenizer/summary.json."
     }
   ]
 }

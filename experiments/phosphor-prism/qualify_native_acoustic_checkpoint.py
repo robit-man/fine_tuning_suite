@@ -225,6 +225,8 @@ def component_worker(config_path):
                 command = [values["voice_python"], "-u", str(SUITE / "experiments/phosphor-prism/score_duplex_response_alignment.py"),
                            "--manifest", config["manifest"], "--output", str(output / "results"), "--partition", config["partition"],
                            "--endpoint", address + "/v1/chat/completions"]
+                if config.get("native_live_prompt"):
+                    command.append("--native-live-prompt")
             subprocess.run(command, cwd=SUITE, env=env, check=True)
         finally:
             if server.poll() is None:
@@ -242,6 +244,7 @@ def main():
     for name in ("checkpoint", "manifest", "panel", "base-projector", "donor-projector", "harness", "runtime", "output"):
         parser.add_argument("--" + name, type=Path)
     parser.add_argument("--partition", choices=("validation", "test"), default="test")
+    parser.add_argument("--native-live-prompt", action="store_true")
     parser.add_argument("--live", choices=("none", "reviewed", "direct", "stream", "incremental", "private-direct",
                                            "private-evidence", "private", "both", "all"), default="both")
     parser.add_argument("--candidate-turn", type=Path)
@@ -264,6 +267,7 @@ def main():
     build_audio_bridge_projector(base_projector_gguf=args.base_projector, omni_projector_gguf=args.donor_projector,
                                  bridge_checkpoint=args.checkpoint, out_gguf=projector, target_name=args.workflow_prefix)
     evidence = {"checkpoint": str(args.checkpoint), "checkpoint_sha256": digest(args.checkpoint / "bridge.safetensors"),
+                "native_live_prompt": args.native_live_prompt,
                 "projector_sha256": digest(projector), "manifest_sha256": digest(args.manifest), "panel_sha256": digest(args.panel),
                 "suite_commit": subprocess.check_output(["git", "-C", str(SUITE), "rev-parse", "HEAD"], text=True).strip(),
                 "harness_commit": subprocess.check_output(["git", "-C", str(args.harness), "rev-parse", "HEAD"], text=True).strip(),
@@ -274,7 +278,8 @@ def main():
     component.mkdir()
     config = component / "worker.json"
     config.write_text(json.dumps({"runtime": str(args.runtime), "harness": str(args.harness), "manifest": str(args.manifest),
-                                  "projector": str(projector), "port": available_port(), "partition": args.partition}) + "\n")
+                                  "projector": str(projector), "port": available_port(), "partition": args.partition,
+                                  "native_live_prompt": args.native_live_prompt}) + "\n")
     total = sum(json.loads(line)["split"] == args.partition for line in args.manifest.read_text().splitlines())
     run_scoped(args, args.workflow_prefix + "-component", component,
                [sys.executable, str(Path(__file__).resolve()), "--component-worker", str(config)],

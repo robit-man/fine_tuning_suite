@@ -74,6 +74,36 @@ def test_training_prompt_matches_no_thinking_generation_prefill() -> None:
     assert "never call a click a camera shutter" in MEDIA_SUFFIX_PROMPT
 
 
+def test_live_acoustic_training_keeps_task_speech_and_call_in_assistant_target():
+    from training_suite.sophon_speculative_response import NATIVE_ACOUSTIC_LIVE_PROMPT, NATIVE_ACOUSTIC_TURN_PROMPT
+
+    class Tokenizer:
+        pad_token_id = 0
+        eos_token_id = 2
+
+        def encode(self, text, **_):
+            return list(text.encode())
+
+        def apply_chat_template(self, messages, *, tools, add_generation_prompt, **options):
+            assert options["enable_thinking"] is False
+            prefix = messages[0]["content"] + json.dumps(tools) + messages[1]["content"] + "<assistant>"
+            if add_generation_prompt:
+                return prefix
+            return prefix + messages[-1]["content"] + json.dumps(messages[-1]["tool_calls"])
+
+    row = {"objective": "native_acoustic_turn", "assistant_target": "I'll check the reading.",
+           "tools": [{"type": "function", "function": {"name": "read_sensor"}}],
+           "native_tool_calls": [{"type": "function", "function": {"name": "read_sensor", "arguments": {}}}]}
+    for live, system in ((False, NATIVE_ACOUSTIC_TURN_PROMPT), (True, NATIVE_ACOUSTIC_LIVE_PROMPT)):
+        collator = AudioBridgeCollator(None, Tokenizer(), native_live_prompt=live)
+        prefix, suffix, labels = collator._tokenize_native_turn(row)
+        assert bytes(prefix).decode().startswith(system + json.dumps(row["tools"]))
+        assert len(labels) == len(suffix)
+        assert bytes(token for token in labels if token != -100).decode() == (
+            row["assistant_target"] + json.dumps(row["native_tool_calls"])
+        )
+
+
 def _wav(path) -> None:
     with wave.open(str(path), "wb") as handle:
         handle.setnchannels(1)

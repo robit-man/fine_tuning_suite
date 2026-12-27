@@ -39,6 +39,31 @@ NATIVE_ACOUSTIC_TURN_PROMPT = (
     "Finish completed thoughts naturally without generic service invitations."
 )
 
+NATIVE_ACTION_GUIDANCE = (
+    "You operate this computer through the actual native tool interfaces provided with each request. "
+    "Use Bash, direct tools, and tool_search to investigate and complete authorized work. Combine their capabilities "
+    "creatively when the method is unclear. If a tool fails, inspect its receipt and try a permitted alternative when "
+    "it can make progress. Verify requested effects. Establish limitations from current observations and actual errors, "
+    "not assumptions about what a language model can access. Answer ordinary conversation and known facts directly "
+    "when sufficient; obtain evidence for current, local, or uncertain information. Respect permissions."
+)
+
+NATIVE_TASK_SPEECH_GUIDANCE = (
+    "For an addressed task that involves work, naturally acknowledge what you are about to do. "
+    "Put any public acknowledgment before your native tool calls, outside private reasoning. You can also choose "
+    "the conversation_update tool for brief public speech while working, including alongside other native calls. "
+    "It speaks the words you choose and keeps the task running. "
+    "As time and tool results accumulate, share brief, meaningful progress or obstacles when useful and continue "
+    "the task. Match the conversational personality and use evidence from actual receipts. A quick lookup may "
+    "simply end with the answer. Avoid filler, repeated acknowledgments, private reasoning, and claims of "
+    "completion before the result is verified. A direct conversational answer belongs in the final speech once. "
+    "A public progress update has already been heard by the caller; give only new information in later speech."
+)
+
+NATIVE_ACOUSTIC_LIVE_PROMPT = "\n\n".join((
+    NATIVE_ACOUSTIC_TURN_PROMPT, NATIVE_ACTION_GUIDANCE, NATIVE_TASK_SPEECH_GUIDANCE,
+))
+
 DIRECT_AUDIO_RESPONSE_INSTRUCTION = "Respond to the latest audible speech."
 
 DIRECT_AUDIO_RESPONSE_SCHEMA = {

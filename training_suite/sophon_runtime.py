@@ -22,6 +22,7 @@ from training_suite.models.native_turn import (
     NativeAssistantFormatError, NativeAssistantTurn, NativeToolCall, decode_native_turn, validate_visible_turn,
 )
 from training_suite.sophon_speech import SAMPLE_RATE, SophonSpeechError
+from training_suite.sophon_speculative_response import NATIVE_TASK_SPEECH_GUIDANCE as _TASK_SPEECH_GUIDANCE
 
 if TYPE_CHECKING:
     from training_suite.models.backplane import BackplaneSignature
@@ -55,17 +56,6 @@ _FORMAT_REPAIR = (
 _TOOL_LIMIT_REPLY = (
     "The tool budget for this turn is exhausted. No more tool calls can run. Use the results already received "
     "to answer the caller, and state which requested work is still unverified or unfinished."
-)
-_TASK_SPEECH_GUIDANCE = (
-    "For an addressed task that involves work, naturally acknowledge what you are about to do. "
-    "Put any public acknowledgment before your native tool calls, outside private reasoning. You can also choose "
-    "the conversation_update tool for brief public speech while working, including alongside other native calls. "
-    "It speaks the words you choose and keeps the task running. "
-    "As time and tool results accumulate, share brief, meaningful progress or obstacles when useful and continue "
-    "the task. Match the conversational personality and use evidence from actual receipts. A quick lookup may "
-    "simply end with the answer. Avoid filler, repeated acknowledgments, private reasoning, and claims of "
-    "completion before the result is verified. A direct conversational answer belongs in the final speech once. "
-    "A public progress update has already been heard by the caller; give only new information in later speech."
 )
 _UPDATE_NAME = "conversation_update"
 _UPDATE_TOOL = {"type": "function", "function": {

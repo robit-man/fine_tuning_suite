@@ -115,7 +115,7 @@ def native_turn_trace(path, rows, voiced):
         event = json.loads(line)
         if event.get('generation') not in generations:
             continue
-        if event.get('type') == 'trace.turn.timing':
+        if event.get('type') == 'trace.turn.timing' or event.get('activity_event'):
             phases.append(event)
         elif event.get('type') == 'trace.turn.decode':
             start, end = event['prefill_started_ns'], event['decode_finished_ns']

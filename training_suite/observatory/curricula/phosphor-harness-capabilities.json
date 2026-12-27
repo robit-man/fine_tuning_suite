@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 70,
+  "revision": 74,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -541,10 +541,26 @@
     {
       "id": "sophon-native-prism-replay-committed",
       "title": "Measure committed Prism playback and actual native tool follow-up",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 25,
       "workflows": ["phosphor-prism-native-4b-dual-prefix-committed"],
-      "note": "The pinned full BF16 Qwen4 and original Talker share GPU1 with the native 4B turn model. Verify conversational and tool follow-up token reuse, first speaker PCM and playback completion. The offline pinned codec replay matched 5504 conversational and 5248 task prefix tokens. The collector waits only for committed playback, with native timing traces for each recording."
+      "note": "First reply reached the speaker at 53.628 seconds from the last voiced frame. The second completed a valid native shell call and reported 48 logical processors. Its tool follow-up reused 5248 tokens and took 14.441 seconds to first token. From commit to first nonzero backend PCM took 38.897 seconds. Playback drained. A tool trace event lacked prefill timestamps, so the collector aborted before the second monitor summary and two remaining cases. Recorded WAVs and native timing retained. GPU1 released. /eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-4b-20261227.BUf7h6"
+    },
+    {
+      "id": "egg-clarification-recovery",
+      "title": "Verify and publish Phosphor Harness 0.4.129 for both Eggs",
+      "status": "done",
+      "estimate_minutes": 9,
+      "workflows": ["phosphor-egg-clarification-recovery"],
+      "note": "Published phosphor-harness 0.4.129 from aa75e1d with pinned suite f5f28d5. Anonymous latest and downloaded npm archive verified byte-for-byte SHA256 3fb60a9536e29171820d93867d0d85155ee629c686be946fdc9dd70a3b0d7abb. Both idle Eggs installed the same source, matched both patched hashes and reached listening with zero systemd restarts. First device 8192 context, 22 GPU layers, depleted swap. Second 4096 context, full GPU. 404 harness tests and 15 subtests plus 53 pinned suite tests passed. The first Egg still lacks the optional Neural Commits checkout. Actual speed remains unqualified."
+    },
+    {
+      "id": "sophon-native-prism-replay-measured",
+      "title": "Verify the four native Prism recordings with the corrected tool and decoder clock",
+      "status": "running",
+      "estimate_minutes": 19,
+      "workflows": ["phosphor-prism-native-4b-dual-prefix-measured"],
+      "note": "The replay collector now retains native action events separately from decoder timings. The fix was verified on both earlier generations and the real tool follow-up. Recheck all four recorded turns with the larger available GPU1 scope and the original 4B turn decision."
     }
   ]
 }

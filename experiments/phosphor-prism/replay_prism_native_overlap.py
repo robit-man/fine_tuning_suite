@@ -16,7 +16,7 @@ import wave
 
 from plan_prism_native_scope import plan
 from replay_egg_duplex_barge import SpeakerMonitor, AUDIBLE_PEAK
-from replay_streaming_overlap import Service, original_floor_environment
+from replay_streaming_overlap import Service
 from training_suite.sophon_vad import SileroSpeechProbability
 
 
@@ -135,7 +135,6 @@ def main():
     floor = parser.add_mutually_exclusive_group()
     floor.add_argument('--candidate-turn', type=Path)
     floor.add_argument('--model-floor', action='store_true', help='Use the resident Prism backplane for both turn questions and replies')
-    floor.add_argument('--original-floor', type=Path, help='Use the original 4B turn decision on the Prism client')
     parser.add_argument('--incremental-speech', action='store_true')
     parser.add_argument('--native-direct-stream', action='store_true')
     parser.add_argument('--stable-native-prefix', action='store_true')
@@ -149,7 +148,6 @@ def main():
         raise ValueError('native Prism replay requires the exact broker GPU scope')
     if args.resident_experts and not args.model_floor:
         parser.error("resident experts require the same native model for floor and speech")
-    native_floor = original_floor_environment(args.original_floor, args.gpu) if args.original_floor else {}
     args.out.mkdir(parents=True, exist_ok=True)
     root = args.out / 'runtime'
     root.mkdir(mode=0o700)
@@ -160,8 +158,7 @@ def main():
     profile = json.loads(args.profile.read_text())
     if args.model_floor:
         profile["qwen4"].update(native_direct_stream=True, incremental_speech=True, stable_native_prefix=True)
-        # Plan the native expert placement within the new scope. The previous
-        # host count was for an additional 4B model which is absent here.
+        # Replan native placement for the selected model and its Talker.
         profile["qwen4"]["host_expert_layers"] = 0
     if args.incremental_speech or args.native_direct_stream or args.stable_native_prefix:
         profile['qwen4']['incremental_speech'] = True
@@ -178,12 +175,9 @@ def main():
         profile['qwen4']['host_expert_cpu_prefill'] = True
     if args.fused_bf16_experts:
         profile['qwen4'].update(fused_bf16_decode=True, fused_bf16_prefill=True)
-    # Reserve the original client's 10,488 MiB allocator and its CUDA context
-    # separately from the native decoder and the resident speech worker.
-    floor_mib = 11000 if native_floor else 0
-    decoder_mib = args.scope_mib - 9000 - floor_mib
+    # Leave the resident Talker its own CUDA budget within the scope.
+    decoder_mib = args.scope_mib - 9000
     size_plan = plan(profile, decoder_mib, 6500, resident_only=args.resident_experts)
-    size_plan['original_floor_mib'] = floor_mib
     portal_port, decoder_port, speech_port = free_ports(3)
     token = state / 'portal.token'
     profile['phosphor_harness'] = {'url': f'http://127.0.0.1:{portal_port}', 'token_file': str(token)}
@@ -199,8 +193,6 @@ def main():
         connector = Path(profile['connector'])
         provenance['connector_sha256'] = digest(connector / 'bridge.safetensors')
         provenance['attention_sha256'] = profile['qwen4']['adapter']['sha256']
-    if native_floor:
-        provenance['original_floor'] = native_floor['PHOSPHOR_TEST_NATIVE_FLOOR']
     (args.out / 'provenance.json').write_text(json.dumps(provenance, indent=2) + '\n')
     (root / 'selection.json').write_text(json.dumps({'model': 'prism', 'prism': {
         'url': f'ws://127.0.0.1:{decoder_port}/acoustic', 'token_file': str(token),
@@ -274,9 +266,6 @@ def main():
         wait_for(lambda: '"status": "ready"' in model_log.read_text(errors='replace'), model, 600)
         (args.out / 'ready').write_text(str(model.pid) + '\n')
         client_env = {**env, 'CUDA_VISIBLE_DEVICES': ''}
-        if native_floor:
-            client_env.update(native_floor, CUDA_VISIBLE_DEVICES=args.gpu,
-                              PHOSPHOR_DUPLEX_UPSTREAM=str(sources / 'sophon_realtime/finetune'))
         if args.candidate_turn:
             client_env.update(PHOSPHOR_DUPLEX_COMPONENT=str(args.candidate_turn.resolve()),
                               PHOSPHOR_DUPLEX_UPSTREAM=str(sources / 'sophon_realtime/finetune'))
@@ -286,10 +275,10 @@ def main():
                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=client_env)
         stack.callback(stop, client)
         service = Service(client, stack.enter_context((args.out / 'client.log').open('w', buffering=1)))
-        wait_for(lambda: (root / 'ready').exists(), client, 180 if native_floor else 90)
-        if (native_floor or args.model_floor) and not any(
+        wait_for(lambda: (root / 'ready').exists(), client, 90)
+        if args.model_floor and not any(
                 row['event'] == 'duplex_turn_policy_ready' and
-                (not args.model_floor or row.get('decision_model') == 'prism') for row in service.events):
+                row.get('decision_model') == 'prism' for row in service.events):
             raise RuntimeError('Requested native turn policy did not start on the Prism client')
         vad = SileroSpeechProbability(sources / 'sophon_realtime/e2e/config/silero_vad.onnx')
         panel = json.loads(args.panel.read_text())

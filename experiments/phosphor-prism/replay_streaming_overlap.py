@@ -19,17 +19,6 @@ from replay_egg_duplex_barge import SpeakerMonitor, AUDIBLE_PEAK
 from training_suite.sophon_vad import SileroSpeechProbability
 
 
-def original_floor_environment(model: Path, gpu: str):
-    """Pin the native decision model on the same brokered device for both replays."""
-    if os.environ.get('CUDA_VISIBLE_DEVICES') != gpu:
-        raise ValueError('native floor requires the exact broker scope')
-    from qualify_native_acoustic_checkpoint import digest
-    if digest(model / 'config.json') != 'b18b42e4dbc24ac574bcc81762b2c2f42eefeb0de6acebdb03dbeff4fe4c1685' or (
-            digest(model / 'model.safetensors.index.json') != 'd5081e7d6d7e41c1517bf52856139280dee90399ace0dcbe4fe62cb99f6a3f12'):
-        raise ValueError('unexpected original 4B checkpoint')
-    return {'PHOSPHOR_TEST_NATIVE_FLOOR': str(model.resolve(strict=True)), 'PHOSPHOR_NATIVE_DUPLEX_TIMING': '1'}
-
-
 class Service:
     def __init__(self, process, log):
         self.process = process
@@ -167,7 +156,6 @@ def main():
     parser.add_argument('--candidate-projector', type=Path)
     parser.add_argument('--candidate-attention', type=Path)
     parser.add_argument('--candidate-turn', type=Path)
-    parser.add_argument('--original-floor', type=Path, help='Run the original 4B turn question on the native capture clock')
     parser.add_argument('--model-floor', action='store_true', help='Use the active 9B backplane for both native questions and replies')
     parser.add_argument('--candidate-turn-device', choices=('cpu', 'cuda'), default='cpu')
     parser.add_argument('--response-version', choices=('1', '2', '3', 'native'), default='1')
@@ -184,19 +172,17 @@ def main():
     parser.add_argument('--harness-source', type=Path)
     parser.add_argument('--suite-source', type=Path)
     args = parser.parse_args()
+    if os.environ.get('CUDA_VISIBLE_DEVICES') != args.gpu:
+        raise ValueError('Phosphor replay requires the exact broker GPU scope')
     if args.candidate_attention and not args.model_floor:
         parser.error('native attention requires the corresponding model and projector')
     if args.model_floor:
-        if args.original_floor or args.candidate_turn or not (args.suite_source and args.harness_source and args.candidate_projector):
+        if args.candidate_turn or not (args.suite_source and args.harness_source and args.candidate_projector):
             parser.error('native model floor requires a pinned native model and no second detector')
         if args.response_version != 'native' or not args.stream_private_direct:
             parser.error('native model floor requires private direct speech')
         os.environ.update(PHOSPHOR_TEST_MODEL_FLOOR='phosphor', PHOSPHOR_NATIVE_DUPLEX_TIMING='1',
                           PHOSPHOR_TEST_THINKER_SLOTS='2')
-    if args.original_floor:
-        if args.candidate_turn or not (args.suite_source and args.harness_source and args.candidate_projector):
-            parser.error('original floor requires explicit source and projector pins and no alternate turn model')
-        os.environ.update(original_floor_environment(args.original_floor, args.gpu))
     args.out.mkdir(parents=True, exist_ok=True)
     provenance = {'panel_sha256': hashlib.sha256(args.panel.read_bytes()).hexdigest(),
                   'gpu': args.gpu, 'context': args.context, 'talker_memory_mib': args.talker_memory_mib,
@@ -329,9 +315,9 @@ def main():
         service = Service(process, log)
         ready = service.wait(lambda rows: event(rows, 'voice_validation_ready'), 300)
         service.wait(lambda rows: event(rows, 'listening'), 60)
-        if args.original_floor or args.model_floor:
+        if args.model_floor:
             policy = event(service.events, 'duplex_turn_policy_ready')
-            if not policy or (args.model_floor and policy.get('decision_model') != 'phosphor'):
+            if not policy or policy.get('decision_model') != 'phosphor':
                 raise RuntimeError('Requested native turn policy did not start')
         (args.out / 'ready').write_text(str(process.pid) + '\n')
         panel = json.loads(args.panel.read_text())

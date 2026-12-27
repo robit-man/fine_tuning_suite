@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 88,
+  "revision": 89,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -605,10 +605,18 @@
     {
       "id": "phosphor-4b-audio-delegation",
       "title": "Train the 4B model to hand off the original audio with a brief spoken acknowledgment",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 7,
       "workflows": ["phosphor-first-audio-delegation"],
-      "note": "Reuse the 429 train and 79 validation rows. Use the original waveform for task delegation, the supported affect vocabulary and additional exposure to screened speech prefaces. Preserve the original learned turn decision. /eval/fine-tuning-suite/phosphor-prism/receipts/first-response-4b-audio-20261227.QNXG3j"
+      "note": "Discarded the 4B response adapter after the operator clarified the architecture. On 79 validation inputs the second 4B fit routed 54/60 replies, 14/15 tasks and 4/4 silences, produced 10 spoken task prefaces, 18/24 exact readings and three invalid outputs. This is an isolated reference experiment only. No 4B adapter in either target runtime. GPU1 released. /eval/fine-tuning-suite/phosphor-prism/receipts/first-response-4b-audio-20261227.QNXG3j"
+    },
+    {
+      "id": "phosphor-native-duplex-alignment",
+      "status": "running",
+      "title": "Train native Phosphor 9B response and turn behavior on the same acoustic input",
+      "estimate_minutes": 70,
+      "workflows": ["phosphor-native-9b-duplex-fit"],
+      "note": "Use 4B and 32B only as references. Fit the 9B acoustic path using the live native system prompt, verified training tools, screened acknowledgments and original four-way turn supervision. Check both model-owned replies and actions and preserve separate media capability. /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-duplex-20261227.DVNcCc"
     }
   ]
 }

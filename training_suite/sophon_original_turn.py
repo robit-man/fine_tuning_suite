@@ -53,25 +53,19 @@ def load_teacher(model_dir, source, threads, device="cpu"):
     return model, SophonRealtimeProcessor.from_pretrained(str(model_dir), config=model.config, local_files_only=True)
 
 
-def acoustic_features(model, processor, pcm):
-    from sophon_swift.modeling_qwen3_asr_encoder import _get_feat_extract_output_lengths
-
-    features = processor.audio_features([np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768])
-    features.pop("tokens_per_clip")
-    # Match the full-length path in Sophon's native MLX and vLLM engines:
-    # ceil(real encoder frames / stack_factor), including the partial chunk.
-    lengths = _get_feat_extract_output_lengths(features["audio_lens"], model.audio_tower.n_window)
-    stack = model.config.stack_factor
-    features["audio_token_len"] = (lengths + stack - 1) // stack
-    return features, lengths
-
-
 def distribution(model, processor, pcm, *, previous_reply='', capture_features=False, projected_capture=None,
                  semantic_capture=None):
     import torch
+    from sophon_swift.modeling_qwen3_asr_encoder import _get_feat_extract_output_lengths
 
     with torch.inference_mode():
-        features, lengths = acoustic_features(model, processor, pcm)
+        features = processor.audio_features([np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768])
+        features.pop("tokens_per_clip")
+        # Match the full-length path in Sophon's native MLX and vLLM engines:
+        # ceil(real encoder frames / stack_factor), including the partial chunk.
+        lengths = _get_feat_extract_output_lengths(features["audio_lens"], model.audio_tower.n_window)
+        stack = model.config.stack_factor
+        features["audio_token_len"] = (lengths + stack - 1) // stack
         count = int(features["audio_token_len"].sum())
         tokenizer = processor.tokenizer
         marker = tokenizer.convert_ids_to_tokens(model.config.audio_token_index)

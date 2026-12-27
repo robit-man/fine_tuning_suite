@@ -134,13 +134,27 @@ def _run_scoped(args, workflow, output, command, log, ready, *, wanted, floor, t
                 time.sleep(15)
             else:
                 break
+    kind = getattr(args, "kind", "eval")
     index, uuid, memory = scope_fit(args, workflow, wanted, floor, output)
     coordinate(f"{title} GPU{index} {memory} MiB, owner {workflow}, estimated {expected_duration / 60:g} minutes.")
-    observe("attach", json.dumps({"id": workflow, "workflow": workflow, "type": "jsonl", "path": str(log),
-                                  "require": require, "total": total, "kind": "eval", "curriculum": CURRICULUM,
-                                  "stage": args.stage, "resources": [f"gpu:{index}", f"lease:{workflow}"], "title": title}))
-    push(workflow, status="running", kind="eval", curriculum=CURRICULUM, stage=args.stage, done=0, total=total,
-         resources=[f"gpu:{index}", f"lease:{workflow}"], log="Exact scoped candidate qualification starting.")
+    resources = [f"gpu:{index}", f"lease:{workflow}", f"path:{output}"]
+    if kind == "train":
+        observe("attach", json.dumps({"id": workflow, "workflow": workflow, "type": "regex",
+                                      "path": str(output / "fit/progress.jsonl"),
+                                      "pattern": r'"step": (?P<done>\d+), "training_loss": (?P<loss>[\d.]+)',
+                                      "total": total, "kind": kind, "curriculum": CURRICULUM,
+                                      "stage": args.stage, "resources": resources, "title": title,
+                                      "complete_on_total": False}))
+        observe("attach", json.dumps({"id": workflow + "-worker", "workflow": workflow + "-worker",
+                                      "type": "process", "process": f"audio_bridge_training.*{output}/fit",
+                                      "kind": kind, "curriculum": CURRICULUM, "stage": args.stage,
+                                      "title": "Native model loading, fitting and validation", "resources": resources}))
+    else:
+        observe("attach", json.dumps({"id": workflow, "workflow": workflow, "type": "jsonl", "path": str(log),
+                                      "require": require, "total": total, "kind": kind, "curriculum": CURRICULUM,
+                                      "stage": args.stage, "resources": resources, "title": title}))
+    push(workflow, status="running", kind=kind, curriculum=CURRICULUM, stage=args.stage, done=0, total=total,
+         resources=resources, log=f"{title} starting.")
     actual = [part.replace("{gpu}", uuid) for part in command]
     provenance = {"command": actual, "gpu_uuid": uuid, "reservation_mib": memory,
                   "suite_commit": subprocess.check_output(["git", "-C", str(SUITE), "rev-parse", "HEAD"], text=True).strip(),
@@ -156,8 +170,8 @@ def _run_scoped(args, workflow, output, command, log, ready, *, wanted, floor, t
                                   "--", *actual], stdout=stream, stderr=subprocess.STDOUT)
     released = release_completed_scope(workflow)
     coordinate(f"{workflow} process exit {process.returncode}; broker release {'confirmed' if released else 'pending' }.")
-    push(workflow, status="done" if process.returncode == 0 else "failed",
-         log=f"Qualification process exited {process.returncode}; GPU release {'confirmed' if released else 'pending'}. Review actual output and gate receipts.")
+    push(workflow, status="done" if process.returncode == 0 and released else "failed",
+         log=f"{title} exited {process.returncode}; GPU release {'confirmed' if released else 'pending'}. Review actual output and gate receipts.")
     return process.returncode == 0 and released
 
 

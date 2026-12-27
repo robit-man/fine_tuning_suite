@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 79,
+  "revision": 81,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -573,10 +573,18 @@
     {
       "id": "sophon-warm-parallel-native",
       "title": "Measure both warmed native Phosphor prefixes with resumed speech and independent recognition",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 6,
       "workflows": ["phosphor-4b-warm-parallel"],
-      "note": "Warm the two native prefixes before capture. Keep tool descriptions before changing dialogue and serialize independent recognition when a newer draft supersedes an active one. Run the same four recorded turns with the original 4B decision and Talker, recording first speech PCM, cache reuse, task evidence and cancelled drafts. /eval/fine-tuning-suite/phosphor-prism/receipts/duplex-warm-parallel-20261227.Hw5aEi"
+      "note": "Both warmed Phosphor prefixes and serialized recognition on GPU1 A100. The initial admission reused 1536 tokens and took 0.802 seconds. All four turns were audible with complete PCM, zero refills and no precommit tool dispatch. Speaker monitor from last voice took 2.542, 4.581, 4.378 and 4.482 seconds. One of four under three seconds. The model declined device inspection, answered a kernel question with a CPU description and asked two questions instead of giving a kind comment. Only cancelled requests overlapped incoming voiced frames. GPU1 released. /eval/fine-tuning-suite/phosphor-prism/receipts/duplex-warm-parallel-20261227.Hw5aEi"
+    },
+    {
+      "id": "sophon-grounded-parallel-native",
+      "title": "Verify Phosphor acoustic response with simultaneous grounded task admission and warmed prefixes",
+      "status": "running",
+      "estimate_minutes": 6,
+      "workflows": ["phosphor-4b-grounded-parallel"],
+      "note": "Use the recognized words alongside the same acoustic input and full native tool menu. Run the two warmed slots with the original 4B decision and Talker. If the proposed speech conflicts with its admission decision, retain it privately for review. Measure four recorded turns including actual device inspection and first speaker PCM. /eval/fine-tuning-suite/phosphor-prism/receipts/duplex-grounded-parallel-20261227.qDJDaE"
     }
   ]
 }

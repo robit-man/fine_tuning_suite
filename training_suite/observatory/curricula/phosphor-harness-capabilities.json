@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 64,
+  "revision": 65,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -493,10 +493,18 @@
     {
       "id": "sophon-native-duplex-replay",
       "title": "Measure original Sophon timing and private speech preparation",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 10,
       "workflows": ["phosphor-sophon-native-duplex-replay"],
-      "note": "Replay the original four recordings through native 4B turn decisions and the Phosphor response model. Measure first non-silent PCM from the last voiced frame and retain failed timing, capability and interruption results."
+      "note": "All four replies completed. Last voiced frame to first speaker PCM was 3.480, 7.698, 2.847 and 2.251 seconds. One refill, no precommit tools and no accepted request before the last voiced frame. Native 4B cold assessment took 1.460 seconds. Verified device tool followed by 3.131 seconds of native reasoning and 1.492 seconds of review. GPU1 released. /eval/fine-tuning-suite/phosphor-prism/receipts/duplex-native-parity-20261227.MLNNzz"
+    },
+    {
+      "id": "sophon-warm-direct-replay",
+      "title": "Measure warmed Sophon turn decisions and parallel Phosphor speech",
+      "status": "running",
+      "estimate_minutes": 8,
+      "workflows": ["phosphor-4b-direct-parallel"],
+      "note": "The original 4B turn question runs three warmups and receives prior delivered replies. Direct native speech and independent recognition run in parallel. Compare four paced inputs using 200 ms playback buffering."
     }
   ]
 }

@@ -165,6 +165,8 @@ class DuplexTurnGate:
         self.min_voiced_ms = 120 if native_timing else 320
         self.preroll_frames = 29 if native_timing else 20
         self.scorer = scorer
+        self.native_timing = native_timing
+        self.previous_reply = ''
         self.log = log or (lambda **_fields: None)
         self.frames = deque(maxlen=WINDOW_FRAMES)
         self.epoch = 0
@@ -215,12 +217,16 @@ class DuplexTurnGate:
         if delay is not None:
             self.last_delay = delay
         epoch = self.epoch
+        previous_reply = self.previous_reply
         activity_id = f"duplex-{monotonic_ns()}"
 
         def score():
             started = monotonic()
             try:
-                probabilities = self.scorer(pcm)
+                if self.native_timing:
+                    probabilities = self.scorer(pcm, previous_reply=previous_reply)
+                else:
+                    probabilities = self.scorer(pcm)
             except (RuntimeError, ValueError, OSError) as error:
                 self.log(event="duplex_turn_assessment_failed", error_type=type(error).__name__)
                 probabilities = None
@@ -230,6 +236,9 @@ class DuplexTurnGate:
                      status="ok" if probabilities and epoch == self.epoch else "superseded" if probabilities else "error",
                      probability_finished=probabilities.get("finished") if probabilities else None,
                      probability_backchannel=probabilities.get("backchannel") if probabilities else None,
+                     probability_continuing=probabilities.get("continuing") if probabilities else None,
+                     probability_waiting=probabilities.get("waiting") if probabilities else None,
+                     previous_reply_chars=len(previous_reply),
                      silence_ms=silence_ms, check_ms=delay, elapsed_s=elapsed)
 
         self.log(event="duplex_turn_assessment_started", activity_id=activity_id, phase="start", silence_ms=silence_ms,

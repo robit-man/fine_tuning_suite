@@ -88,6 +88,16 @@ def test_native_timing_stages_during_a_short_pause_and_fences_resumed_speech():
         SophonVoiceBoundaries.native_timing(None)
 
 
+def test_native_question_uses_only_the_recent_delivered_reply():
+    from training_suite.sophon_original_turn import original_question
+
+    question, choices = original_question("<|audio|>", 2)
+    recent = "a" * 298 + " b"
+    contextual, order = original_question("<|audio|>", 2, "earlier " + "a" * 298 + "  \n b")
+    assert contextual == f'The assistant had just said: "{recent}"\n\n' + question
+    assert order == choices
+
+
 def test_detector_checks_sequence_and_model_output():
     detector = SophonVoiceBoundaries(lambda _: [1.5])
     with pytest.raises(ValueError, match="contiguous"):

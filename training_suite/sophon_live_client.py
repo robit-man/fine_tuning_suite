@@ -99,6 +99,7 @@ class _Duplex:
         self.requested = self.committed = self.fence = 0
         self.pcm_sequence = 0
         self.playback = None
+        self.pending_reply = ""
         self.turn_media = iter(turn_media)
         self.attachment = next(self.turn_media, {})
 
@@ -145,6 +146,8 @@ class _Duplex:
             process.stdin.close()
             if await process.wait():
                 raise RuntimeError("the audio playback process failed")
+            if generation > self.fence and hasattr(self.boundaries, "record_playback"):
+                self.boundaries.record_playback(self.pending_reply)
             self.log({"type": "client.playback_drained", "generation": generation})
             await self.finish(generation)
             if self.playback is not None and self.playback[0] == generation:
@@ -223,6 +226,7 @@ class _Duplex:
                 if generation != self.requested or generation <= self.committed:
                     raise RuntimeError("unexpected native commit acknowledgement")
                 self.committed = generation
+                self.pending_reply = ""
                 self.pcm_sequence = 0
                 if self.attachment:
                     self.log({"type": "client.media_committed", "generation": generation, "kind": next(iter(self.attachment))})
@@ -239,6 +243,7 @@ class _Duplex:
                     await self.abort_playback(generation)
                     await self.finish(generation)
             elif kind == "response.text.final" and generation > self.fence:
+                self.pending_reply = event["text"]
                 self.report(event["text"])
             elif kind in {"input.rejected", "error"}:
                 raise RuntimeError(f"native acoustic server rejected the stream: {event.get('reason') or event.get('code')}")

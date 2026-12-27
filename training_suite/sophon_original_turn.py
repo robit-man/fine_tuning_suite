@@ -5,6 +5,7 @@ from __future__ import annotations
 import random
 import hashlib
 import sys
+from time import monotonic
 
 import numpy as np
 
@@ -16,11 +17,13 @@ LETTERS = "ABCD"
 RATE = 16000
 
 
-def original_question(marker, tokens):
+def original_question(marker, tokens, previous_reply=''):
     key = "\x1f".join(["turn", "\x1e".join(OPTIONS), "0"])
     order = list(range(len(OPTIONS)))
     random.Random(int.from_bytes(hashlib.blake2b(key.encode(), digest_size=8).digest(), "big")).shuffle(order)
-    question = "The user said: " + marker * tokens + "\n\nQuestion: Has the user finished speaking?\n\nOptions:\n"
+    said = " ".join(previous_reply.split())[-300:]
+    question = f'The assistant had just said: "{said}"\n\n' if said else ""
+    question += "The user said: " + marker * tokens + "\n\nQuestion: Has the user finished speaking?\n\nOptions:\n"
     question += "\n".join(f"{letter}. {OPTIONS[index]}" for letter, index in zip(LETTERS, order))
     return question + "\n\nAnswer with only the letter of the correct option.", order
 
@@ -50,7 +53,8 @@ def load_teacher(model_dir, source, threads, device="cpu"):
     return model, SophonRealtimeProcessor.from_pretrained(str(model_dir), config=model.config, local_files_only=True)
 
 
-def distribution(model, processor, pcm, *, capture_features=False, projected_capture=None, semantic_capture=None):
+def distribution(model, processor, pcm, *, previous_reply='', capture_features=False, projected_capture=None,
+                 semantic_capture=None):
     import torch
     from sophon_swift.modeling_qwen3_asr_encoder import _get_feat_extract_output_lengths
 
@@ -65,7 +69,7 @@ def distribution(model, processor, pcm, *, capture_features=False, projected_cap
         count = int(features["audio_token_len"].sum())
         tokenizer = processor.tokenizer
         marker = tokenizer.convert_ids_to_tokens(model.config.audio_token_index)
-        question, order = original_question(marker, count)
+        question, order = original_question(marker, count, previous_reply)
         prompt = tokenizer.apply_chat_template([{"role": "user", "content": question}], tokenize=False,
                                                add_generation_prompt=True, enable_thinking=False)
         ids = tokenizer.encode(prompt, return_tensors="pt", add_special_tokens=False)
@@ -124,8 +128,16 @@ class NativeTeacherPolicy:
     def __init__(self, model, source, threads, device):
         self.model, self.processor = load_teacher(model, source, threads, device)
 
-    def __call__(self, pcm):
-        return distribution(self.model, self.processor, pcm)[0]
+    def warmup(self, log):
+        # The stock duplex server primes the four-way question on one second
+        # of silence three times before the first real session.
+        for attempt in range(1, 4):
+            started = monotonic()
+            self(bytes(RATE * 2))
+            log(event="duplex_turn_warmup", attempt=attempt, elapsed_s=monotonic() - started)
+
+    def __call__(self, pcm, *, previous_reply=""):
+        return distribution(self.model, self.processor, pcm, previous_reply=previous_reply)[0]
 
     def threshold_at(self, silence_ms):
         return next((threshold for delay, threshold in reversed(tuple(zip(self.checkpoints, self.thresholds)))

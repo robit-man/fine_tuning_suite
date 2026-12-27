@@ -136,6 +136,11 @@ class SophonVoiceBoundaries:
         return cls(None, start_ms=100, draft_silence_ms=50, min_draft_speech_ms=300,
                    learned_turn_gate=learned_turn_gate, on_speech_state=on_speech_state)
 
+    def record_playback(self, text):
+        """Only delivered speech supplies context for the original turn question."""
+        if self._probabilities is None and text:
+            self._turn_gate.previous_reply = text[-300:]
+
     def _energy(self, pcm):
         import numpy as np
 

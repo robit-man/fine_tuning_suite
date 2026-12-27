@@ -255,6 +255,14 @@ class DuplexTurnGate:
 
         Thread(target=score, name="phosphor-learned-duplex", daemon=True).start()
 
+    def backchannel(self, last_speech_seq):
+        """The original backchannel comparison applies only to current audio."""
+        result = self.latest
+        if not result or not result.probabilities or result.through_seq < last_speech_seq:
+            return False
+        scores = result.probabilities
+        return scores["backchannel"] >= .5 and scores["backchannel"] > scores["finished"]
+
     def ready(self, last_speech_seq):
         result = self.latest
         threshold = self.scorer.threshold

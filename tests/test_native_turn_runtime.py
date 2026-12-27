@@ -896,6 +896,56 @@ def test_native_pcm_prepares_before_admission_and_stays_private_until_approved(a
     assert events == expected
 
 
+@pytest.mark.parametrize("valid", [True, False])
+def test_private_task_preface_waits_for_native_action_validation(valid):
+    private_ready, committed, dispatched = Event(), Event(), Event()
+    prefix = "Let me check the weather."
+    call = NativeToolCall("weather-1", "weather", {"city": "Seattle"} if valid else {})
+
+    class Backplane:
+        direct_acoustic_streaming = True
+        private_acoustic_prefix_approval = True
+
+        def complete_direct_acoustic_turn(self, *_args, on_speech_prefix, **_options):
+            on_speech_prefix(prefix)
+            assert private_ready.wait(2)
+            return NativeAssistantTurn(prefix, (call,))
+
+        def complete_turn(self, messages, **_options):
+            assert messages[-1]["role"] == "tool"
+            return NativeAssistantTurn("I have a result.", ())
+
+    class Speech:
+        def continuing_frames(self, text, final, _language, *, cancelled):
+            assert text == prefix
+            private_ready.set()
+            yield b"\1\0"
+            while not cancelled.wait(.01):
+                if final.done():
+                    assert final.result() == prefix
+                    assert dispatched.wait(2)
+                    return
+
+        def frames(self, text, _language, **_options):
+            yield b"\2\0"
+
+    def commit():
+        assert private_ready.wait(2)
+        committed.set()
+        return True
+
+    def dispatch(tool, _cancelled):
+        assert committed.is_set()
+        dispatched.set()
+        return NativeToolResult(tool, "ok", {"degrees": 17})
+
+    events = list(NativeTurnRuntime(Backplane(), Speech()).run_committed_turn(
+        _USER, media=object(), tools=_DEFINITIONS, conversation_disposition=True,
+        dispatch=dispatch, await_commit=commit))
+    assert dispatched.is_set() == valid
+    assert (NativeSpeechFrame(b"\1\0") in events) == valid
+
+
 def test_private_streamed_sentence_continues_approved_full_reply():
     pytest.importorskip("sophon_harness.conversation_recovery")
     ready = Event()

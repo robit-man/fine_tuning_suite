@@ -577,7 +577,15 @@ class NativeTurnRuntime:
                 if task_speech and turn.calls:
                     public_text = _public_task_text(replace(turn, calls=tuple(call for call in turn.calls
                                                                             if call.id not in rejected_calls)))
-                if held_speech is not None and (turn.calls or not held_speech.approve(speech_text(public_text))):
+                if isinstance(continuing, _HeldSpeech):
+                    # The native tool proposal has passed schema and commit
+                    # checks. Only release the matching model-authored preface.
+                    if task_speech and not rejected_calls and public_text and continuing.approve(speech_text(public_text)):
+                        held_speech = continuing
+                    else:
+                        continuing.close()
+                    continuing = None
+                elif held_speech is not None and (turn.calls or not held_speech.approve(speech_text(public_text))):
                     discard_private_speech()
                 # Keep the model's tool round in history without treating its text as a user-facing reply.
                 yield NativeAssistantTurn("", turn.calls) if tool_preface else replace(turn, text=public_text)
@@ -1298,9 +1306,15 @@ class NativeTurnRuntime:
             while not approval.done() and not completion.done() and not cancel.is_set():
                 wait((approval, completion), timeout=.05, return_when=FIRST_COMPLETED)
             if not approval.done() or cancel.is_set():
-                held.close()
                 frames.close()
-                return (resolved_turn() if completion.done() and not cancel.is_set() else None), None
+                turn = resolved_turn() if completion.done() and not cancel.is_set() else None
+                if turn is not None and turn.calls and turn.text:
+                    # A task acknowledgement can finish before the public
+                    # reply is admitted. Retain its PCM until the caller
+                    # validates the complete native action and spoken text.
+                    return turn, held
+                held.close()
+                return turn, None
         released_pcm = False
         while not completion.done() and not cancel.is_set():
             try:

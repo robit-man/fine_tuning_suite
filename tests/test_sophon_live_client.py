@@ -17,6 +17,74 @@ from training_suite.sophon_runtime import NativeSpeechFrame, NativeToolResult
 from training_suite.sophon_vad import SpeechBoundary
 
 
+def test_model_backchannel_pauses_output_but_preserves_socket_generation():
+    from training_suite.sophon_duplex_policy import DuplexTurnGate
+    from training_suite.sophon_model_floor import RemoteTurnPolicy
+    from training_suite.sophon_vad import SophonVoiceBoundaries
+
+    async def exercise():
+        remote = RemoteTurnPolicy()
+        boundaries = SophonVoiceBoundaries.native_timing(DuplexTurnGate(remote, native_timing=True))
+        first, second, stopped = asyncio.Event(), asyncio.Event(), asyncio.Event()
+        controls = []
+
+        class Socket:
+            async def send(self, message):
+                if isinstance(message, bytes):
+                    return
+                event = json.loads(message)
+                controls.append(event["type"])
+                if event["type"] == "input.assess":
+                    remote.receive({"through_seq": event["through_seq"], "probabilities": {
+                        "finished": .01, "continuing": .01, "backchannel": .97, "waiting": .01}})
+
+        class Player:
+            returncode = None
+
+            def __init__(self):
+                self.stdin = self
+
+            def write(self, data):
+                (first if data == b"\1\0" else second).set()
+
+            async def drain(self):
+                pass
+
+            def kill(self):
+                self.returncode = -9
+                stopped.set()
+
+            async def wait(self):
+                await stopped.wait()
+                return self.returncode
+
+        async def player():
+            return Player()
+
+        duplex = _Duplex(Socket(), boundaries, player, lambda _: None, lambda _: None)
+        duplex.committed = duplex.requested = 1
+        duplex.pcm(OUTPUT_HEADER.pack(1, 0) + b"\1\0")
+        await asyncio.wait_for(first.wait(), 1)
+
+        async def microphone():
+            for i in range(28):
+                if i == 6:
+                    duplex.pcm(OUTPUT_HEADER.pack(1, 1) + b"\2\0")
+                    await asyncio.sleep(0)
+                    assert not second.is_set()
+                yield b"\0\x20" * 320 if i < 16 else bytes(INPUT_FRAME_BYTES)
+
+        try:
+            await duplex.feed(microphone())
+            await asyncio.wait_for(second.wait(), 1)
+            assert controls == ["input.assess", "input.discard_before"]
+            assert duplex.fence == 0 and duplex.playback[0] == 1
+        finally:
+            await duplex.abort_playback(1)
+
+    asyncio.run(exercise())
+
+
 @pytest.mark.parametrize("blocked_message", ["pcm", "speech_started"])
 def test_speech_detection_stops_the_local_player_while_websocket_send_is_blocked(blocked_message):
     async def exercise():

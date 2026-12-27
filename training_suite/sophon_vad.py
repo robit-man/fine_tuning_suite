@@ -77,7 +77,7 @@ class SileroSpeechProbability:
 
 @dataclass(frozen=True)
 class SpeechBoundary:
-    kind: Literal["speech_started", "speech_resumed", "draft", "commit"]
+    kind: Literal["speech_started", "speech_resumed", "draft", "commit", "interruption_pending", "backchannel"]
     detected_at_seq: int
     through_seq: int | None = None
 
@@ -110,6 +110,8 @@ class SophonVoiceBoundaries:
         self._noise = 0.003
         self.preroll_frames = 30 if probabilities is None else 24
         self._turn_gate = learned_turn_gate
+        self._playback_active = False
+        self.interruption_pending = False
         if type(min_draft_speech_ms) is not int or min_draft_speech_ms < 0:
             raise ValueError("minimum draft speech must be a nonnegative duration")
         self._start_ms = start_ms
@@ -140,6 +142,10 @@ class SophonVoiceBoundaries:
     def remote_turn_policy(self):
         scorer = getattr(self._turn_gate, "scorer", None)
         return scorer if callable(getattr(scorer, "take_request", None)) else None
+
+    def set_playback_active(self, active):
+        self._playback_active = active and self._probabilities is None and callable(
+            getattr(self._turn_gate, "backchannel", None))
 
     def record_playback(self, text):
         """Only delivered speech supplies context for the original turn question."""
@@ -193,10 +199,14 @@ class SophonVoiceBoundaries:
                         self._turn_gate.begin(seq)
                     if self._on_speech_state is not None:
                         self._on_speech_state(True)
-                    events.append(SpeechBoundary("speech_started", seq))
+                    self.interruption_pending = self._playback_active
+                    events.append(SpeechBoundary("interruption_pending" if self.interruption_pending else "speech_started", seq))
                 elif self._draft_boundary is not None:
                     self._draft_boundary = None
                     events.append(SpeechBoundary("speech_resumed", seq))
+                if self.interruption_pending and self._utterance_voiced_ms >= 1500:
+                    self.interruption_pending = False
+                    events.append(SpeechBoundary("speech_started", seq))
                 if self._speaking and self._turn_gate is not None:
                     self._turn_gate.observe(seq, 0, self._utterance_voiced_ms)
             elif probability < 0.35 or not self._speaking:
@@ -204,6 +214,22 @@ class SophonVoiceBoundaries:
                 if not self._speaking:
                     continue
                 self._silence_ms += self._frame_ms
+                if self.interruption_pending:
+                    # Preserve the active reply through a brief interruption.
+                    # Only a current acoustic decision may resume playback.
+                    last_speech = (self._last_speech_sample - 1) // _INPUT_SAMPLES
+                    self._turn_gate.observe(seq, self._silence_ms, self._utterance_voiced_ms)
+                    if self._turn_gate.backchannel(last_speech):
+                        self.interruption_pending = self._speaking = False
+                        self._silence_ms = self._utterance_voiced_ms = 0
+                        if self._on_speech_state is not None:
+                            self._on_speech_state(False)
+                        events.append(SpeechBoundary("backchannel", seq, last_speech))
+                        continue
+                    if not self._turn_gate.ready(last_speech) and self._silence_ms < 2000:
+                        continue
+                    self.interruption_pending = False
+                    events.append(SpeechBoundary("speech_started", seq))
                 if (self._draft_boundary is None and self._silence_ms >= self._draft_ms
                         and (self._utterance_voiced_ms >= self._min_draft_speech_ms
                              or self._silence_ms >= self._commit_ms)):

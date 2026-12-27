@@ -9,6 +9,7 @@ from training_suite.sophon_acoustic_session import AcousticTurnSession, INPUT_FR
 from training_suite.sophon_acoustic_websocket import AcousticWebSocketSession, INPUT_HEADER, PATH, serve_acoustic_websocket
 from training_suite.sophon_duplex_policy import DuplexTurnGate
 from training_suite.sophon_model_floor import RemoteTurnPolicy, probabilities, question
+from training_suite.sophon_vad import SophonVoiceBoundaries
 
 
 def test_native_floor_uses_the_original_option_order():
@@ -36,6 +37,27 @@ def test_remote_assessment_is_fenced_when_the_speaker_resumes():
     gate.observe(40, 0, 520)
     assert not gate.ready(39)
     assert not gate.inflight
+
+
+@pytest.mark.parametrize("backchannel", [True, False])
+def test_native_playback_only_resumes_on_a_current_backchannel(backchannel):
+    policy = RemoteTurnPolicy()
+    gate = DuplexTurnGate(policy, native_timing=True)
+    boundaries = SophonVoiceBoundaries.native_timing(gate)
+    boundaries.set_playback_active(True)
+    frames = [b"\0\x20" * 320] * 16 + [bytes(INPUT_FRAME_BYTES)] * 12
+    events = []
+    for seq, pcm in enumerate(frames):
+        events.extend(boundaries.feed(seq, pcm))
+        if request := policy.take_request():
+            policy.receive({"through_seq": request["through_seq"], "probabilities": {
+                "finished": 0.01 if backchannel else 0.97, "continuing": 0.01, "waiting": 0.01,
+                "backchannel": 0.97 if backchannel else 0.01}})
+    assert [e.kind for e in events] == (["interruption_pending", "backchannel"] if backchannel
+                                        else ["interruption_pending", "speech_started", "draft", "commit"])
+    assert events[-1].through_seq == 15
+    assert not boundaries.interruption_pending
+    assert not boundaries.has_pending_speech
 
 
 def test_native_assessment_runs_while_the_same_socket_receives_and_stages_audio():

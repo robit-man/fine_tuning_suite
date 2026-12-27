@@ -100,6 +100,8 @@ class _Duplex:
         self.requested = self.committed = self.fence = 0
         self.pcm_sequence = 0
         self.playback = None
+        self.playback_permitted = asyncio.Event()
+        self.playback_permitted.set()
         self.pending_reply = ""
         self.turn_media = iter(turn_media)
         self.attachment = next(self.turn_media, {})
@@ -135,6 +137,7 @@ class _Duplex:
         self.log({"type": "client.playback_opened", "generation": generation})
         try:
             if initial:
+                await self.playback_permitted.wait()
                 process.stdin.write(initial)
                 await process.stdin.drain()
             while not output_ended:
@@ -142,6 +145,7 @@ class _Duplex:
                 if frame is None:
                     output_ended = True
                 else:
+                    await self.playback_permitted.wait()
                     process.stdin.write(frame)
                     await process.stdin.drain()
             process.stdin.close()
@@ -272,13 +276,23 @@ class _Duplex:
                     self.log({"type": "client.input_expired", "seq": seq, "max_buffered_frames": limit})
                 expired = True
                 retained_from = seq
+            update_playback = getattr(self.boundaries, "set_playback_active", None)
+            if callable(update_playback):
+                update_playback(self.playback is not None and not expired)
+            was_paused = not self.playback_permitted.is_set()
             boundaries = self.boundaries.feed(seq, pcm)
+            pending = any(event.kind == "interruption_pending" for event in boundaries)
+            if pending:
+                self.playback_permitted.clear()
+                self.log({"type": "client.interruption_pending", "seq": seq})
             started = not expired and any(boundary.kind in {"speech_started", "speech_resumed"}
                                           for boundary in boundaries)
             if started:
                 generation = through_seq = None
             await self.send_pcm(seq, pcm, speech_started=started)
-            if started and any(boundary.kind == "speech_started" for boundary in boundaries):
+            if started or expired:
+                self.playback_permitted.set()
+            if pending or (started and not was_paused and any(boundary.kind == "speech_started" for boundary in boundaries)):
                 # Between periodic idle discards the server can hold more
                 # than one pre-roll. Keep the start of the current utterance
                 # aligned with the acoustic question without trimming resumes.
@@ -303,7 +317,12 @@ class _Duplex:
                 seq += 1
                 continue
             for boundary in boundaries:
-                if boundary.kind == "draft":
+                if boundary.kind == "backchannel":
+                    await self.control("input.discard_before", before_seq=seq + 1)
+                    retained_from = seq + 1
+                    self.playback_permitted.set()
+                    self.log({"type": "client.backchannel", "seq": seq})
+                elif boundary.kind == "draft":
                     level = self.reasoning() if self.reasoning is not None else None
                     choice = {"reasoning": level} if level not in (None, "auto") else {}
                     await self.control("input.speech_stopped", through_seq=boundary.through_seq, **choice,

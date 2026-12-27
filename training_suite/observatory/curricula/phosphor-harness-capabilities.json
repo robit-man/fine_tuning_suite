@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 89,
+  "revision": 90,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -612,11 +612,19 @@
     },
     {
       "id": "phosphor-native-duplex-alignment",
-      "status": "running",
+      "status": "done",
       "title": "Train native Phosphor 9B response and turn behavior on the same acoustic input",
       "estimate_minutes": 70,
       "workflows": ["phosphor-native-9b-duplex-fit"],
-      "note": "Use 4B and 32B only as references. Fit the 9B acoustic path using the live native system prompt, verified training tools, screened acknowledgments and original four-way turn supervision. Check both model-owned replies and actions and preserve separate media capability. /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-duplex-20261227.DVNcCc"
+      "note": "GPU1 released after 120 updates. The 9B projector selected update 90 with grouped validation ratio 0.81747 and mean loss 0.48733 against initial 0.50954. Prefix caching failed numerical verification and full forwards were used. Exported /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-duplex-20261227.DVNcCc/mmproj.gguf."
+    },
+    {
+      "id": "phosphor-9b-own-turn-and-reply",
+      "title": "Replay native Phosphor 9B turn assessment and speech on the same model",
+      "status": "running",
+      "estimate_minutes": 5,
+      "workflows": ["phosphor-native-9b-duplex-replay"],
+      "note": "Four untouched recordings through isolated microphone and speaker endpoints on GPU1. /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-speaker-20261227.yULwJ0"
     }
   ]
 }

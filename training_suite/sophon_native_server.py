@@ -293,12 +293,11 @@ def configure_scoped_cuda(memory_limit_mib: int) -> None:
     torch.cuda.set_per_process_memory_fraction(fraction, device=0)
 
 
-def load_native_acoustic_embedder(profile: dict, target_width: int):
+def load_native_acoustic_components(profile: dict, target_width: int):
     """Load the pinned microphone encoder and trained connector on the scoped CUDA device."""
     import torch
     from transformers import AutoFeatureExtractor
 
-    from training_suite.models.acoustic_input import qwen_pcm_embedder
     from training_suite.training.acoustic_projection import load_acoustic_connector
 
     connector = load_acoustic_connector(profile["connector"], device="cuda:0", dtype=torch.float32)
@@ -317,6 +316,13 @@ def load_native_acoustic_embedder(profile: dict, target_width: int):
             profile["donor_projector"], omni_source=str(profile["donor_config"]), dtype=torch.bfloat16, device="cuda:0",
         )
     extractor = AutoFeatureExtractor.from_pretrained(profile["donor_config"], local_files_only=True)
+    return extractor, encoder, connector, metadata
+
+
+def load_native_acoustic_embedder(profile: dict, target_width: int):
+    from training_suite.models.acoustic_input import qwen_pcm_embedder
+
+    extractor, encoder, connector, metadata = load_native_acoustic_components(profile, target_width)
     return qwen_pcm_embedder(extractor, encoder, connector), metadata
 
 
@@ -443,6 +449,24 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
         if result_bindings:
             metadata["tool_result_bindings"] = len(result_bindings)
 
+    assess_turn = None
+    if os.environ.get("PHOSPHOR_TEST_MODEL_FLOOR") == "prism":
+        from threading import Event
+        from training_suite.sophon_model_floor import ModelTurnPolicy
+
+        if not harness_settings or not getattr(backplane, "direct_acoustic_streaming", False):
+            raise ValueError("native Prism floor requires the direct acoustic backplane")
+
+        backplane.native_duplex = True
+        floor_embed = getattr(embed_pcm, "floor_embed", embed_pcm)
+
+        def assess_turn(pcm, *, previous_reply=""):
+            media = floor_embed(pcm, Event())
+            return backplane.native_floor(media, previous_reply=previous_reply)
+
+        ModelTurnPolicy(assess_turn).warmup(lambda **fields: print(json.dumps(fields), flush=True))
+        metadata["native_floor"] = "qwen4"
+
     warmed_prefix = None
     if cache_system_prefix and harness_settings is not None and getattr(backplane, "stable_native_prefix", False):
         import torch
@@ -470,7 +494,13 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
             direct, direct_tools, _ = backplane.direct_acoustic_prompt(prompt, visible, index)
             warmed_prefix = Qwen4SystemPrefixCache()
             with torch.inference_mode():
-                packed = backplane.pack(direct, tools=direct_tools, cache_system_prefix=True)
+                from training_suite.models.qwen4_audio_backplane import TURN_REASONING
+                token = TURN_REASONING.set("off") if getattr(backplane, "native_duplex", False) else None
+                try:
+                    packed = backplane.pack(direct, tools=direct_tools, cache_system_prefix=True)
+                finally:
+                    if token is not None:
+                        TURN_REASONING.reset(token)
                 metadata["native_warmed_prefix_tokens"] = backplane.warm_system_prefix(packed, warmed_prefix)
                 # The initial addressed-turn decision exposes a conversational
                 # control tool. Later native rounds have a distinct catalog.
@@ -509,7 +539,7 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
                 trace_input_pcm_dir=trace_input_pcm_dir,
             ))
             yield AcousticWebSocketSession(session, messages, accepts_current_image=accepts_current_image,
-                                           accepts_current_video=accepts_current_video)
+                                           accepts_current_video=accepts_current_video, assess_turn=assess_turn)
 
     return factory, {"architecture": backplane.signature.architecture, **metadata}
 

@@ -56,7 +56,7 @@ def scope_fit(args, workflow, wanted, floor, output):
         if fit.returncode == 0:
             values = dict(line.split("=", 1) for line in fit.stdout.splitlines() if "=" in line)
             return int(values["FIT_INDEX"]), values["FIT_UUID"], int(values["FIT_MIB"])
-        push(workflow, curriculum=CURRICULUM, stage=args.stage, status="waiting", kind="eval",
+        push(workflow, curriculum=CURRICULUM, stage=args.stage, status="waiting", kind=getattr(args, "kind", "eval"),
              log=f"Waiting for broker-compatible {floor} MiB scope. {fit.stderr.strip() or fit.stdout.strip()}")
         time.sleep(30)
 
@@ -88,7 +88,7 @@ def production_replay_queue(args, workflow):
             try:
                 fcntl.flock(queue, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
-                push(workflow, curriculum=CURRICULUM, stage=args.stage, status="waiting", kind="eval",
+                push(workflow, curriculum=CURRICULUM, stage=args.stage, status="waiting", kind=getattr(args, "kind", "eval"),
                      log="Waiting for the preceding qualification to release the production replay lane.")
                 time.sleep(15)
             else:
@@ -101,7 +101,7 @@ def production_replay_queue(args, workflow):
                     fcntl.flock(replay, fcntl.LOCK_EX | fcntl.LOCK_NB)
                     fcntl.flock(replay, fcntl.LOCK_UN)
                 except BlockingIOError:
-                    push(workflow, curriculum=CURRICULUM, stage=args.stage, status="waiting", kind="eval",
+                    push(workflow, curriculum=CURRICULUM, stage=args.stage, status="waiting", kind=getattr(args, "kind", "eval"),
                          log="Waiting for the active production replay and its audio routes to close.")
                     time.sleep(15)
                 else:
@@ -129,7 +129,7 @@ def _run_scoped(args, workflow, output, command, log, ready, *, wanted, floor, t
                     with socket.socket() as probe:
                         probe.bind(("127.0.0.1", port))
             except OSError:
-                push(workflow, curriculum=CURRICULUM, stage=args.stage, status="waiting", kind="eval",
+                push(workflow, curriculum=CURRICULUM, stage=args.stage, status="waiting", kind=getattr(args, "kind", "eval"),
                      log="Waiting for the preceding native production service to release its loopback ports.")
                 time.sleep(15)
             else:
@@ -146,7 +146,7 @@ def _run_scoped(args, workflow, output, command, log, ready, *, wanted, floor, t
                                       "stage": args.stage, "resources": resources, "title": title,
                                       "complete_on_total": False}))
         observe("attach", json.dumps({"id": workflow + "-worker", "workflow": workflow + "-worker",
-                                      "type": "process", "process": f"audio_bridge_training.*{output}/fit",
+                                      "type": "process", "process": f"{getattr(args, 'worker', 'audio_bridge_training')}.*{output}/fit",
                                       "kind": kind, "curriculum": CURRICULUM, "stage": args.stage,
                                       "title": "Native model loading, fitting and validation", "resources": resources}))
     else:

@@ -13,6 +13,9 @@ attach a single image or an ordered clip of JPEG or PNG frames. input.staged ret
 to release it, input.speech_started to interrupt, and playback.finished with
 generation once a completed response has played. The playback client discards
 queued audio for generations at or below a response.cancel fence.
+When session.ready advertises native_floor, input.assess requests a private
+turn decision for a buffered inclusive span. input.assessed returns its four
+probabilities and through_seq. It cannot commit a turn or trigger speech.
 When a caller no longer needs buffered input, input.discard_before with
 before_seq releases frames strictly before that sequence without resetting
 the stream. An uncommitted draft keeps its input until commit or interruption.
@@ -77,6 +80,7 @@ _TURN_REASONING = ("auto", "off", "low", "high", "xhigh")
 
 _CONTROLS = {
     "input.speech_started": None,
+    "input.assess": "through_seq",
     "input.speech_stopped": "through_seq",
     "input.discard_before": "before_seq",
     "input.commit": "generation",
@@ -92,6 +96,7 @@ class AcousticWebSocketSession:
     messages: Sequence[dict]
     accepts_current_image: bool = False
     accepts_current_video: bool = False
+    assess_turn: Callable | None = None
 
 
 SessionFactory = Callable[[], AbstractContextManager[AcousticWebSocketSession]]
@@ -143,6 +148,12 @@ def _control(message: str, *, accepts_current_image: bool, accepts_current_video
     expected = {"type"} if field is None else {"type", field}
     with_image = kind == "input.speech_stopped" and accepts_current_image and "image" in body
     with_video = kind == "input.speech_stopped" and accepts_current_video and "video" in body
+    if kind == "input.assess":
+        expected.update(("before_seq", "previous_reply"))
+        before = body.get("before_seq")
+        previous = body.get("previous_reply")
+        if type(before) is not int or not 0 <= before < 2**32 or not isinstance(previous, str) or len(previous) > 300:
+            raise _ProtocolError("invalid_control_value")
     if kind == "input.speech_stopped" and "reasoning" in body:
         if body["reasoning"] not in _TURN_REASONING:
             raise _ProtocolError("invalid_control_value")
@@ -165,6 +176,8 @@ def _control(message: str, *, accepts_current_image: bool, accepts_current_video
     lower, upper = (1, 2**64) if field == "generation" else (0, 2**32)
     if type(value) is not int or not lower <= value < upper:
         raise _ProtocolError("invalid_control_value")
+    if kind == "input.assess":
+        return kind, value, {"before_seq": before, "previous_reply": previous}
     if with_video:
         return kind, value, _decode_current_video(body["video"])
     return kind, value, _decode_current_image(body["image"]) if with_image else None
@@ -285,12 +298,23 @@ class _Connection:
         self.audio_generation = 0
         self.next_output_seq = 0
         self.terminal_generation = None
+        self.assess_turn = owned.assess_turn
+        self.assessment = None
 
     def _reply(self, event: dict) -> None:
         try:
             self.replies.put_nowait(event)
         except asyncio.QueueFull:
             raise _ProtocolError("control_backlog") from None
+
+    async def _assess(self, pcm, through_seq, previous_reply):
+        # A private native prefill with its own cache can run while the
+        # session continues receiving frames and generating a reply.
+        try:
+            result = await asyncio.to_thread(self.assess_turn, pcm, previous_reply=previous_reply)
+        except (RuntimeError, ValueError, OSError):
+            result = None
+        self._reply({"type": "input.assessed", "through_seq": through_seq, "probabilities": result})
 
     async def read(self) -> None:
         async for message in self.socket:
@@ -309,7 +333,16 @@ class _Connection:
 
             kind, value, media = _control(message, accepts_current_image=self.accepts_current_image,
                                           accepts_current_video=self.accepts_current_video)
-            if kind == "input.speech_started":
+            if kind == "input.assess":
+                if self.assess_turn is None or self.assessment is not None and not self.assessment.done():
+                    raise _ProtocolError("invalid_turn_assessment")
+                try:
+                    pcm = self.session.input_span(media["before_seq"], value)
+                except ValueError:
+                    self._reply({"type": "input.assessed", "through_seq": value, "probabilities": None})
+                else:
+                    self.assessment = asyncio.create_task(self._assess(pcm, value, media["previous_reply"]))
+            elif kind == "input.speech_started":
                 self.session.speech_started()
             elif kind == "input.speech_stopped":
                 try:
@@ -422,6 +455,7 @@ async def _handle(socket: ServerConnection, factory: SessionFactory, speech_vari
     stack = ExitStack()
     tasks = []
     cleanup = None
+    connection = None
 
     def open_session():
         return stack.enter_context(factory())
@@ -452,6 +486,8 @@ async def _handle(socket: ServerConnection, factory: SessionFactory, speech_vari
             ready["turn_timing_trace_id"] = trace_id
         if speech_variant is not None:
             ready["speech_variant"] = speech_variant
+        if application.assess_turn is not None:
+            ready["input"]["native_floor"] = True
         if application.accepts_current_image:
             ready["input"]["current_image"] = {
                 "mime_types": list(_IMAGE_FORMATS), "max_bytes": _MAX_IMAGE_BYTES, "max_pixels": _MAX_IMAGE_PIXELS,
@@ -485,6 +521,8 @@ async def _handle(socket: ServerConnection, factory: SessionFactory, speech_vari
         await socket.close(1011, "outbound timeout")
     finally:
         await stop_tasks()
+        if connection is not None and connection.assessment is not None:
+            await asyncio.gather(connection.assessment, return_exceptions=True)
         try:
             await asyncio.shield(close_application())
         finally:

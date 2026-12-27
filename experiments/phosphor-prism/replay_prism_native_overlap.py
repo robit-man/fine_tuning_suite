@@ -132,6 +132,7 @@ def main():
     parser.add_argument('--scope-mib', type=int, required=True)
     floor = parser.add_mutually_exclusive_group()
     floor.add_argument('--candidate-turn', type=Path)
+    floor.add_argument('--model-floor', action='store_true', help='Use the resident Prism backplane for both turn questions and replies')
     floor.add_argument('--original-floor', type=Path, help='Use the original 4B turn decision on the Prism client')
     parser.add_argument('--incremental-speech', action='store_true')
     parser.add_argument('--native-direct-stream', action='store_true')
@@ -153,6 +154,11 @@ def main():
     workspace = state / 'workspace'
     workspace.mkdir(mode=0o700)
     profile = json.loads(args.profile.read_text())
+    if args.model_floor:
+        profile["qwen4"].update(native_direct_stream=True, incremental_speech=True, stable_native_prefix=True)
+        # Plan the native expert placement within the new scope. The previous
+        # host count was for an additional 4B model which is absent here.
+        profile["qwen4"]["host_expert_layers"] = 0
     if args.incremental_speech or args.native_direct_stream or args.stable_native_prefix:
         profile['qwen4']['incremental_speech'] = True
     if args.native_direct_stream or args.stable_native_prefix:
@@ -199,6 +205,8 @@ def main():
            'HF_HUB_OFFLINE': '1', 'TRANSFORMERS_OFFLINE': '1',
            'PHOSPHOR_TRAINING_TRACE_DIR': str(root / 'training-trace'), 'PHOSPHOR_PERSONALITY_ROOT': str(root),
            'S220_SLOTS': '1', 'S220_KVC_WARM': '0', 'S220_AD_GRAPH': '0', 'S220_HIFT_GRAPH': '0', 'S220_PREP_WARM': '0'}
+    if args.model_floor:
+        env.update(PHOSPHOR_TEST_MODEL_FLOOR='prism', PHOSPHOR_NATIVE_DUPLEX_TIMING='1')
     model_env = {**env, 'OMP_NUM_THREADS': '4'}
     decoder_paths = ':'.join(str(path.resolve(strict=True)) for path in args.decoder_kernel_path)
     source, sink = 'prism_overlap_input', 'prism_overlap_output'
@@ -270,8 +278,10 @@ def main():
         stack.callback(stop, client)
         service = Service(client, stack.enter_context((args.out / 'client.log').open('w', buffering=1)))
         wait_for(lambda: (root / 'ready').exists(), client, 180 if native_floor else 90)
-        if native_floor and not any(row['event'] == 'duplex_turn_policy_ready' for row in service.events):
-            raise RuntimeError('Original 4B turn policy did not start on the Prism client')
+        if (native_floor or args.model_floor) and not any(
+                row['event'] == 'duplex_turn_policy_ready' and
+                (not args.model_floor or row.get('decision_model') == 'prism') for row in service.events):
+            raise RuntimeError('Requested native turn policy did not start on the Prism client')
         vad = SileroSpeechProbability(sources / 'sophon_realtime/e2e/config/silero_vad.onnx')
         panel = json.loads(args.panel.read_text())
         for index, case in enumerate(panel, 1):
@@ -312,6 +322,7 @@ def main():
                       'independent_processors': len(os.sched_getaffinity(0)),
                       'first_voice_ns': first_voice, 'last_voice_ns': final_voice, 'first_speaker_ns': first_sound,
                       'native_timing': phases, 'decodes': decodes,
+                      'floor_decisions': [r for r in rows if r['event'] == 'duplex_turn_assessed'],
                       'commits': [row for row in rows if row['event'] == 'input.committed'],
                       'tool_events': [row for row in rows if row['event'] in ('response.tool.call', 'tool.result')],
                       'terminal': [row for row in rows if row['event'] in ('response.done', 'response.cancel', 'client.playback_drained')]}

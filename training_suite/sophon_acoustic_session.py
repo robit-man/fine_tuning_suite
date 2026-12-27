@@ -169,6 +169,18 @@ class AcousticTurnSession:
             self._pcm.extend(pcm)
             self._next_seq = seq + 1
 
+    def input_span(self, start_seq: int, through_seq: int) -> bytes:
+        """Snapshot the same causal frames as the client's native turn question."""
+        with self._changed:
+            self._require_open()
+            if self._next_seq is None:
+                raise ValueError("no buffered input")
+            start = self._next_seq - len(self._pcm) // INPUT_FRAME_BYTES
+            if not start <= start_seq <= through_seq < self._next_seq:
+                raise ValueError("turn assessment is outside the current input span")
+            return bytes(self._pcm[(start_seq - start) * INPUT_FRAME_BYTES:
+                                   (through_seq + 1 - start) * INPUT_FRAME_BYTES])
+
     def discard_before(self, seq: int) -> bool:
         """Release caller-discarded frames without changing a staged turn or the wire sequence."""
         with self._changed:

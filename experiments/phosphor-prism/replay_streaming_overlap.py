@@ -148,6 +148,8 @@ def score(rows, capture, monitor):
             'playback_buffers': [r for r in rows if r['event'] == 'voice_playback_buffer'],
             'playback_refills': [r for r in rows if r['event'] == 'voice_playback_refill_requested'],
             'replies': [r.get('text') for r in rows if r['event'] == 'voice_reply_prepared'],
+            'progress': [r.get('text') for r in rows if r['event'] == 'voice_progress_prepared'],
+            'floor_decisions': [r for r in rows if r['event'] == 'duplex_turn_assessed'],
             'tool_calls': [r for r in rows if r['event'] in ('tool_dispatch', 'tool_dispatch_end')],
             'precommit_tool_calls': [r for r in rows if r['event'] == 'tool_dispatch' and
                                      r['observed_ns'] < commits.get(r.get('generation'), float('inf'))],
@@ -165,6 +167,7 @@ def main():
     parser.add_argument('--candidate-projector', type=Path)
     parser.add_argument('--candidate-turn', type=Path)
     parser.add_argument('--original-floor', type=Path, help='Run the original 4B turn question on the native capture clock')
+    parser.add_argument('--model-floor', action='store_true', help='Use the active 9B backplane for both native questions and replies')
     parser.add_argument('--candidate-turn-device', choices=('cpu', 'cuda'), default='cpu')
     parser.add_argument('--response-version', choices=('1', '2', '3', 'native'), default='1')
     admission = parser.add_mutually_exclusive_group()
@@ -180,6 +183,13 @@ def main():
     parser.add_argument('--harness-source', type=Path)
     parser.add_argument('--suite-source', type=Path)
     args = parser.parse_args()
+    if args.model_floor:
+        if args.original_floor or args.candidate_turn or not (args.suite_source and args.harness_source and args.candidate_projector):
+            parser.error('native model floor requires a pinned native model and no second detector')
+        if args.response_version != 'native' or not args.stream_private_direct:
+            parser.error('native model floor requires private direct speech')
+        os.environ.update(PHOSPHOR_TEST_MODEL_FLOOR='phosphor', PHOSPHOR_NATIVE_DUPLEX_TIMING='1',
+                          PHOSPHOR_TEST_THINKER_SLOTS='2')
     if args.original_floor:
         if args.candidate_turn or not (args.suite_source and args.harness_source and args.candidate_projector):
             parser.error('original floor requires explicit source and projector pins and no alternate turn model')
@@ -310,8 +320,10 @@ def main():
         service = Service(process, log)
         ready = service.wait(lambda rows: event(rows, 'voice_validation_ready'), 300)
         service.wait(lambda rows: event(rows, 'listening'), 60)
-        if args.original_floor and not event(service.events, 'duplex_turn_policy_ready'):
-            raise RuntimeError('Original 4B turn policy did not start')
+        if args.original_floor or args.model_floor:
+            policy = event(service.events, 'duplex_turn_policy_ready')
+            if not policy or (args.model_floor and policy.get('decision_model') != 'phosphor'):
+                raise RuntimeError('Requested native turn policy did not start')
         (args.out / 'ready').write_text(str(process.pid) + '\n')
         panel = json.loads(args.panel.read_text())
         for index, case in enumerate(panel):

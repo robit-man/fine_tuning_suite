@@ -409,6 +409,7 @@ class Qwen4AudioBackplane:
         if type(native_direct_stream) is not bool:
             raise ValueError("Qwen4 native direct streaming requires a boolean")
         self.direct_acoustic_streaming = native_direct_stream
+        self.native_duplex = False
         self.private_acoustic_prefix_approval = native_direct_stream
         self.direct_acoustic_system_prefix_cache = True
         if type(stable_native_prefix) is not bool:
@@ -702,6 +703,30 @@ class Qwen4AudioBackplane:
             finish("budget")
             return tokens, False
 
+    def native_floor(self, media, *, previous_reply=""):
+        """Use the resident Qwen4 acoustic trunk and a fresh, private turn-question cache."""
+        import torch
+        from training_suite.sophon_model_floor import LETTERS, probabilities, question
+
+        text, order = question(previous_reply)
+        reasoning = TURN_REASONING.set("off")
+        try:
+            with torch.inference_mode():
+                # The floor query has no visual attachment. Avoid touching
+                # the concurrent reply's current and retained visual state.
+                packed = Qwen4AudioBackplane.pack(self, [{"role": "user", "content": text}], media, audio_index=0)
+                logits = Qwen4AudioBackplane.prefill(self, packed).logits[0, -1].float()
+                scores = {}
+                for letter in LETTERS:
+                    choices = [ids[0] for spelling in (letter, " " + letter, "\n" + letter)
+                               if len(ids := self.tokenizer.tokenize_segment(spelling, allow_special=False)) == 1]
+                    if not choices:
+                        raise ValueError("Qwen4 lacks a native turn answer token")
+                    scores[letter] = float(logits[choices].max())
+                return probabilities(scores, order)
+        finally:
+            TURN_REASONING.reset(reasoning)
+
     def _conversation_assessment(self, messages, *, cancelled, media=None, deliberate=False, output_tokens=32):
         # The intent decision has a tiny text-only output space. Use the
         # resident backbone without consuming the main turn's reasoning budget.
@@ -829,7 +854,19 @@ class Qwen4AudioBackplane:
             CONTROL_GUIDANCE, CONTROL_TOOL, control_present,
         )
         from training_suite.sophon_runtime import _with_system_notice
-        prompt, index = _with_system_notice(history, audio_index, CONTROL_GUIDANCE)
+        if getattr(self, "native_duplex", False) and isinstance(history[audio_index]["content"], str):
+            from training_suite.sophon_speculative_response import NATIVE_ACOUSTIC_LIVE_PROMPT, DIRECT_AUDIO_RESPONSE_INSTRUCTION
+
+            prompt = list(history)
+            # Preserve the session's selected personality and delivery
+            # instructions, including the private device context.
+            prompt[0] = {**prompt[0], "content": NATIVE_ACOUSTIC_LIVE_PROMPT + "\n\n" + history[0]["content"]}
+            current = prompt[audio_index]
+            prompt[audio_index] = {**current, "content": "\n".join(filter(None, (
+                DIRECT_AUDIO_RESPONSE_INSTRUCTION, current["content"])))}
+            index = audio_index
+        else:
+            prompt, index = _with_system_notice(history, audio_index, CONTROL_GUIDANCE)
         definitions = list(tools)
         if not control_present(definitions):
             definitions.append(CONTROL_TOOL)
@@ -852,11 +889,19 @@ class Qwen4AudioBackplane:
             on_speech_prefix(text)
             published = text
 
-        turn = self.complete_turn(prompt, media=media, tools=definitions, audio_index=index,
-                                  max_new_tokens=max_new_tokens, cancelled=cancelled,
-                                  on_speech_prefix=prepare if on_speech_prefix is not None else None,
-                                  trace_decode=trace_decode, system_prefix_cache=system_prefix_cache,
-                                  refresh_conversation_prefix=True)
+        # The initial acoustic reply uses the trained speech template. Tool
+        # continuations retain the selected reasoning profile and receipts.
+        fast = getattr(self, "native_duplex", False) and TURN_REASONING.get() is None
+        token = TURN_REASONING.set("off") if fast else None
+        try:
+            turn = self.complete_turn(prompt, media=media, tools=definitions, audio_index=index,
+                                      max_new_tokens=max_new_tokens, cancelled=cancelled,
+                                      on_speech_prefix=prepare if on_speech_prefix is not None else None,
+                                      trace_decode=trace_decode, system_prefix_cache=system_prefix_cache,
+                                      refresh_conversation_prefix=True)
+        finally:
+            if token is not None:
+                TURN_REASONING.reset(token)
         if turn is None or cancelled.is_set():
             return None
         turn = resolve_disposition(validate_visible_turn(turn))

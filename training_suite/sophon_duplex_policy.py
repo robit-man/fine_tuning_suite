@@ -168,7 +168,7 @@ class DuplexTurnGate:
         self.native_timing = native_timing
         self.previous_reply = ''
         self.log = log or (lambda **_fields: None)
-        # The native teacher receives the complete buffered utterance. The
+        # The native model receives the complete buffered utterance. The
         # compact readout was trained against its original six-second window.
         self.frames = deque(maxlen=1500 if native_timing else WINDOW_FRAMES)
         self.epoch = 0
@@ -222,16 +222,9 @@ class DuplexTurnGate:
         previous_reply = self.previous_reply
         activity_id = f"duplex-{monotonic_ns()}"
 
-        def score():
-            started = monotonic()
-            try:
-                if self.native_timing:
-                    probabilities = self.scorer(pcm, previous_reply=previous_reply)
-                else:
-                    probabilities = self.scorer(pcm)
-            except (RuntimeError, ValueError, OSError) as error:
-                self.log(event="duplex_turn_assessment_failed", error_type=type(error).__name__)
-                probabilities = None
+        started = monotonic()
+
+        def finish(probabilities):
             elapsed = monotonic() - started
             self.results.put(TurnAssessment(epoch, seq, silence_ms, activity_id, probabilities, elapsed, delay))
             self.log(event="duplex_turn_assessed", activity_id=activity_id, phase="end",
@@ -245,6 +238,21 @@ class DuplexTurnGate:
 
         self.log(event="duplex_turn_assessment_started", activity_id=activity_id, phase="start", silence_ms=silence_ms,
                  check_ms=delay, received_pcm_bytes=len(pcm))
+        if callable(getattr(self.scorer, "submit", None)):
+            self.scorer.submit(self.start_seq, seq, previous_reply, finish)
+            return
+
+        def score():
+            try:
+                if self.native_timing:
+                    probabilities = self.scorer(pcm, previous_reply=previous_reply)
+                else:
+                    probabilities = self.scorer(pcm)
+            except (RuntimeError, ValueError, OSError) as error:
+                self.log(event="duplex_turn_assessment_failed", error_type=type(error).__name__)
+                probabilities = None
+            finish(probabilities)
+
         Thread(target=score, name="phosphor-learned-duplex", daemon=True).start()
 
     def ready(self, last_speech_seq):

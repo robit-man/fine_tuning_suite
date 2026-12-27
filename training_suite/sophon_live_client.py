@@ -86,6 +86,7 @@ class _Duplex:
         self.socket = socket
         self.reasoning = reasoning
         self.boundaries = boundaries
+        self.remote_turn = getattr(boundaries, "remote_turn_policy", None)
         self.open_player = open_player
         self.report = report
         self.log = log
@@ -220,7 +221,9 @@ class _Duplex:
             if self.trace_final_text and kind == "response.text.final" and generation > self.fence:
                 fields += ("text",)
             self.log({key: event[key] for key in fields if key in event})
-            if kind == "input.staged":
+            if kind == "input.assessed" and self.remote_turn is not None:
+                self.remote_turn.receive(event)
+            elif kind == "input.staged":
                 self.staged.put_nowait(event)
             elif kind == "input.committed":
                 if generation != self.requested or generation <= self.committed:
@@ -283,6 +286,11 @@ class _Duplex:
                 if before > retained_from:
                     await self.control("input.discard_before", before_seq=before)
                     retained_from = before
+            if self.remote_turn is not None and (request := self.remote_turn.take_request()) is not None:
+                if expired:
+                    self.remote_turn.receive({"through_seq": request["through_seq"]})
+                else:
+                    await self.control("input.assess", **request)
             if expired:
                 # Discard the entire interrupted input until the detector closes it.
                 # A trailing fragment cannot commit as a separate request.
@@ -352,6 +360,8 @@ async def run_live(
                 or any(reply[key].get("encoding") != "pcm_s16le" or reply[key].get("channels") != 1
                        for key in ("input", "output"))):
             raise RuntimeError("unexpected native acoustic wire format")
+        if getattr(boundaries, "remote_turn_policy", None) is not None and reply["input"].get("native_floor") is not True:
+            raise RuntimeError("Prism did not advertise its native turn question")
         if trace_id := reply.get("turn_timing_trace_id"):
             log({"type": "client.trace_session", "session": trace_id})
         if speech_variant is not None:

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 75,
+  "revision": 79,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -552,23 +552,31 @@
       "status": "done",
       "estimate_minutes": 9,
       "workflows": ["phosphor-egg-clarification-recovery"],
-      "note": "Published phosphor-harness 0.4.129 from aa75e1d with pinned suite f5f28d5. Anonymous latest and downloaded npm archive verified byte-for-byte SHA256 3fb60a9536e29171820d93867d0d85155ee629c686be946fdc9dd70a3b0d7abb. Both idle Eggs installed the same source, matched both patched hashes and reached listening with zero systemd restarts. First device 8192 context, 22 GPU layers, depleted swap. Second 4096 context, full GPU. 404 harness tests and 15 subtests plus 53 pinned suite tests passed. The first Egg still lacks the optional Neural Commits checkout. Actual speed remains unqualified."
+      "note": "Published phosphor-harness 0.4.129 from aa75e1d with pinned suite f5f28d5. Anonymous latest and downloaded npm archive verified byte-for-byte SHA256 3fb60a9536e29171820d93867d0d85155ee629c686be946fdc9dd70a3b0d7abb. Both idle Eggs installed the same source, matched both patched hashes and reached listening with zero systemd restarts. First device 8192 context, 22 GPU layers, depleted swap. Second 4096 context, full GPU. 404 harness tests and 15 subtests plus 53 pinned suite tests passed. The first Egg still lacks the optional Neural Commits checkout. Both reached full playback after startup. First PCM after commit was 159.039 and 54.295 seconds. Update timers confirmed 0.4.129 is current on both."
     },
     {
       "id": "sophon-native-prism-replay-measured",
       "title": "Verify the four native Prism recordings with the corrected tool and decoder clock",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 19,
       "workflows": ["phosphor-prism-native-4b-dual-prefix-measured"],
-      "note": "The replay collector now retains native action events separately from decoder timings. The fix was verified on both earlier generations and the real tool follow-up. Recheck all four recorded turns with the larger available GPU1 scope and the original 4B turn decision."
+      "note": "Full native Prism on GPU1 A100 with original Sophon 4B decisions and 32 host expert layers. All four turns drained. Last voiced frame to first non-silent speaker PCM took 29.291, 81.590, 37.299 and 19.996 seconds. Zero of four reached three seconds. All accepted requests began after speech. The shell inspection returned 48 logical processors, but the cloud explanation was inaccurate and the kernel and packing answers missed the questions. The initial prefix reused 5504 tokens and the tool continuation reused 5248. Receipts in /eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-4b-20261227.qhzkem."
     },
     {
       "id": "sophon-parallel-native-admission",
       "title": "Measure parallel native Phosphor admission and tool speech against the original 4B floor",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 8,
       "workflows": ["phosphor-4b-parallel-admission"],
-      "note": "Run the native acoustic response and evidence admission on two model slots. A model-chosen task preface requires a matching valid native call. Measure the four recorded inputs, the actual action and playback, timing and quality. Keep the prompt and action model-owned."
+      "note": "Two-slot Phosphor, original 4B floor, held V6 projector and original Talker on GPU1 A100. Four of four turns completed with all PCM submitted. Last voiced frame to first speaker PCM took 3.417, 5.563, 4.317 and 13.445 seconds. Commit to first PCM took 2.381, 4.966, 3.364 and 12.510 seconds. No precommit dispatch or playback refills. The model recovered its device inspection through a shell call and reported 48 processors. The last turn fell back to eight more requests and gave two sentences instead of one comment. Only cancelled drafts overlapped incoming speech. GPU1 released. /eval/fine-tuning-suite/phosphor-prism/receipts/duplex-parallel-admission-20261227.T1CL4w"
+    },
+    {
+      "id": "sophon-warm-parallel-native",
+      "title": "Measure both warmed native Phosphor prefixes with resumed speech and independent recognition",
+      "status": "running",
+      "estimate_minutes": 6,
+      "workflows": ["phosphor-4b-warm-parallel"],
+      "note": "Warm the two native prefixes before capture. Keep tool descriptions before changing dialogue and serialize independent recognition when a newer draft supersedes an active one. Run the same four recorded turns with the original 4B decision and Talker, recording first speech PCM, cache reuse, task evidence and cancelled drafts. /eval/fine-tuning-suite/phosphor-prism/receipts/duplex-warm-parallel-20261227.Hw5aEi"
     }
   ]
 }

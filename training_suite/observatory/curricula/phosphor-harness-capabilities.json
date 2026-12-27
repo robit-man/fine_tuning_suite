@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 69,
+  "revision": 70,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -533,10 +533,18 @@
     {
       "id": "sophon-native-prism-replay-retry",
       "title": "Measure full native Prism with original Sophon 4B turn decisions and separate conversation and tool prefixes",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 25,
       "workflows": ["phosphor-prism-native-4b-dual-prefix-retry"],
-      "note": "The pinned full BF16 Qwen4 and original Talker share GPU1 with the native 4B turn model. Verify conversational and tool follow-up token reuse, first speaker PCM and playback completion. The offline pinned codec replay matched 5504 conversational and 5248 task prefix tokens. The replay parent now validates the tools from the same pinned harness as the service."
+      "note": "The original 4B and native Prism completed the first utterance with 5504 reused prefix tokens. First token took 6.144 seconds from prefill, first backend nonzero PCM 35.816 seconds from commit and first monitored PCM 36.272 seconds from last voice. Playback drained, but the collector waited for cancelled uncommitted drafts and skipped three remaining cases. The decoder was loaded at suite 084d052 and harness bdd0699. The client subsequently loaded the pre-roll changes from b0f55f1 and 98d05b9. GPU1 released. /eval/fine-tuning-suite/phosphor-prism/receipts/prism-native-4b-20261227.zcoBGu"
+    },
+    {
+      "id": "sophon-native-prism-replay-committed",
+      "title": "Measure committed Prism playback and actual native tool follow-up",
+      "status": "running",
+      "estimate_minutes": 25,
+      "workflows": ["phosphor-prism-native-4b-dual-prefix-committed"],
+      "note": "The pinned full BF16 Qwen4 and original Talker share GPU1 with the native 4B turn model. Verify conversational and tool follow-up token reuse, first speaker PCM and playback completion. The offline pinned codec replay matched 5504 conversational and 5248 task prefix tokens. The collector waits only for committed playback, with native timing traces for each recording."
     }
   ]
 }

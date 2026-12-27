@@ -1038,6 +1038,45 @@ def test_completed_task_speech_repair_keeps_original_native_receipt():
     assert events[-2:] == [NativeAssistantTurn("The field reads north.", ()), NativeSpeechFrame(b"\x02\x00")]
 
 
+@pytest.mark.parametrize("address", ["ambiguous", "elsewhere"])
+def test_unsupported_silence_asks_the_model_for_clarification(address):
+    pytest.importorskip("sophon_harness.conversation_recovery")
+    from sophon_harness.conversation_recovery import CONTROL_NAME
+
+    media = SimpleNamespace(user_text="Can you check that?", admission_pcm=bytes(640))
+    question = "Which item did you want me to check?"
+    attempts = []
+
+    class Backplane:
+        prefer_acoustic_conversation_intent = True
+
+        def classify_conversation_audio(self, *_args, **_options):
+            return "uncertain"
+
+        def classify_address_evidence(self, *_args, **_options):
+            return address
+
+        def complete_turn(self, messages, *, tools, **_options):
+            attempts.append(tools)
+            if len(attempts) == 1:
+                return NativeAssistantTurn("", (NativeToolCall("silence", CONTROL_NAME, {"action": "ignore"}),))
+            assert all(entry["function"]["name"] != CONTROL_NAME for entry in tools)
+            assert "no evidence of another addressee" in messages[0]["content"]
+            return NativeAssistantTurn("", (), disposition="ignored")
+
+        def clarify_unresolved_address(self, messages, *, media, cancelled):
+            assert address == "ambiguous" and not cancelled.is_set()
+            assert media.user_text in messages[-1]["content"]
+            return question
+
+    turns = list(NativeTurnRuntime(Backplane()).run_committed_turn(
+        [{"role": "user", "content": media.user_text}], media=media, speak=False, conversation_disposition=True))
+    if address == "elsewhere":
+        assert len(attempts) == 1 and turns == [NativeAssistantTurn("", (), disposition="ignored")]
+    else:
+        assert len(attempts) == 3 and turns == [NativeAssistantTurn(question, (), disposition="clarification")]
+
+
 def test_uncertain_addressee_cannot_be_silenced_without_positive_evidence():
     pytest.importorskip("sophon_harness.conversation_recovery")
     from sophon_harness.conversation_recovery import CONTROL_NAME

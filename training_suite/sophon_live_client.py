@@ -275,6 +275,14 @@ class _Duplex:
             if started:
                 generation = through_seq = None
             await self.send_pcm(seq, pcm, speech_started=started)
+            if started and any(boundary.kind == "speech_started" for boundary in boundaries):
+                # Between periodic idle discards the server can hold more
+                # than one pre-roll. Keep the start of the current utterance
+                # aligned with the acoustic question without trimming resumes.
+                before = seq + 1 - preroll
+                if before > retained_from:
+                    await self.control("input.discard_before", before_seq=before)
+                    retained_from = before
             if expired:
                 # Discard the entire interrupted input until the detector closes it.
                 # A trailing fragment cannot commit as a separate request.

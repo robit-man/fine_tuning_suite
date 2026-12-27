@@ -168,7 +168,9 @@ class DuplexTurnGate:
         self.native_timing = native_timing
         self.previous_reply = ''
         self.log = log or (lambda **_fields: None)
-        self.frames = deque(maxlen=WINDOW_FRAMES)
+        # The native teacher receives the complete buffered utterance. The
+        # compact readout was trained against its original six-second window.
+        self.frames = deque(maxlen=1500 if native_timing else WINDOW_FRAMES)
         self.epoch = 0
         self.start_seq = 0
         self.last_checked = -1000

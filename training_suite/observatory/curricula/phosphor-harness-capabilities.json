@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 81,
+  "revision": 82,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -581,10 +581,10 @@
     {
       "id": "sophon-grounded-parallel-native",
       "title": "Verify Phosphor acoustic response with simultaneous grounded task admission and warmed prefixes",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 6,
       "workflows": ["phosphor-4b-grounded-parallel"],
-      "note": "Use the recognized words alongside the same acoustic input and full native tool menu. Run the two warmed slots with the original 4B decision and Talker. If the proposed speech conflicts with its admission decision, retain it privately for review. Measure four recorded turns including actual device inspection and first speaker PCM. /eval/fine-tuning-suite/phosphor-prism/receipts/duplex-grounded-parallel-20261227.qDJDaE"
+      "note": "Grounded Phosphor with two warmed slots on GPU1 A100. All four turns completed with full PCM, no playback refills and zero precommit calls. From the last voiced frame to first monitored PCM, 3.581, 12.708, 2.978 and 7.014 seconds. Commit to first PCM took 2.531, 12.030, 1.947 and 6.192 seconds. One of four reached the target. The model corrected a rejected shell intent and verified 48 processors. The kernel and painted-box requests received relevant answers. The accepted requests all started after commit and the last voiced frame. GPU1 released. /eval/fine-tuning-suite/phosphor-prism/receipts/duplex-grounded-parallel-20261227.qDJDaE"
     }
   ]
 }

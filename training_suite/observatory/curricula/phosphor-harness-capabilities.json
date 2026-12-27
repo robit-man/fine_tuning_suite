@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 65,
+  "revision": 66,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -501,10 +501,18 @@
     {
       "id": "sophon-warm-direct-replay",
       "title": "Measure warmed Sophon turn decisions and parallel Phosphor speech",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 8,
       "workflows": ["phosphor-4b-direct-parallel"],
-      "note": "The original 4B turn question runs three warmups and receives prior delivered replies. Direct native speech and independent recognition run in parallel. Compare four paced inputs using 200 ms playback buffering."
+      "note": "All four turns produced complete PCM, with zero refills and zero precommit tools. First non-silent speaker PCM after last voice was 1.245, 1.709, 1.778 and 1.620 seconds. The model declined the local device request without using tools, misidentified the kernel and missed the conversational request. The pre-end requests belonged to cancelled drafts. No promotion. GPU1 released. /eval/fine-tuning-suite/phosphor-prism/receipts/duplex-warm-direct-20261227.dKWXWD"
+    },
+    {
+      "id": "sophon-warm-grounded-replay",
+      "title": "Evaluate native Phosphor speech with the original warmed turn model and current tool evidence",
+      "status": "running",
+      "estimate_minutes": 8,
+      "workflows": ["phosphor-4b-native-grounded"],
+      "note": "Restore recognition evidence and live native task speech guidance in the first acoustic request. Verify actual tool dispatch, grounded answers, final playback and first audio from the last voiced frame."
     }
   ]
 }

@@ -18,6 +18,20 @@ from training_suite.sophon_runtime import NativeSpeechFrame
 from training_suite.sophon_vad import SpeechBoundary
 
 
+def test_prism_replay_only_waits_for_committed_playback(monkeypatch):
+    probes = Path(__file__).resolve().parents[1] / "experiments/phosphor-prism"
+    monkeypatch.syspath_prepend(str(probes))
+    replay = importlib.import_module("replay_prism_native_overlap")
+    rows = [{"event": event, "generation": generation, "observed_ns": 0} for event, generation in [
+        ("input.staged", 1), ("client.speech_detected", None), ("input.staged", 2),
+        ("input.committed", 2), ("client.first_pcm_received", 2), ("response.done", 2),
+        ("client.playback_drained", 2),
+    ]]
+    rows[5]["status"] = "ok"
+    assert replay.settled(rows[:-1]) is None
+    assert replay.settled(rows) is rows[-1]
+
+
 @pytest.mark.parametrize("first_turn_fails", [False, True])
 def test_native_duplex_replay_truncates_the_old_playback_and_acks_the_new_turn(tmp_path, monkeypatch, first_turn_fails):
     probes = Path(__file__).resolve().parents[1] / "experiments/sophon-omni-native"

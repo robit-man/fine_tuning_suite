@@ -70,9 +70,11 @@ def settled(rows):
     committed = False
     for row in rows:
         kind, generation = row['event'], row.get('generation')
-        if kind in ('input.staged', 'input.committed'):
+        if kind == 'input.committed':
+            # A new speech onset drops private drafts without a response.cancel
+            # event. Only committed generations require playback or cancellation.
             active.add(generation)
-            committed |= kind == 'input.committed'
+            committed = True
         elif kind == 'client.first_pcm_received':
             pcm.add(generation)
         elif kind in ('response.cancel', 'client.playback_drained', 'client.playback_aborted', 'playback.acknowledged'):
@@ -100,7 +102,26 @@ def last_voiced(path, monitor, vad):
             probabilities = detector(pcm)
             if probabilities and max(probabilities) >= .5:
                 spoken.append(block['read_ns'])
-    return (spoken[0], spoken[-1]) if spoken else (None, None)
+    return spoken
+
+
+def native_turn_trace(path, rows, voiced):
+    """Join the backend's native clock to the actual recorded input frames."""
+    generations = {r['generation'] for r in rows if r['event'] == 'input.staged'}
+    phases, decodes = [], []
+    for line in path.read_text(errors='replace').splitlines():
+        if not line.startswith('{'):
+            continue
+        event = json.loads(line)
+        if event.get('generation') not in generations:
+            continue
+        if event.get('type') == 'trace.turn.timing':
+            phases.append(event)
+        elif event.get('type') == 'trace.turn.decode':
+            start, end = event['prefill_started_ns'], event['decode_finished_ns']
+            decodes.append({**event, 'before_last_voiced_frame': bool(voiced and start < voiced[-1]),
+                            'voiced_frames_during_request': sum(start <= t <= end for t in voiced)})
+    return phases, decodes
 
 
 def main():
@@ -273,7 +294,8 @@ def main():
                     except TimeoutError as exc:
                         error = str(exc)
                     time.sleep(.3)
-            first_voice, final_voice = last_voiced(directory / 'input.wav', capture, vad)
+            voiced = last_voiced(directory / 'input.wav', capture, vad)
+            first_voice, final_voice = (voiced[0], voiced[-1]) if voiced else (None, None)
             first_sound = next((block['read_ns'] for block in monitor.blocks if block['peak'] >= AUDIBLE_PEAK
                                 and first_voice is not None and block['read_ns'] >= first_voice), None)
             rows = service.events[start:]
@@ -283,10 +305,13 @@ def main():
                     stream.seek(trace_offset)
                     transcript_rows = [json.loads(line) for line in stream]
             replies = [row['text'] for row in transcript_rows if row['kind'] == 'reply']
+            phases, decodes = native_turn_trace(model_log, rows, voiced)
             result = {'case': case, 'scope': 'Production Prism client, virtual PipeWire/PulseAudio microphone and speaker, actual captured PCM and monitor clock',
                       'first_speaker_after_speech_s': (first_sound - final_voice) / 1e9 if first_sound is not None and final_voice is not None else None,
                       'speaker_audible': first_sound is not None, 'error': error, 'replies': replies,
                       'independent_processors': len(os.sched_getaffinity(0)),
+                      'first_voice_ns': first_voice, 'last_voice_ns': final_voice, 'first_speaker_ns': first_sound,
+                      'native_timing': phases, 'decodes': decodes,
                       'commits': [row for row in rows if row['event'] == 'input.committed'],
                       'tool_events': [row for row in rows if row['event'] in ('response.tool.call', 'tool.result')],
                       'terminal': [row for row in rows if row['event'] in ('response.done', 'response.cancel', 'client.playback_drained')]}

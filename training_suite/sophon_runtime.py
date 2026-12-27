@@ -988,6 +988,8 @@ class NativeTurnRuntime:
                     if getattr(media, "speculative_reply_verified", False):
                         return direct
                     verify = getattr(self.backplane, "review_direct_acoustic_reply", None)
+                    if callable(verify) and prepare_private_speech is not None:
+                        prepare_private_speech(direct.text)
                     verdict = (verify(caller, direct.text, definitions, media=media, cancelled=cancel)
                                if callable(verify) else "review" if capability_review else "accept")
                     if verdict == "task" and definitions:
@@ -1145,6 +1147,11 @@ class NativeTurnRuntime:
                                        or (bool(turn.calls) and bool(recent_room_speech)))
                     accepted = not review_required
                     if not accepted:
+                        # The completed-task reviewer may accept, replace or
+                        # reject this reply. Render privately during review,
+                        # retaining only PCM for the approved final text.
+                        if (continued_task and not copied and not turn.calls and prepare_private_speech is not None):
+                            prepare_private_speech(public_text)
                         draft = {"speech": public_text, "actions": [call.as_message_call() for call in turn.calls]}
                         audio_review = callable(classify_audio) and (not caller or (text_intent == "ignore" and intent != "ignore"))
                         review = assess(draft, acoustic=audio_review)
@@ -1181,6 +1188,8 @@ class NativeTurnRuntime:
                         reason = ("copied conversational draft" if copied else
                                   "response did not establish completion using available capabilities"
                                   if capability_review and not turn.calls else "unresolved conversational intent")
+            if discard_private_speech is not None:
+                discard_private_speech()
             logger.warning("Native conversation retry %d: %s", attempt + 1, reason)
             if attempt == 2:
                 raise NativeAssistantFormatError(reason)

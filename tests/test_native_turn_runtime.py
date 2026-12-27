@@ -997,6 +997,7 @@ def test_completed_task_speech_repair_keeps_original_native_receipt():
 
     media = SimpleNamespace(user_text="Read the field from the device.", admission_pcm=bytes(640))
     actions = []
+    rendered = Event()
 
     class Backplane:
         prefer_acoustic_conversation_intent = True
@@ -1008,6 +1009,7 @@ def test_completed_task_speech_repair_keeps_original_native_receipt():
         def review_completed_task(self, messages, **_options):
             evidence = json.loads(messages[-1]["content"])
             assert evidence["current_task_receipts"][0]["result"]["field"] == "north"
+            assert rendered.wait(2), "the unreviewed speech should be prepared privately"
             return "repair", "The field reads north."
 
         def complete_turn(self, messages, **_options):
@@ -1020,11 +1022,20 @@ def test_completed_task_speech_repair_keeps_original_native_receipt():
         return NativeToolResult(call, "ok", {"field": "north"})
 
     definitions = [{"type": "function", "function": {"name": "inspect", "parameters": {"type": "object"}}}]
-    events = list(NativeTurnRuntime(Backplane(), None).run_committed_turn(
+    class Speech:
+        def frames(self, text, _language, *, cancelled):
+            if text == "The field reads south.":
+                rendered.set()
+                yield b"\x01\x00"
+            else:
+                assert text == "The field reads north."
+                yield b"\x02\x00"
+
+    events = list(NativeTurnRuntime(Backplane(), Speech()).run_committed_turn(
         [{"role": "user", "content": media.user_text}], media=media, tools=definitions,
-        dispatch=dispatch, speak=False, conversation_disposition=True))
+        dispatch=dispatch, conversation_disposition=True))
     assert actions == ["inspect"]
-    assert events[-1] == NativeAssistantTurn("The field reads north.", ())
+    assert events[-2:] == [NativeAssistantTurn("The field reads north.", ()), NativeSpeechFrame(b"\x02\x00")]
 
 
 def test_uncertain_addressee_cannot_be_silenced_without_positive_evidence():

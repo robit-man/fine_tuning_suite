@@ -19,6 +19,7 @@ from torch.nn import functional as F
 from plan_prism_native_scope import plan
 from training_suite.models.acoustic_input import encode_qwen_waveform
 from training_suite.models.qwen4_audio_backplane import TURN_REASONING
+from training_suite.models.qwen4_tool_adapter import adapter_parameters
 from training_suite.sophon_model_floor import LETTERS, LABELS, question
 from training_suite.sophon_native_server import (
     _load_backplane, configure_scoped_cuda, load_native_acoustic_components, read_profile,
@@ -74,12 +75,24 @@ def floor_loss(backplane, row, logits, labels):
 def fit(args, profile, rows, cycle):
     configure_scoped_cuda(args.cuda_memory_limit_mib)
     profile["qwen4"]["host_expert_layers"] = 0
-    size = plan(profile, args.cuda_memory_limit_mib, 12500)
+    size = plan(profile, args.cuda_memory_limit_mib, 6800)
     if not size["host_expert_layers"]:
         profile["qwen4"].update(host_expert_cpu_threads=0, host_expert_cpu_prefill=False)
     backplane, metadata = _load_backplane(profile, None)
     backplane.native_duplex = True
     backplane.model.requires_grad_(False).eval()
+    backplane.model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
+    targets = metadata["native_attention_adapter_targets"]
+    layers = {name: backplane.model.get_submodule(name) for name in targets}
+    attention = adapter_parameters(layers)
+    for param in attention.values():
+        param.requires_grad_(True)
+    from safetensors import safe_open
+    from safetensors.torch import save_file
+    with safe_open(profile["qwen4"]["adapter"]["path"], framework="pt", device="cpu") as source:
+        adapter_metadata = source.metadata()
+        if set(attention) != set(source.keys()):
+            raise ValueError("incomplete native attention adapter")
     extractor, tower, connector, donor = load_native_acoustic_components(profile, backplane.signature.hidden_width)
     connector.requires_grad_(True)
     parameter = next(connector.parameters())
@@ -107,13 +120,15 @@ def fit(args, profile, rows, cycle):
         return cache[key].to(device=parameter.device, dtype=parameter.dtype)
 
     def loss(row):
+        backplane.model.train(torch.is_grad_enabled())
         messages, tools, target = native_example(backplane, row, profile["system_prompt"])
         span = connector(features(row)[None])
         packed = backplane.pack(messages, span, tools=tools, audio_index=len(messages) - 1, response=target)
         labels = packed.labels[0, 1:]
         positions = labels.ne(-100).nonzero(as_tuple=True)[0]
-        logits = backplane.model(inputs_embeds=packed.inputs_embeds, ple_input_ids=packed.input_ids,
-                                logits_to_keep=positions, use_cache=False).logits[0].float()
+        with torch.inference_mode(not torch.is_grad_enabled()):
+            logits = backplane.model(inputs_embeds=packed.inputs_embeds, ple_input_ids=packed.input_ids,
+                                    logits_to_keep=positions, use_cache=False).logits[0].float()
         labels = labels[positions]
         if row["objective"] == "native_floor_decision":
             return floor_loss(backplane, row, logits, labels)
@@ -132,11 +147,19 @@ def fit(args, profile, rows, cycle):
                                           elapsed_s=time.monotonic() - started)) + "\n")
         return {key: mean(values) for key, values in groups.items()}
 
+    def save_selected(event):
+        checkpoint = args.out / "best"
+        save_bridge_checkpoint(checkpoint, connector, manifest=event)
+        save_file({key: value.detach().cpu() for key, value in attention.items()},
+                  checkpoint / "attention.safetensors",
+                  metadata={**adapter_metadata, "checkpoint_update": str(event["step"])})
+
     initial = validate(0)
     best, best_step = 1., 0
-    save_bridge_checkpoint(args.out / "best", connector, manifest={"step": 0, "validation": initial})
+    save_selected({"step": 0, "validation": initial})
     started = time.monotonic()
-    optimizer = torch.optim.AdamW(connector.parameters(), lr=3e-6)
+    optimizer = torch.optim.AdamW([{"params": connector.parameters(), "lr": 3e-6},
+                                  {"params": list(attention.values()), "lr": 1e-6}])
     with (args.out / "progress.jsonl").open("x", buffering=1) as log:
         for step, index in enumerate(order, 1):
             optimizer.zero_grad(set_to_none=True)
@@ -145,9 +168,10 @@ def fit(args, profile, rows, cycle):
             if not value.isfinite():
                 raise ValueError("nonfinite native loss")
             value.backward()
-            norm = torch.nn.utils.clip_grad_norm_(connector.parameters(), 1., error_if_nonfinite=True)
-            if not norm:
-                raise ValueError("no gradient reached the native connector")
+            for parameters in (connector.parameters(), attention.values()):
+                norm = torch.nn.utils.clip_grad_norm_(parameters, 1., error_if_nonfinite=True)
+                if not norm:
+                    raise ValueError("a native training target received no gradient")
             optimizer.step()
             event = dict(step=step, training_loss=float(value.detach()), group=_sampling_group(row), id=row["id"],
                          elapsed_seconds=time.monotonic() - started)
@@ -157,10 +181,11 @@ def fit(args, profile, rows, cycle):
                 event.update(validation=results, selection_score=score)
                 if score < best:
                     best, best_step = score, step
-                    save_bridge_checkpoint(args.out / "best", connector, manifest=event)
+                    save_selected(event)
             log.write(json.dumps(event) + "\n")
     return dict(best_step=best_step, selection_score=best, initial=initial, validation_rows=len(validation),
-                size=size, runtime=metadata, donor=donor, unique_audio=len(cache))
+                size=size, runtime=metadata, donor=donor, unique_audio=len(cache),
+                attention_parameters=sum(p.numel() for p in attention.values()))
 
 
 def main():

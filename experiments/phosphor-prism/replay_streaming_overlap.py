@@ -165,6 +165,7 @@ def main():
     parser.add_argument('--context', type=int, default=8192)
     parser.add_argument('--talker-memory-mib', type=int, required=True)
     parser.add_argument('--candidate-projector', type=Path)
+    parser.add_argument('--candidate-attention', type=Path)
     parser.add_argument('--candidate-turn', type=Path)
     parser.add_argument('--original-floor', type=Path, help='Run the original 4B turn question on the native capture clock')
     parser.add_argument('--model-floor', action='store_true', help='Use the active 9B backplane for both native questions and replies')
@@ -183,6 +184,8 @@ def main():
     parser.add_argument('--harness-source', type=Path)
     parser.add_argument('--suite-source', type=Path)
     args = parser.parse_args()
+    if args.candidate_attention and not args.model_floor:
+        parser.error('native attention requires the corresponding model and projector')
     if args.model_floor:
         if args.original_floor or args.candidate_turn or not (args.suite_source and args.harness_source and args.candidate_projector):
             parser.error('native model floor requires a pinned native model and no second detector')
@@ -199,6 +202,10 @@ def main():
                   'gpu': args.gpu, 'context': args.context, 'talker_memory_mib': args.talker_memory_mib,
                   'cpu_affinity_count': len(os.sched_getaffinity(0)), 'cpu_count': os.cpu_count(),
                   'omp_num_threads': os.environ.get('OMP_NUM_THREADS'), 'arguments': vars(args)}
+    if args.candidate_attention:
+        from qualify_native_acoustic_checkpoint import digest
+        provenance['attention_sha256'] = digest(args.candidate_attention)
+        provenance['projector_sha256'] = digest(args.candidate_projector)
     for name, source in (('harness', args.harness_source), ('suite', args.suite_source)):
         if source is not None:
             provenance[name + '_commit'] = subprocess.check_output(['git', '-C', str(source), 'rev-parse', 'HEAD'], text=True).strip()
@@ -262,6 +269,8 @@ def main():
             (weights / 'backplane/model-q4_k_m.gguf').symlink_to(original_weights / 'backplane/model-q4_k_m.gguf')
             projector = args.candidate_projector or original_weights / 'backplane/mmproj-bf16.gguf'
             (weights / 'backplane/mmproj-bf16.gguf').symlink_to(projector.resolve())
+            if args.candidate_attention:
+                (weights / 'backplane/attention.gguf').symlink_to(args.candidate_attention.resolve(strict=True))
             if args.candidate_turn:
                 os.environ['PHOSPHOR_DUPLEX_TEST_DEVICE'] = args.candidate_turn_device
                 component_root = original_weights / 'voice-components'

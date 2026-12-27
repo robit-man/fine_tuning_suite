@@ -41,10 +41,18 @@ def attention_output_targets(model, depth: int) -> list[str]:
     return [f"model.layers.{i}.{output_layers[layers[i]]}" for i in range(len(layers) - depth, len(layers))]
 
 
-def install_adapter(model, depth: int, rank: int, alpha: float) -> dict[str, Qwen4LowRankLinear]:
+def install_adapter(model, depth: int, rank: int, alpha: float, *, full_attention_only=False) -> dict[str, Qwen4LowRankLinear]:
     if type(rank) is not int or not 0 < rank <= 256 or not 0 < alpha <= 512:
         raise ValueError("invalid Qwen4 low-rank adapter scale")
-    targets = attention_output_targets(model, depth)
+    if full_attention_only:
+        # Qwen3.5 linear attention uses an additional value-head permutation
+        # in GGUF. Only full attention outputs have identical tensor layouts.
+        indices = [i for i, kind in enumerate(model.config.layer_types) if kind == "full_attention"]
+        if not 0 < depth <= len(indices):
+            raise ValueError("invalid full attention adapter depth")
+        targets = [f"model.layers.{i}.self_attn.o_proj" for i in indices[-depth:]]
+    else:
+        targets = attention_output_targets(model, depth)
     originals = {name: model.get_submodule(name) for name in targets}
     if any(type(layer) is not nn.Linear or layer.weight.requires_grad for layer in originals.values()):
         raise ValueError("the Qwen4 adapter requires the original frozen linear outputs")

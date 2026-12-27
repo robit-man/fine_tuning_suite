@@ -201,6 +201,8 @@ def component_worker(config_path):
                "--mmproj", config["projector"], *placement,
                "--fit", "off", "--flash-attn", "on", "--ctx-size", "8192", "--cache-type-k", "q8_0", "--cache-type-v", "q8_0",
                "--parallel", "1", "--batch-size", "1024", "--ubatch-size", "256", "--alias", "phosphor", "--no-webui"]
+    if config.get("attention"):
+        command.extend(["--lora", config["attention"]])
     with (output / "server.log").open("x") as stream:
         environment = {**os.environ, "CUDA_VISIBLE_DEVICES": ""} if device == "cpu" else None
         server = subprocess.Popen(command, stdout=stream, stderr=subprocess.STDOUT, env=environment)

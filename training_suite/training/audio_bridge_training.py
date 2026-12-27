@@ -88,8 +88,13 @@ class AudioBridgeTrainingConfig:
     sample_cycle: tuple[str, ...] = ()
     balanced_validation: bool = False
     native_live_prompt: bool = False
+    native_attention_rank: int = 0
 
     def __post_init__(self) -> None:
+        if self.native_attention_rank and (
+            not 1 <= self.native_attention_rank <= 256 or self.native_prefix_cache or not self.native_live_prompt
+        ):
+            raise ValueError("native attention updates require the live template and uncached forwards")
         positive = {
             "learning_rate": self.learning_rate,
             "max_steps": self.max_steps,
@@ -622,6 +627,14 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
     # Gradient checkpointing is active only in train mode. The weights remain
     # frozen, and these target architectures use zero dropout in the text trunk.
     adapter.language_model.train()
+    attention = {}
+    if config.native_attention_rank:
+        from training_suite.models.qwen4_tool_adapter import adapter_parameters, install_adapter
+        if language.config.model_type != "qwen3_5_text":
+            raise ValueError("native GGUF attention export requires the Ornith text trunk")
+        rank = config.native_attention_rank
+        layers = install_adapter(language, depth=4, rank=rank, alpha=rank, full_attention_only=True)
+        attention = adapter_parameters(layers)
     _signal_ready(
         config.ready_file,
         model=config.target_source,
@@ -633,6 +646,9 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
             {"params": bridge.projection.parameters()},
             {"params": bridge.input_projection.parameters(), "lr": config.learning_rate * config.input_projection_lr_scale},
         ]
+    if attention:
+        parameters = [{"params": parameters}] if not isinstance(parameters, list) else parameters
+        parameters.append({"params": list(attention.values()), "lr": 4 * config.learning_rate})
     optimizer = torch.optim.AdamW(
         parameters,
         lr=config.learning_rate,
@@ -714,11 +730,23 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
         if any(value <= 0 for value in initial_objectives.values()):
             raise ValueError("balanced validation requires positive initial losses")
         initial_event["selection_score"] = best_selection
-    save_bridge_checkpoint(
-        destination / "best",
-        adapter.bridge,
-        manifest={"schema": TRAINING_SCHEMA, "event": initial_event},
-    )
+
+    def save_candidate(destination, event):
+        save_bridge_checkpoint(destination, adapter.bridge, manifest={"schema": TRAINING_SCHEMA, "event": event})
+        if attention:
+            from safetensors.torch import save_file
+            tensors = {}
+            for name, layer in layers.items():
+                for part, matrix in (("A", layer.down), ("B", layer.up)):
+                    key = f"base_model.model.{name}.lora_{part}.weight"
+                    tensors[key] = matrix.detach().cpu().contiguous()
+            save_file(tensors, destination / "adapter_model.safetensors")
+            _atomic_json(destination / "adapter_config.json", {
+                "peft_type": "LORA", "task_type": "CAUSAL_LM", "r": rank, "lora_alpha": rank,
+                "target_modules": list(layers), "base_model_name_or_path": config.target_source,
+            })
+
+    save_candidate(destination / "best", initial_event)
     progress_path = destination / "progress.jsonl"
     started = time.time()
     order = list(range(len(train_records)))
@@ -775,6 +803,11 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
                 loss.backward()
             accumulated_loss += float(loss.detach().cpu())
 
+        if attention:
+            attention_norm = torch.nn.utils.clip_grad_norm_(attention.values(), config.gradient_clip_norm,
+                                                            error_if_nonfinite=True)
+            if not attention_norm:
+                raise RuntimeError("no gradient reached the native language adapter")
         gradient_norm = torch.nn.utils.clip_grad_norm_(
             adapter.bridge.parameters(),
             config.gradient_clip_norm,
@@ -797,6 +830,8 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
             "gradient_norm": float(gradient_norm.detach().cpu()),
             "elapsed_seconds": time.time() - started,
         }
+        if attention:
+            event["attention_gradient_norm"] = float(attention_norm)
         if config.paired_text_weight:
             event["paired_text_records"] = paired_records
             event["paired_text_loss"] = accumulated_paired_loss / paired_records if paired_records else None
@@ -831,20 +866,12 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
                 event["selection_score"] = selection
             event["sanity_check"] = "pass"
             checkpoint_dir = destination / f"checkpoint-{step:06d}"
-            save_bridge_checkpoint(
-                checkpoint_dir,
-                adapter.bridge,
-                manifest={"schema": TRAINING_SCHEMA, "event": event},
-            )
+            save_candidate(checkpoint_dir, event)
             if selection < best_selection:
                 best_selection = selection
                 best_validation = validation
                 best_step = step
-                save_bridge_checkpoint(
-                    destination / "best",
-                    adapter.bridge,
-                    manifest={"schema": TRAINING_SCHEMA, "event": event},
-                )
+                save_candidate(destination / "best", event)
             _atomic_json(
                 destination / "state.json",
                 {
@@ -891,7 +918,7 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
             parameter.numel() for parameter in adapter.bridge.parameters()
         ),
         "frozen_language_parameters": sum(
-            parameter.numel() for parameter in adapter.language_model.parameters()
+            parameter.numel() for parameter in adapter.language_model.parameters() if not parameter.requires_grad
         ),
         "frozen_audio_parameters": sum(
             parameter.numel() for parameter in adapter.omni_audio_encoder.parameters()
@@ -899,6 +926,8 @@ def train_audio_bridge(config: AudioBridgeTrainingConfig) -> dict[str, Any]:
     }
     if cache_verification is not None:
         report["native_prefix_cache_verification"] = cache_verification
+    if attention:
+        report["attention_parameters"] = sum(p.numel() for p in attention.values())
     if config.balanced_validation:
         report["best_selection_score"] = best_selection
     _atomic_json(destination / "training_report.json", report)
@@ -928,6 +957,8 @@ def main() -> None:
     parser.add_argument("--floor-teacher-weight", type=float, default=0.0)
     parser.add_argument("--floor-release-weight", type=float, default=0.0)
     parser.add_argument("--native-prefix-cache", action="store_true")
+    parser.add_argument("--native-attention-rank", type=int, default=0,
+                        help="Jointly adapt the last four full attention outputs and the audio projector")
     parser.add_argument("--native-live-prompt", action="store_true",
                         help="Fit the native acoustic turn with the live tool and spoken task instructions")
     parser.add_argument("--train-input-projection", action="store_true")
@@ -964,6 +995,7 @@ def main() -> None:
             floor_release_weight=args.floor_release_weight,
             native_prefix_cache=args.native_prefix_cache,
             native_live_prompt=args.native_live_prompt,
+            native_attention_rank=args.native_attention_rank,
             cuda_memory_limit_mib=args.cuda_memory_limit_mib,
             train_input_projection=args.train_input_projection,
             input_projection_lr_scale=args.input_projection_lr_scale,

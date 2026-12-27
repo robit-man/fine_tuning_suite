@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 90,
+  "revision": 93,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -621,10 +621,34 @@
     {
       "id": "phosphor-9b-own-turn-and-reply",
       "title": "Replay native Phosphor 9B turn assessment and speech on the same model",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 5,
       "workflows": ["phosphor-native-9b-duplex-replay"],
-      "note": "Four untouched recordings through isolated microphone and speaker endpoints on GPU1. /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-speaker-20261227.yULwJ0"
+      "note": "GPU1 A100. Single native 9B with two slots, private PCM 0.510 to 0.797 s before commit. Last voiced input to speaker monitor 2.415, 2.039, 2.253 and 2.305 s. Four complete streams, no refills or precommit actions. The inspection failed to call a tool and the kernel answer described a CPU. The final valid drafts all started after the last voiced frame. Failed capability and overlap gates. /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-speaker-20261227.yULwJ0"
+    },
+    {
+      "id": "phosphor-prism-native-duplex-alignment",
+      "title": "Align Prism 35B native acoustic connector for turn, speech and actions",
+      "status": "failed",
+      "estimate_minutes": 60,
+      "workflows": ["phosphor-prism-native-duplex-fit"],
+      "note": "Stopped the first native Prism fit during startup validation after more than three minutes with no first result. Host swap was exhausted and worker swap exceeded 22 GiB. Replanning the full native trunk with a smaller host working set. Worker terminated before update 1 and GPU1 released. /eval/fine-tuning-suite/phosphor-prism/receipts/native-prism-duplex-20261227.KCtmK6"
+    },
+    {
+      "id": "phosphor-prism-resident-duplex-alignment",
+      "title": "Fit resident Prism 35B attention and acoustic projection together",
+      "status": "failed",
+      "estimate_minutes": 45,
+      "workflows": ["phosphor-prism-native-resident-fit"],
+      "note": "The resident 35B run completed all 90 initial validation examples in 77.87 seconds. Backpropagation stalled during the first update with over 19 GiB of swapped worker pages and less than 3 GiB of free swap. Stopping before another host-wide stall. The next fit will map the original frozen PLE tables directly. GPU1 released. /eval/fine-tuning-suite/phosphor-prism/receipts/native-prism-resident-20261227.neXYav"
+    },
+    {
+      "id": "phosphor-native-joint-9b-voice-fit",
+      "title": "Jointly adapt Phosphor 9B full attention and the acoustic projector",
+      "status": "running",
+      "estimate_minutes": 15,
+      "workflows": ["phosphor-native-9b-joint-fit"],
+      "note": "Four native attention output pairs with the screened speech, task, floor and media objectives. /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-attention-20261227.vfyCC4"
     }
   ]
 }

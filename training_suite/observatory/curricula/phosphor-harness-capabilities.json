@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 74,
+  "revision": 75,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -561,6 +561,14 @@
       "estimate_minutes": 19,
       "workflows": ["phosphor-prism-native-4b-dual-prefix-measured"],
       "note": "The replay collector now retains native action events separately from decoder timings. The fix was verified on both earlier generations and the real tool follow-up. Recheck all four recorded turns with the larger available GPU1 scope and the original 4B turn decision."
+    },
+    {
+      "id": "sophon-parallel-native-admission",
+      "title": "Measure parallel native Phosphor admission and tool speech against the original 4B floor",
+      "status": "running",
+      "estimate_minutes": 8,
+      "workflows": ["phosphor-4b-parallel-admission"],
+      "note": "Run the native acoustic response and evidence admission on two model slots. A model-chosen task preface requires a matching valid native call. Measure the four recorded inputs, the actual action and playback, timing and quality. Keep the prompt and action model-owned."
     }
   ]
 }

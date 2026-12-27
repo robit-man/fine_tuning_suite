@@ -161,7 +161,9 @@ class TurnAssessment:
 class DuplexTurnGate:
     """Run native turn inference concurrently with capture and speculative drafts."""
 
-    def __init__(self, scorer, *, log=None):
+    def __init__(self, scorer, *, log=None, native_timing=False):
+        self.min_voiced_ms = 120 if native_timing else 320
+        self.preroll_frames = 29 if native_timing else 20
         self.scorer = scorer
         self.log = log or (lambda **_fields: None)
         self.frames = deque(maxlen=WINDOW_FRAMES)
@@ -179,7 +181,7 @@ class DuplexTurnGate:
         self.frames.append((seq, pcm))
 
     def begin(self, seq):
-        self.start_seq = max(0, seq - 20)
+        self.start_seq = max(0, seq - self.preroll_frames)
         self.resume()
 
     def resume(self):
@@ -200,7 +202,7 @@ class DuplexTurnGate:
         schedule = getattr(self.scorer, "checkpoints", ())
         delay = next((value for value in schedule if self.last_delay < value <= silence_ms), None)
         interval = 10 if silence_ms >= 200 else 50
-        if self.inflight or voiced_ms < 320:
+        if self.inflight or voiced_ms < self.min_voiced_ms:
             return
         if schedule and delay is None:
             return

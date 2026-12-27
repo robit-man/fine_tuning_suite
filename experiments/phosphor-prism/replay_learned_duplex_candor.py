@@ -20,6 +20,7 @@ import torch
 
 from probe_prism_candor_boundaries import summarize, load_cohort, load_recording
 from training_suite.sophon_duplex_policy import LearnedDuplexTurnPolicy, WINDOW_FRAMES
+from training_suite.sophon_original_turn import NativeTeacherPolicy
 from training_suite.sophon_vad import SileroSpeechProbability, SophonVoiceBoundaries
 
 
@@ -76,26 +77,6 @@ class MeasuredClockGate:
         return bool(self.latest and self.latest['silence_ms'] >= 200
                     and self.latest['through_seq'] >= last_speech_seq
                     and self.latest['probabilities']['finished'] >= self.scorer.threshold_at(self.latest['check_ms']))
-
-
-class NativeTeacherPolicy:
-    """Original native 4B full-length turn decision with the pinned Sophon release schedule."""
-
-    checkpoints = (200, 350, 500, 800, 1300, 2000)
-    thresholds = (.95, .85, .7, .5, .35, .25)
-    threshold = thresholds[0]
-
-    def __init__(self, model, source, threads, device):
-        from collect_duplexjev_turn_teacher import load_teacher
-        self.model, self.processor = load_teacher(model, source, threads, device)
-
-    def __call__(self, pcm):
-        from collect_duplexjev_turn_teacher import distribution
-        return distribution(self.model, self.processor, pcm)[0]
-
-    def threshold_at(self, silence_ms):
-        return next((threshold for delay, threshold in reversed(tuple(zip(self.checkpoints, self.thresholds)))
-                     if silence_ms >= delay), self.threshold)
 
 
 class NativeEndpointPolicy(NativeTeacherPolicy):

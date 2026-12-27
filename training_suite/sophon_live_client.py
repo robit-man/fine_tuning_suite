@@ -250,7 +250,9 @@ class _Duplex:
         expired = False
         limit = self.max_buffered_frames
         discard_interval = 50 if limit is None else min(50, max(1, limit // 2))
-        preroll = 24 if limit is None else min(24, limit // 4)
+        preroll = getattr(self.boundaries, "preroll_frames", 24)
+        if limit is not None:
+            preroll = min(preroll, limit // 4)
         seq = 0
         async for pcm in frames:
             if limit is not None and seq - retained_from >= limit:

@@ -153,6 +153,7 @@ def main():
     parser.add_argument('--talker-memory-mib', type=int, required=True)
     parser.add_argument('--candidate-projector', type=Path)
     parser.add_argument('--candidate-turn', type=Path)
+    parser.add_argument('--original-floor', type=Path, help='Run the original 4B turn question on the native capture clock')
     parser.add_argument('--candidate-turn-device', choices=('cpu', 'cuda'), default='cpu')
     parser.add_argument('--response-version', choices=('1', '2', '3', 'native'), default='1')
     admission = parser.add_mutually_exclusive_group()
@@ -168,6 +169,17 @@ def main():
     parser.add_argument('--harness-source', type=Path)
     parser.add_argument('--suite-source', type=Path)
     args = parser.parse_args()
+    if args.original_floor:
+        if args.candidate_turn or not (args.suite_source and args.harness_source and args.candidate_projector):
+            parser.error('original floor requires explicit source and projector pins and no alternate turn model')
+        if os.environ.get('CUDA_VISIBLE_DEVICES') != args.gpu:
+            raise ValueError('native floor requires the exact broker scope')
+        from qualify_native_acoustic_checkpoint import digest
+        if digest(args.original_floor / 'config.json') != 'b18b42e4dbc24ac574bcc81762b2c2f42eefeb0de6acebdb03dbeff4fe4c1685' or (
+                digest(args.original_floor / 'model.safetensors.index.json') != 'd5081e7d6d7e41c1517bf52856139280dee90399ace0dcbe4fe62cb99f6a3f12'):
+            raise ValueError('unexpected original 4B checkpoint')
+        os.environ['PHOSPHOR_TEST_NATIVE_FLOOR'] = str(args.original_floor.resolve(strict=True))
+        os.environ['PHOSPHOR_NATIVE_DUPLEX_TIMING'] = '1'
     args.out.mkdir(parents=True, exist_ok=True)
     provenance = {'panel_sha256': hashlib.sha256(args.panel.read_bytes()).hexdigest(),
                   'gpu': args.gpu, 'context': args.context, 'talker_memory_mib': args.talker_memory_mib,
@@ -294,6 +306,8 @@ def main():
         service = Service(process, log)
         ready = service.wait(lambda rows: event(rows, 'voice_validation_ready'), 300)
         service.wait(lambda rows: event(rows, 'listening'), 60)
+        if args.original_floor and not event(service.events, 'duplex_turn_policy_ready'):
+            raise RuntimeError('Original 4B turn policy did not start')
         (args.out / 'ready').write_text(str(process.pid) + '\n')
         panel = json.loads(args.panel.read_text())
         for index, case in enumerate(panel):

@@ -59,6 +59,35 @@ def test_adaptive_hold_scores_the_last_voiced_prefix_and_allows_revision():
     assert 500 <= (events[4].detected_at_seq - events[4].through_seq) * 20 <= 540
 
 
+def test_native_timing_stages_during_a_short_pause_and_fences_resumed_speech():
+    class Gate:
+        def append(self, *_):
+            pass
+
+        def begin(self, *_):
+            pass
+
+        def resume(self):
+            pass
+
+        def observe(self, seq, silence, voiced):
+            self.ready_now = silence >= 200
+
+        def ready(self, *_):
+            return self.ready_now
+
+    detector = SophonVoiceBoundaries.native_timing(Gate())
+    voiced = (1600).to_bytes(2, "little") * 320
+    frames = [voiced] * 15 + [bytes(640)] * 3 + [voiced] * 7 + [bytes(640)] * 10
+    events = [event for seq, frame in enumerate(frames) for event in detector.feed(seq, frame)]
+    assert [(event.kind, event.detected_at_seq) for event in events] == [
+        ("speech_started", 4), ("draft", 17), ("speech_resumed", 18), ("draft", 27), ("commit", 34),
+    ]
+    assert events[-1].through_seq == events[-2].through_seq == 24
+    with pytest.raises(ValueError, match="requires a learned turn gate"):
+        SophonVoiceBoundaries.native_timing(None)
+
+
 def test_detector_checks_sequence_and_model_output():
     detector = SophonVoiceBoundaries(lambda _: [1.5])
     with pytest.raises(ValueError, match="contiguous"):

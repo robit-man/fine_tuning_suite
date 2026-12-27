@@ -91,7 +91,7 @@ class SophonVoiceBoundaries:
     """
 
     def __init__(
-        self, probabilities: Callable[[bytes], Sequence[float]], *,
+        self, probabilities: Callable[[bytes], Sequence[float]] | None, *,
         start_ms: int = 256, draft_silence_ms: int = 192, commit_silence_ms: int = 512,
         hold_decision: Callable[[tuple[float, ...]], bool] | None = None, hold_silence_ms: int = 1280,
         on_speech_state: Callable[[bool], None] | None = None, min_draft_speech_ms: int = 0,
@@ -103,6 +103,12 @@ class SophonVoiceBoundaries:
         if hold_decision is not None and (type(hold_silence_ms) is not int or hold_silence_ms <= commit_silence_ms):
             raise ValueError("the adaptive hold must extend the normal commit delay")
         self._probabilities = probabilities
+        if probabilities is None and learned_turn_gate is None:
+            raise ValueError("Native duplex timing requires a learned turn gate")
+        self._frame_ms = 20 if probabilities is None else _VAD_FRAME_MS
+        self._frame_samples = _INPUT_SAMPLES if probabilities is None else _VAD_SAMPLES
+        self._noise = 0.003
+        self.preroll_frames = 30 if probabilities is None else 24
         self._turn_gate = learned_turn_gate
         if type(min_draft_speech_ms) is not int or min_draft_speech_ms < 0:
             raise ValueError("minimum draft speech must be a nonnegative duration")
@@ -124,6 +130,22 @@ class SophonVoiceBoundaries:
         self._draft_boundary = None
         self._last_speech_sample = None
 
+    @classmethod
+    def native_timing(cls, learned_turn_gate, *, on_speech_state=None):
+        """Use Sophon's 20 ms energy clock to stage drafts, with learned release."""
+        return cls(None, start_ms=100, draft_silence_ms=50, min_draft_speech_ms=300,
+                   learned_turn_gate=learned_turn_gate, on_speech_state=on_speech_state)
+
+    def _energy(self, pcm):
+        import numpy as np
+
+        samples = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
+        rms = float(np.sqrt(np.mean(samples * samples)))
+        active = rms > max(0.012, self._noise * 3.5)
+        if not active and not self._speaking:
+            self._noise = 0.98 * self._noise + 0.02 * min(rms, 0.05)
+        return [float(active)]
+
     @property
     def has_pending_speech(self) -> bool:
         return self._speaking or self._voiced_ms > 0
@@ -136,8 +158,9 @@ class SophonVoiceBoundaries:
         if self._turn_gate is not None:
             self._turn_gate.append(seq, pcm)
         self._next_seq += 1
-        for probability in self._probabilities(pcm):
-            self._scored_samples += _VAD_SAMPLES
+        observations = self._energy(pcm) if self._probabilities is None else self._probabilities(pcm)
+        for probability in observations:
+            self._scored_samples += self._frame_samples
             if not 0 <= probability <= 1 or self._scored_samples > self._next_seq * _INPUT_SAMPLES:
                 raise ValueError("Silero output lies outside the received acoustic frames")
             if self._activity is not None:
@@ -145,14 +168,14 @@ class SophonVoiceBoundaries:
             if probability >= 0.6:
                 if self._turn_gate is not None and self._speaking and self._silence_ms:
                     self._turn_gate.resume()
-                self._voiced_ms += _VAD_FRAME_MS
+                self._voiced_ms += self._frame_ms
                 self._silence_ms = 0
                 self._last_speech_sample = self._scored_samples
                 if self._activity is not None and len(self._activity) == self._activity.maxlen:
                     audio_prefix = tuple(self._activity)
                     self._voiced_activity = tuple(sum(audio_prefix[-size:]) / size for size in _ACTIVITY_WINDOW_FRAMES)
                 if self._speaking:
-                    self._utterance_voiced_ms += _VAD_FRAME_MS
+                    self._utterance_voiced_ms += self._frame_ms
                 if not self._speaking and self._voiced_ms >= self._start_ms:
                     self._speaking = True
                     self._utterance_voiced_ms = self._voiced_ms
@@ -170,7 +193,7 @@ class SophonVoiceBoundaries:
                 self._voiced_ms = 0
                 if not self._speaking:
                     continue
-                self._silence_ms += _VAD_FRAME_MS
+                self._silence_ms += self._frame_ms
                 if (self._draft_boundary is None and self._silence_ms >= self._draft_ms
                         and (self._utterance_voiced_ms >= self._min_draft_speech_ms
                              or self._silence_ms >= self._commit_ms)):

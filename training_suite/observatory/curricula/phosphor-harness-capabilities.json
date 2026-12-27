@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 61,
+  "revision": 64,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -473,6 +473,30 @@
       "estimate_minutes": 12,
       "workflows": ["phosphor-egg42-live-input-repair"],
       "note": "Five of eight live turns yielded empty transcripts on raw channel 1. All three audible replies were interrupted near playback onset. Changed the installed and live ReSpeaker route to processed channel 0 and verified capture_FL through the echo canceller. Of six live turns, three were interrupted, one failed draft review, one had an empty transcript and one completed with 391,680 PCM bytes after 57.524 seconds to first speaker PCM. The service is listening. The repeat report remains unresolved."
+    },
+    {
+      "id": "egg-inference-recovery",
+      "title": "Restore inference after memory pressure on Egg",
+      "status": "done",
+      "estimate_minutes": 26,
+      "workflows": ["phosphor-egg-inference-recovery"],
+      "note": "Both Jetsons reached microphone readiness with 0.4.128. The first loaded 12 language blocks on GPU and completed a 16-token text check. The second used full GPU placement and submitted all 311,040 PCM bytes after a live turn. Its first non-silent speaker PCM took 98.691 seconds from commit. The public npm tarball matched the tested package exactly. Four of six live turns on the second device completed, one was interrupted and one ignored. The first device was still processing interruptions."
+    },
+    {
+      "id": "duplex-semantic-independent",
+      "title": "Score the original 4B semantic turn decision on independent recordings",
+      "status": "failed",
+      "estimate_minutes": 8,
+      "workflows": ["phosphor-4b-semantic-independent"],
+      "note": "Frozen original 4B semantic readout on GPU1 released 35/269 ICSI handoffs and 0/269 pauses and 0/500 backchannels at 200 ms. CANDOR had 21/277 premature pause releases, 7 early clean turns and 112 on-time or late commitments with 1.950 s median and 2.124 s p95. The head missed the safety and timing gates. GPU1 released. Receipts in /eval/fine-tuning-suite/phosphor-prism/receipts/semantic-independent-20261227.0kKNx7."
+    },
+    {
+      "id": "sophon-native-duplex-replay",
+      "title": "Measure original Sophon timing and private speech preparation",
+      "status": "running",
+      "estimate_minutes": 10,
+      "workflows": ["phosphor-sophon-native-duplex-replay"],
+      "note": "Replay the original four recordings through native 4B turn decisions and the Phosphor response model. Measure first non-silent PCM from the last voiced frame and retain failed timing, capability and interruption results."
     }
   ]
 }

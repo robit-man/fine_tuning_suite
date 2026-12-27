@@ -16,6 +16,7 @@ from threading import Condition, Thread
 import time
 
 from replay_egg_duplex_barge import SpeakerMonitor, AUDIBLE_PEAK
+from native_paired_replay import recording, play_pair, overlap_evidence
 from training_suite.sophon_vad import SileroSpeechProbability
 
 
@@ -322,9 +323,8 @@ def main():
         (args.out / 'ready').write_text(str(process.pid) + '\n')
         panel = json.loads(args.panel.read_text())
         for index, case in enumerate(panel):
-            pcm = (args.panel.parent / case['pcm']).read_bytes()
-            if hashlib.sha256(pcm).hexdigest() != case['sha256']:
-                raise ValueError('frozen input waveform changed')
+            pcm = recording(args.panel.parent, case.get('initial', case))
+            pair = None
             directory = args.out / case['id']
             directory.mkdir()
             start = len(service.events)
@@ -332,6 +332,9 @@ def main():
                 time.sleep(.2)
                 capture = send_recording(ready['socket'], pcm, vad)
                 try:
+                    if 'followup' in case:
+                        pair = play_pair(case, args.panel.parent, service, start, monitor,
+                                         lambda audio: send_recording(ready['socket'], audio, vad), prism=False)
                     service.wait(lambda rows: settled_turn(rows[start:], time.monotonic_ns()), 240)
                     fault = None
                 except TimeoutError as error:
@@ -339,6 +342,9 @@ def main():
                 time.sleep(.3)
             rows = service.events[start:]
             result = score(rows, capture, monitor)
+            if 'followup' in case:
+                result['overlap'] = overlap_evidence(pair, rows, monitor.blocks, prism=False)
+                (directory / 'speaker-blocks.json').write_text(json.dumps(monitor.blocks) + '\n')
             result.update(case=case, error=fault, independent_processors=len(os.sched_getaffinity(0)))
             (directory / 'events.json').write_text(json.dumps(rows, indent=2) + '\n')
             (directory / 'summary.json').write_text(json.dumps(result, indent=2) + '\n')

@@ -17,6 +17,7 @@ import wave
 from plan_prism_native_scope import plan
 from replay_egg_duplex_barge import SpeakerMonitor, AUDIBLE_PEAK
 from replay_streaming_overlap import Service
+from native_paired_replay import recording, play_pair, overlap_evidence
 from training_suite.sophon_vad import SileroSpeechProbability
 
 
@@ -283,9 +284,8 @@ def main():
         vad = SileroSpeechProbability(sources / 'sophon_realtime/e2e/config/silero_vad.onnx')
         panel = json.loads(args.panel.read_text())
         for index, case in enumerate(panel, 1):
-            pcm = (args.panel.parent / case['pcm']).read_bytes()
-            if hashlib.sha256(pcm).hexdigest() != case['sha256']:
-                raise ValueError('frozen Prism replay waveform changed')
+            pcm = recording(args.panel.parent, case.get('initial', case))
+            pair = None
             directory = args.out / case['id']
             directory.mkdir()
             start = len(service.events)
@@ -294,15 +294,23 @@ def main():
             with SpeakerMonitor(source, directory / 'input.wav', sample_rate=16000) as capture:
                 with SpeakerMonitor(sink, directory / 'speaker.wav', sample_rate=24000) as monitor:
                     time.sleep(.2)
-                    subprocess.run(['pacat', '--playback', '--raw', '--rate=16000', '--format=s16le', '--channels=1',
-                                    '--latency-msec=30', f'--device={source}'], input=bytes(8000) + pcm + bytes(96000), check=True)
+                    def play(audio):
+                        subprocess.run(['pacat', '--playback', '--raw', '--rate=16000', '--format=s16le', '--channels=1',
+                                        '--latency-msec=30', f'--device={source}'],
+                                       input=bytes(8000) + audio + bytes(96000), check=True)
+
+                    play(pcm)
                     try:
+                        if 'followup' in case:
+                            pair = play_pair(case, args.panel.parent, service, start, monitor, play, prism=True)
                         service.wait(lambda rows: settled(rows[start:]), 300)
                         error = None
                     except TimeoutError as exc:
                         error = str(exc)
                     time.sleep(.3)
             voiced = last_voiced(directory / 'input.wav', capture, vad)
+            if pair:
+                voiced = [clock for clock in voiced if clock < pair['injected_ns']]
             first_voice, final_voice = (voiced[0], voiced[-1]) if voiced else (None, None)
             first_sound = next((block['read_ns'] for block in monitor.blocks if block['peak'] >= AUDIBLE_PEAK
                                 and first_voice is not None and block['read_ns'] >= first_voice), None)
@@ -324,6 +332,9 @@ def main():
                       'commits': [row for row in rows if row['event'] == 'input.committed'],
                       'tool_events': [row for row in rows if row['event'] in ('response.tool.call', 'tool.result')],
                       'terminal': [row for row in rows if row['event'] in ('response.done', 'response.cancel', 'client.playback_drained')]}
+            if 'followup' in case:
+                result['overlap'] = overlap_evidence(pair, rows, monitor.blocks, prism=True)
+                (directory / 'speaker-blocks.json').write_text(json.dumps(monitor.blocks) + '\n')
             (directory / 'events.json').write_text(json.dumps(rows, indent=2) + '\n')
             (directory / 'transcript.json').write_text(json.dumps(transcript_rows, indent=2) + '\n')
             (directory / 'summary.json').write_text(json.dumps(result, indent=2) + '\n')

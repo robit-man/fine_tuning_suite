@@ -48,7 +48,7 @@ def target(row):
     if row["decision"] == "task":
         if not row["native_tool_calls"] or not row["transcript"].strip():
             raise ValueError("task needs an admitted request and a verified action")
-        call = {"name": "delegate", "arguments": {"request": row["transcript"]}}
+        call = {"name": "delegate", "arguments": {}}
     elif row["decision"] == "elsewhere":
         call = {"name": "conversation_disposition", "arguments": {"action": "ignore"}}
     else:
@@ -64,9 +64,9 @@ def evaluate(responder, rows, out, stage):
             prefix = []
             try:
                 reply = responder.generate(audio(row), Event(), on_prefix=lambda _: prefix.append(monotonic() - started))
-                decision, speech, request = reply.decision, reply.speech, reply.request
+                decision, speech = reply.decision, reply.speech
             except ValueError as error:
-                decision, speech, request = "invalid", "", None
+                decision, speech = "invalid", ""
                 counts[str(error)] += 1
             elapsed.append(monotonic() - started)
             if prefix:
@@ -75,11 +75,10 @@ def evaluate(responder, rows, out, stage):
             counts[f"{expected}/{decision}"] += 1
             if expected == decision and decision == "task":
                 counts["spoken_tasks"] += bool(speech)
-                counts["exact_request"] += request == row["transcript"]
             if expected == "reply" and row.get("evaluation_kind") == "reading":
                 counts["reading_exact"] += speech == row["assistant_target"]
             log.write(json.dumps(dict(id=row["id"], expected=expected, decision=decision, speech=speech,
-                                      request=request, elapsed_s=elapsed[-1], prefix_s=prefix[0] if prefix else None)) + "\n")
+                                      elapsed_s=elapsed[-1], prefix_s=prefix[0] if prefix else None)) + "\n")
             print(json.dumps(dict(case=row["id"], stage=stage, progress=index, expected=expected, decision=decision)))
     return dict(counts=counts, total=len(rows), median_decode_s=median(elapsed),
                 median_prefix_s=median(first) if first else None, prefixes=len(first))
@@ -87,12 +86,16 @@ def evaluate(responder, rows, out, stage):
 
 def fit(responder, rows, weights):
     optimizer = torch.optim.AdamW(list(weights.values()), lr=0.0001)
-    random.Random(4921).shuffle(rows)
+    # The set contains 48 independently screened acknowledgments. Rehearse
+    # those examples alongside every other training turn, including silence.
+    screened = [row for row in rows if row["decision"] == "task" and row["assistant_target"]]
+    examples = (rows + screened * 2) * 2
+    random.Random(4921).shuffle(examples)
     tokenizer = responder.tokenizer
     losses = []
     state = _RESPONSE.set(True)
     try:
-        for index, row in enumerate(rows, 1):
+        for index, row in enumerate(examples, 1):
             ids, features = responder.encode(audio(row))
             answer = tokenizer.encode(target(row), add_special_tokens=False) + [tokenizer.eos_token_id]
             inputs = torch.cat((ids, ids.new_tensor([answer])), dim=1)
@@ -103,14 +106,14 @@ def fit(responder, rows, weights):
                 raise ValueError("nonfinite response loss")
             (result.loss / 4).backward()
             losses.append(result.loss.item())
-            if index % 4 == 0 or index == len(rows):
+            if index % 4 == 0 or index == len(examples):
                 torch.nn.utils.clip_grad_norm_(list(weights.values()), 1.0, error_if_nonfinite=True)
                 optimizer.step()
                 optimizer.zero_grad(set_to_none=True)
             print(json.dumps(dict(case=row["id"], stage="fit", progress=index, loss=losses[-1])))
     finally:
         _RESPONSE.reset(state)
-    return dict(rows=len(rows), mean_loss=sum(losses) / len(losses), parameters=sum(w.numel() for w in weights.values()))
+    return dict(rows=len(rows), presentations=len(examples), mean_loss=sum(losses) / len(losses), parameters=sum(w.numel() for w in weights.values()))
 
 
 def main():

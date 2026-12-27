@@ -10,6 +10,7 @@ import torch
 from torch import nn
 
 from training_suite.models.native_turn import decode_native_turn
+from training_suite.sophon_affect import AFFECT_GUIDANCE
 from training_suite.sophon_original_turn import acoustic_features
 from training_suite.sophon_speech import speakable_prefix, validate_speech_text
 
@@ -18,15 +19,15 @@ INSTRUCTIONS = (
     "You are Phosphor. You hear the caller directly and your words are spoken aloud. "
     "Give a short natural answer to conversation, explanations or requests to read aloud. "
     "For work needing a tool, a live lookup or verification, briefly say what you will do "
-    "and delegate the caller's request to the device assistant. Give the full request, "
-    "including details. Report results only after receiving evidence. "
-    "Use conversation_disposition for silence, unrelated talk or speech addressed to someone else."
+    "and delegate the original audio to the device assistant. It hears the caller directly. "
+    "Use delegate for requests depending on external facts or actions. Report results only after receiving evidence. "
+    "Use conversation_disposition for silence, unrelated talk or speech addressed to someone else. "
+    "Follow requested wording and delivery exactly. " + AFFECT_GUIDANCE
 )
 TOOLS = [
     {"type": "function", "function": {
         "name": "delegate", "description": "Ask the device assistant to carry out the caller's request.",
-        "parameters": {"type": "object", "properties": {"request": {"type": "string", "minLength": 1}},
-                       "required": ["request"], "additionalProperties": False}}},
+        "parameters": {"type": "object", "properties": {}, "additionalProperties": False}}},
     {"type": "function", "function": {
         "name": "conversation_disposition", "description": "Stay silent when the caller is not addressing you.",
         "parameters": {"type": "object", "properties": {"action": {"const": "ignore"}},
@@ -39,14 +40,14 @@ RANK = 8
 @dataclass(frozen=True)
 class FirstResponse:
     speech: str
-    request: str | None = None
+    delegated: bool = False
     ignored: bool = False
 
     @property
     def decision(self):
         if self.ignored:
             return "elsewhere"
-        return "task" if self.request is not None else "reply"
+        return "task" if self.delegated else "reply"
 
 
 def parse_response(raw):
@@ -60,10 +61,8 @@ def parse_response(raw):
     call = turn.calls[0]
     if call.name == "conversation_disposition" and call.arguments == {"action": "ignore"} and not turn.text:
         return FirstResponse("", ignored=True)
-    if call.name == "delegate" and set(call.arguments) == {"request"}:
-        request = call.arguments["request"]
-        if isinstance(request, str) and request.strip() and len(request) <= 4096 and "<|" not in request:
-            return FirstResponse(turn.text, request.strip())
+    if call.name == "delegate" and not call.arguments:
+        return FirstResponse(turn.text, delegated=True)
     raise ValueError("invalid first response")
 
 
@@ -166,8 +165,14 @@ class FirstResponder:
                 tokens.append(token)
                 if on_prefix is not None and not prefix:
                     text = self.tokenizer.decode(tokens, clean_up_tokenization_spaces=False)
-                    if "<" not in text and (prefix := speakable_prefix(text)):
-                        on_prefix(prefix)
+                    if "<" not in text:
+                        try:
+                            prefix = speakable_prefix(text)
+                        except ValueError:
+                            # A partial delivery control is not yet speakable.
+                            prefix = None
+                        if prefix:
+                            on_prefix(prefix)
                 output = self.model.language_model(input_ids=output.logits.new_tensor([[token]], dtype=torch.long),
                                                    past_key_values=output.past_key_values, use_cache=True,
                                                    logits_to_keep=1)

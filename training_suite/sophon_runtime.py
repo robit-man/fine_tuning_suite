@@ -14,7 +14,7 @@ from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import FIRST_COMPLETED, Future, ThreadPoolExecutor, wait
 from contextlib import ExitStack, closing
 from dataclasses import dataclass, replace
-from functools import partial
+from functools import lru_cache, partial
 from queue import Empty, Full, Queue, SimpleQueue
 from threading import Event, Thread
 from typing import TYPE_CHECKING, Any, Protocol, runtime_checkable
@@ -301,6 +301,13 @@ def _string_arguments(call, validators):
     return call if fixed == call.arguments else replace(call, arguments=fixed)
 
 
+@lru_cache(maxsize=256)
+def _check_tool_schema(encoded: str) -> None:
+    from jsonschema import Draft202012Validator
+
+    Draft202012Validator.check_schema(json.loads(encoded))
+
+
 def _tool_validators(tools: list[dict]):
     if not tools:
         return {}
@@ -315,7 +322,9 @@ def _tool_validators(tools: list[dict]):
             raise ValueError("invalid native function definition")
         if name in validators or schema.get("type") != "object":
             raise ValueError("native functions need distinct names and object parameter schemas")
-        Draft202012Validator.check_schema(schema)
+        # Validate each distinct schema once across speculative drafts. Each
+        # turn still gets its own validators and checks its actual arguments.
+        _check_tool_schema(json.dumps(schema, allow_nan=False))
         validators[name] = Draft202012Validator(schema, registry=Registry())
     return validators
 

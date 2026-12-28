@@ -1,4 +1,8 @@
 from dataclasses import dataclass
+from copy import deepcopy
+
+import pytest
+from jsonschema.exceptions import SchemaError, ValidationError
 
 from training_suite.sophon_runtime import _string_arguments, _tool_validators
 
@@ -30,3 +34,14 @@ def test_untouched_call_is_returned_as_is():
     call = Call("1", "workspace_file", {"action": "read", "path": "a.txt"})
     assert _string_arguments(call, validators) is call
     assert _string_arguments(Call("2", "other", {"x": {}}), validators).arguments == {"x": {}}
+
+
+def test_reused_tool_schema_still_checks_arguments_and_changed_definitions():
+    tools = deepcopy(TOOLS)
+    for _ in range(2):
+        validator = _tool_validators(tools)["workspace_file"]
+        with pytest.raises(ValidationError):
+            validator.validate({"path": 42})
+    tools[0]["function"]["parameters"]["properties"]["path"]["type"] = "invalid"
+    with pytest.raises(SchemaError):
+        _tool_validators(tools)

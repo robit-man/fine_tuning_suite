@@ -88,18 +88,26 @@ def native_events(row, events, *, prism):
         return {}
     generation = first_pcm["generation"]
     commits = row["commits"][str(generation)]
-    requests = [r for r in row["requests"] if r["generation"] == generation and r.get("first_content_ns")
-                and r["first_content_ns"] <= first_pcm["observed_ns"]]
+    requests = [r for r in row["requests"] if r["generation"] == generation
+                and r["observed_ns"] <= first_pcm["observed_ns"]]
     native = next((r for r in requests if r.get("stage") == "speculative_native_turn"), {})
+    if not native:
+        native = next((r for r in requests if r.get("stage") == "public_speech"), {})
     if not native and len(requests) == 1:
         native = requests[0]
-    held = next((e for e in events if e["event"] == "speculative_speech_pcm" and e["generation"] == generation), None)
-    first_pcm = next((e for e in events if e["event"] == "first_generated_pcm" and e["generation"] == generation), None)
+    delivered = [e for e in events if e.get("generation") == generation]
+    held = first(delivered, "event", "speculative_speech_pcm")
+    generated = first(delivered, "event", "first_generated_pcm")
+    prepared = first(delivered, "event", "voice_reply_prepared")
     return {"generation": generation, "commit_ns": commits, "first_text_ns": native.get("first_content_ns"),
             "request_ns": native.get("observed_ns"), "first_received_ns": first_pcm["observed_ns"],
-            "first_pcm_ns": first_pcm["observed_ns"] if first_pcm else None,
-            "private_pcm_ns": held["observed_ns"] if held else None, "token_clock": "first streamed content",
-            "pcm_clock": "first client non-silent PCM", "assessments": row["floor_decisions"]}
+            "first_pcm_ns": generated["observed_ns"] if generated else None,
+            "reply_prepared_ns": prepared["observed_ns"] if prepared else None,
+            "private_pcm_ns": held["observed_ns"] if held else None,
+            "token_clock": "first streamed content" if native.get("first_content_ns") else "unobserved",
+            "pcm_clock": "first client generated PCM", "assessments": row["floor_decisions"],
+            "model_requests": [{"stage": r["stage"], "start_ns": r["observed_ns"], "end_ns": r.get("end_ns"),
+                                "first_content_ns": r.get("first_content_ns")} for r in requests]}
 
 
 def evidence(row, events, blocks, arm):
@@ -130,8 +138,12 @@ def evidence(row, events, blocks, arm):
         return {"status": "error", "last_voiced_ns": end, **clock}
     if not arm.startswith("stock"):
         terminal = row.get("terminal", [])
-        cancelled = any(v.get("generation") == clock["generation"] and v["event"] in
-                        {"barge_in", "response.cancel", "turn_failed"} for v in terminal + events)
+        relevant = [v for v in terminal + events if v.get("generation") == clock["generation"]]
+        if any(v["event"] == "turn_failed" or (v["event"] == "response.done" and v.get("status") == "error")
+               for v in relevant):
+            return {"status": "turn_failed", "last_voiced_ns": end, "speaker_ns": first_audible,
+                    "end_to_audible_ms": (first_audible - end) / 1e6, **clock}
+        cancelled = any(v["event"] in {"barge_in", "response.cancel"} for v in relevant)
         if cancelled and "followup" not in row["case"]:
             return {"status": "cancelled", "last_voiced_ns": end, **clock}
     if "followup" in row["case"]:
@@ -139,11 +151,11 @@ def evidence(row, events, blocks, arm):
         if not injected or not any(injected - 150_000_000 <= b["read_ns"] < injected
                                    and b["peak"] >= AUDIBLE_PEAK for b in blocks):
             return {"status": "missed_interruption", "last_voiced_ns": end, "speaker_ns": first_audible, **clock}
-    if not clock.get("first_text_ns") or not clock.get("first_pcm_ns"):
+    if not clock.get("first_pcm_ns"):
         return {"status": "incomplete_clock", "last_voiced_ns": end, "speaker_ns": first_audible,
                 "end_to_audible_ms": (first_audible - end) / 1e6, **clock}
     overlap = bool(clock.get("private_pcm_linked") and clock["private_pcm_ns"] <= end
-                   and clock["first_text_ns"] <= end)
+                   and clock.get("first_text_ns") and clock["first_text_ns"] <= end)
     if arm.startswith("stock"):
         clock["discarded_requests"] = [e["request"] for e in row["model_events"] if e["event"] == "drop"]
     offsets = {key.removesuffix("_ns") + "_after_end_ms": (value - end) / 1e6
@@ -152,7 +164,8 @@ def evidence(row, events, blocks, arm):
             "offsets": offsets,
             "end_to_audible_ms": (first_audible - end) / 1e6,
             "commit_to_audible_ms": (first_audible - clock["commit_ns"]) / 1e6,
-            "end_to_content_ms": (clock["first_text_ns"] - end) / 1e6,
+            "end_to_content_ms": (clock["first_text_ns"] - end) / 1e6 if clock.get("first_text_ns") else None,
+            "content_clock_complete": bool(clock.get("first_text_ns")),
             "end_to_commit_ms": (clock["commit_ns"] - end) / 1e6,
             "pcm_to_monitor_ms": (first_audible - clock["first_pcm_ns"]) / 1e6 if clock.get("first_pcm_ns") else None,
             "early_pcm_trace": overlap, "accepted_overlap": "review_pending" if overlap else "unproven", **clock}
@@ -216,7 +229,7 @@ def score(panel, root, arm):
     measured = [r for r in records if r["status"] == "measured"]
     metrics = {}
     for event in ("request_ns", "first_text_ns", "private_pcm_ns", "commit_ns", "first_pcm_ns",
-                  "first_received_ns", "speaker_ns"):
+                  "first_received_ns", "reply_prepared_ns", "speaker_ns"):
         values = [(r[event] - r["last_voiced_ns"]) / 1e6 for r in measured if r.get(event) is not None]
         metrics[event] = {"observed": len(values), "by_last_voice": sum(t <= 0 for t in values),
                           "by_commit": sum(r[event] <= r["commit_ns"] for r in measured if r.get(event) is not None),

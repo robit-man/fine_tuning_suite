@@ -310,12 +310,17 @@ def main():
                                        check=True)
 
                     play(pcm)
-                    try:
-                        if 'followup' in case:
+                    error = None
+                    if 'followup' in case:
+                        try:
                             pair = play_pair(case, args.panel.parent, service, start, monitor, play, prism=True)
+                        except TimeoutError as exc:
+                            error = str(exc)
+                    try:
                         service.wait(lambda rows: settled(rows[start:]), 300)
-                        error = None
+                        settled_case = True
                     except TimeoutError as exc:
+                        settled_case = False
                         error = str(exc)
                     time.sleep(.3)
             (directory / 'input-blocks.json').write_text(json.dumps(capture.blocks) + '\n')
@@ -351,7 +356,7 @@ def main():
             (directory / 'summary.json').write_text(json.dumps(result, indent=2) + '\n')
             print(json.dumps({'case': case['id'], 'done': index, 'total': len(panel), 'error': error,
                               'speaker_s': result['first_speaker_after_speech_s']}), flush=True)
-            if error:
+            if not settled_case:
                 for skipped in panel[index:]:
                     directory = args.out / skipped['id']
                     directory.mkdir()

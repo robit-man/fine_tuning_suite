@@ -386,14 +386,19 @@ def main():
             with SpeakerMonitor(sink_name, directory / 'speaker.wav', sample_rate=24000) as monitor:
                 time.sleep(.2)
                 capture = send_recording(ready['socket'], pcm, vad, paired='followup' in case)
-                try:
-                    if 'followup' in case:
+                fault = None
+                if 'followup' in case:
+                    try:
                         pair = play_pair(case, args.panel.parent, service, start, monitor,
                                          lambda audio: send_recording(ready['socket'], audio, vad, paired=True), prism=False)
+                    except TimeoutError as exc:
+                        fault = str(exc)
+                try:
                     service.wait(lambda rows: settled_turn(rows[start:], time.monotonic_ns()), 240)
-                    fault = None
-                except TimeoutError as error:
-                    fault = str(error)
+                    settled_case = True
+                except TimeoutError as exc:
+                    settled_case = False
+                    fault = str(exc)
                 time.sleep(.3)
             rows = service.events[start:]
             result = score(rows, capture, monitor)
@@ -407,7 +412,7 @@ def main():
                               'requests': len(result['requests']), 'first_pcm_s': result['first_pcm_after_commit_s'],
                               'requests_before_last_voice': sum(r['before_last_voiced_frame'] for r in result['requests'])}),
                   flush=True)
-            if fault:
+            if not settled_case:
                 for skipped in panel[index + 1:]:
                     remaining = args.out / skipped["id"]
                     remaining.mkdir()

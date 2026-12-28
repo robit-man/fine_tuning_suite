@@ -21,8 +21,10 @@ def play_pair(case, base, service, start, monitor, play, *, prism):
     terminal = {"response.cancel", "client.playback_drained"} if prism else {"barge_in", "turn_complete", "turn_failed"}
     first = service.wait(lambda rows: next((row for row in rows[start:] if row["event"] == first_kind), None), 180)
     old = first["generation"]
-    audible = service.wait(lambda _: monitor.audible(first["observed_ns"], time.monotonic_ns()), 5)
-    scheduled = audible[0]["read_ns"] + case.get("delay_ms", 250) * 1_000_000
+    # Service.wait uses None to mean pending. A monitor can legitimately
+    # return an empty list until the first audio reaches the speaker.
+    audible = service.wait(lambda _: next(iter(monitor.audible(first["observed_ns"], time.monotonic_ns())), None), 5)
+    scheduled = audible["read_ns"] + case.get("delay_ms", 250) * 1_000_000
     time.sleep(max(0., (scheduled - time.monotonic_ns()) / 1e9))
     if any(r.get("generation") == old and r["event"] in terminal for r in service.events[start:]):
         raise TimeoutError("initial reply ended before the registered follow-up")
@@ -30,7 +32,7 @@ def play_pair(case, base, service, start, monitor, play, *, prism):
     injected = time.monotonic_ns()
     capture = play(followup)
     return {"first_generation": old, "scheduled_ns": scheduled, "injected_ns": injected,
-            "first_speaker_ns": audible[0]["read_ns"], "followup_sha256": case["followup"]["sha256"],
+            "first_speaker_ns": audible["read_ns"], "followup_sha256": case["followup"]["sha256"],
             "followup_capture": capture, "trigger_error_ms": (injected - scheduled) / 1e6}
 
 

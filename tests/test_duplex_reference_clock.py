@@ -126,3 +126,26 @@ def test_stock_response_done_does_not_truncate_the_caller(clock, monkeypatch, tm
     assert result["initial_input_finished"]
     assert result["last_voiced_ns"] == result["packets_ns"][4]
     assert len(sent) >= 5
+
+def test_pair_waits_for_observed_monitor_pcm(clock, monkeypatch, tmp_path):
+    paired = import_module("native_paired_replay")
+    fixture = {"pcm": "follow.pcm", "sha256": paired.hashlib.sha256(bytes(640)).hexdigest()}
+    (tmp_path / fixture["pcm"]).write_bytes(bytes(640))
+    first = {"event": "first_non_silent_pcm", "generation": 2, "observed_ns": 10}
+    blocks = iter([[], [{"read_ns": 20, "peak": 512}]])
+
+    def wait(predicate, seconds):
+        for _ in range(2):
+            result = predicate([first])
+            if result is not None:
+                return result
+        raise TimeoutError
+
+    service = SimpleNamespace(events=[first], wait=wait)
+    monitor = SimpleNamespace(audible=lambda *args: next(blocks))
+    monkeypatch.setattr(paired, "time", SimpleNamespace(monotonic_ns=lambda: 250000020, sleep=lambda x: None))
+    played = []
+    result = paired.play_pair({"followup": fixture}, tmp_path, service, 0, monitor, played.append, prism=False)
+    assert played == [bytes(640)]
+    assert result["first_speaker_ns"] == 20
+    assert result["trigger_error_ms"] == 0

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 94,
+  "revision": 95,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -656,7 +656,15 @@
       "status": "running",
       "estimate_minutes": 15,
       "workflows": ["phosphor-native-9b-joint-component", "phosphor-native-9b-joint-replay", "phosphor-native-9b-joint-clock"],
-      "note": "Test speech, tool calls and media on 120 held-out items, then the frozen ICSI and CANDOR reference sets. /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-joint-held-20261227.hDS33g /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-joint-clock-20261227.3n0VE1"
+      "note": "The component and speaker trials missed the task and latency gates. ICSI 1/269 premature pauses, 0/500 backchannels and 3/269 handoffs at 200 ms. The independent CANDOR replay is running. /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-joint-held-20261227.hDS33g /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-joint-speaker-20261227.UsR0bS /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-joint-clock-20261227.3n0VE1"
+    },
+    {
+      "id": "phosphor-prism-mapped-native-duplex-fit",
+      "title": "Align Prism 35B native attention and speech with the original mapped PLE table",
+      "status": "waiting",
+      "estimate_minutes": 45,
+      "workflows": ["phosphor-prism-mapped-native-fit"],
+      "note": "All 128 original table shards passed the read-only boundary check. Run the full BF16 trunk with 75,000 MiB on GPU1 when the 9B CANDOR clock releases. /eval/fine-tuning-suite/phosphor-prism/receipts/native-prism-mapped-20261227.1XguYy"
     }
   ]
 }

@@ -457,7 +457,10 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
         if not harness_settings or not getattr(backplane, "direct_acoustic_streaming", False):
             raise ValueError("native Prism floor requires the direct acoustic backplane")
 
+        from training_suite.models.qwen4_mapped_lookup import map_frozen_lookups
+
         backplane.native_duplex = True
+        metadata["mapped_lookup_bytes"] = map_frozen_lookups(backplane.model, profile["model"])
         floor_embed = getattr(embed_pcm, "floor_embed", embed_pcm)
 
         def assess_turn(pcm, *, previous_reply=""):

@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import argparse
+import os
+from threading import Event
 from collections import Counter
 import hashlib
 import json
@@ -12,7 +14,6 @@ import wave
 
 import httpx
 from jsonschema import Draft202012Validator
-from sophon_harness.ornith import OrnithBackplane, _audio_part
 from sophon_harness.conversation_recovery import CONTROL_NAME
 from training_suite.evals.audio_bridge import parse_tagged_audio_evidence
 from training_suite.evals.transcription import word_error_rate
@@ -36,6 +37,43 @@ def pcm_for(row):
         return stream.readframes(stream.getnframes())
 
 
+def prism_evaluator(args):
+    """Load a single native Prism with its own connector and attention weights."""
+    from plan_prism_native_scope import plan
+    from training_suite.models.qwen4_audio_backplane import TURN_REASONING
+    from training_suite.models.qwen4_mapped_lookup import map_frozen_lookups
+    from training_suite.sophon_native_server import load_acoustic_stack, read_profile
+
+    if args.gpu is None or os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu or not args.memory_mib:
+        raise ValueError("native Prism qualification requires its exact GPU scope and budget")
+    profile = read_profile(args.prism_profile)
+    size = plan(profile, args.memory_mib, 6500, resident_only=True)
+    model, embed, runtime = load_acoustic_stack(profile, args.memory_mib)
+    model.native_duplex = True
+    runtime["mapped_lookup_bytes"] = map_frozen_lookups(model.model, profile["model"])
+    (args.output / "runtime.json").write_text(json.dumps({"plan": size, "metadata": runtime}, default=str, indent=2))
+    (args.output.parent / "ready").write_text("native Prism resident\n")
+
+    def infer(row):
+        cancel = Event()
+        media = embed(pcm_for(row), cancel)
+        if row["objective"] == "media_perception":
+            messages = [{"role": "system", "content": MEDIA_SYSTEM_PROMPT},
+                        {"role": "user", "content": MEDIA_INSTRUCTION}]
+            tools = None
+        else:
+            history = [{"role": "system", "content": profile["system_prompt"]}, {"role": "user", "content": ""}]
+            messages, tools, _ = model.direct_acoustic_prompt(history, row["tools"], 1)
+        token = TURN_REASONING.set("off")
+        try:
+            return model.complete_turn(messages, media=media, tools=tools, audio_index=1,
+                                       max_new_tokens=256, cancelled=cancel)
+        finally:
+            TURN_REASONING.reset(token)
+
+    return infer
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--manifest', type=Path, required=True)
@@ -44,6 +82,9 @@ def main():
     parser.add_argument('--partition', choices=('validation', 'test'), default='test')
     parser.add_argument('--response-version', choices=('1', '2', '3'), default='2')
     parser.add_argument('--text-control', action='store_true')
+    parser.add_argument('--prism-profile', type=Path)
+    parser.add_argument('--gpu')
+    parser.add_argument('--memory-mib', type=int)
     parser.add_argument('--native-live-prompt', action='store_true',
                         help='Use the serving instructions for native acoustic turns and their text controls')
     args = parser.parse_args()
@@ -52,7 +93,15 @@ def main():
     cases = [row for line in source.splitlines() if (row := json.loads(line))['split'] == args.partition]
     if args.text_control:
         cases = [row for row in cases if row['objective'] != 'media_perception' and row['transcript']]
+    if args.prism_profile and hashlib.sha256(source).hexdigest() != "f48832c2d1d319325bf33b8e685cd6335a72c6ff490a19c1416883c08491d6b3":
+        raise ValueError("screened native corpus changed")
+    if args.prism_profile and (args.text_control or not args.native_live_prompt or any(
+            row["objective"] not in {"media_perception", "native_acoustic_turn"} for row in cases)):
+        parser.error("Prism requires the native acoustic and media tasks with the live prompt")
     args.output.mkdir(parents=True, exist_ok=True)
+    prism = prism_evaluator(args) if args.prism_profile else None
+    if not prism:
+        from sophon_harness.ornith import OrnithBackplane, _audio_part
     counts = Counter()
     speech_wers, timings = [], []
     response_prompt = {'1': DIRECT_AUDIO_RESPONSE_PROMPT, '2': DIRECT_AUDIO_RESPONSE_V2_PROMPT,
@@ -64,18 +113,19 @@ def main():
             native = row['objective'] == 'native_acoustic_turn'
             prompt = MEDIA_SYSTEM_PROMPT if media else native_prompt if native else response_prompt
             instruction = MEDIA_INSTRUCTION if media else DIRECT_AUDIO_RESPONSE_INSTRUCTION
-            if args.text_control:
-                content = 'Words heard: ' + row['transcript'] + '\n' + instruction
-            else:
-                content = [_audio_part(pcm_for(row)), {'type': 'text', 'text': instruction}]
-            payload = {'model': 'phosphor', 'messages': [{'role': 'system', 'content': prompt},
-                       {'role': 'user', 'content': content}],
-                       'temperature': 0, 'max_tokens': 256, 'chat_template_kwargs': {'enable_thinking': False}}
-            if native:
-                payload.update(tools=row['tools'], tool_choice='auto')
-            elif not media:
-                payload['response_format'] = {'type': 'json_schema', 'json_schema': {
-                    'name': 'native_acoustic_response', 'strict': True, 'schema': response_schema}}
+            if not prism:
+                if args.text_control:
+                    content = 'Words heard: ' + row['transcript'] + '\n' + instruction
+                else:
+                    content = [_audio_part(pcm_for(row)), {'type': 'text', 'text': instruction}]
+                payload = {'model': 'phosphor', 'messages': [{'role': 'system', 'content': prompt},
+                           {'role': 'user', 'content': content}],
+                           'temperature': 0, 'max_tokens': 256, 'chat_template_kwargs': {'enable_thinking': False}}
+                if native:
+                    payload.update(tools=row['tools'], tool_choice='auto')
+                elif not media:
+                    payload['response_format'] = {'type': 'json_schema', 'json_schema': {
+                        'name': 'native_acoustic_response', 'strict': True, 'schema': response_schema}}
             result = {'id': row['id'], 'audio_sha256': row['audio_sha256'], 'objective': row['objective'],
                       'reference': row['transcript'], 'target': row['assistant_target'], 'source': row['source']}
             reading = row.get('evaluation_kind') == 'reading'
@@ -88,10 +138,14 @@ def main():
                 counts['native_task_attempted'] += int(native and row['decision'] == 'task')
             started = time.monotonic()
             try:
-                response = client.post(args.endpoint, json=payload)
-                response.raise_for_status()
-                message = response.json()['choices'][0]['message']
-                output = message.get('content') or ''
+                if prism:
+                    turn = prism(row)
+                    output = turn.text
+                else:
+                    response = client.post(args.endpoint, json=payload)
+                    response.raise_for_status()
+                    message = response.json()['choices'][0]['message']
+                    output = message.get('content') or ''
                 result['output'] = output
                 if media:
                     evidence = parse_tagged_audio_evidence(output)
@@ -104,7 +158,8 @@ def main():
                         counts['media_no_false_speech'] += int(evidence['valid'] and not evidence['speech_transcript'])
                 else:
                     if native:
-                        turn = OrnithBackplane._decode(message, row['tools'])
+                        if not prism:
+                            turn = OrnithBackplane._decode(message, row['tools'])
                         schemas = {tool['function']['name']: tool['function']['parameters'] for tool in row['tools']}
                         valid = all(call.name in schemas and Draft202012Validator(schemas[call.name]).is_valid(call.arguments)
                                     for call in turn.calls) and bool(turn.calls or turn.text.strip())
@@ -137,7 +192,7 @@ def main():
                         result['cue_match'] = expected_cue == observed_cue
                         counts['reading_exact'] += int(valid and result['reading_wer'] == 0)
                         counts['reading_cue_match'] += int(valid and result['cue_match'])
-            except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError) as error:
+            except (httpx.HTTPError, ValueError, KeyError, IndexError, TypeError, RuntimeError) as error:
                 result['error'] = str(error)
                 result['valid'] = False
                 counts['errors'] += 1
@@ -156,6 +211,11 @@ def main():
               'logical_cases': len(cases), 'counts': counts,
               'media_mean_wer': statistics.mean(speech_wers) if speech_wers else None,
               'median_elapsed_s': statistics.median(timings)}
+    if prism:
+        report['prism_profile_sha256'] = hashlib.sha256(args.prism_profile.read_bytes()).hexdigest()
+        connector = Path(json.loads(args.prism_profile.read_text())["connector"])
+        from qualify_native_acoustic_checkpoint import digest
+        report["connector_sha256"] = digest(connector / "bridge.safetensors")
     (args.output / 'summary.json').write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps(report), flush=True)
 

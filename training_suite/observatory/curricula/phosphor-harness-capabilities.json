@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 118,
+  "revision": 122,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -769,6 +769,30 @@
       "estimate_minutes": 9,
       "workflows": ["phosphor-egg1-talker", "phosphor-egg2-talker"],
       "note": "Zero of four under 3 s. Single-slot graph test lost cache in three turns and three needed playback refills. Both Eggs restored to 0.4.131 with native 9B, original listening profiles, active ReSpeaker capture and healthy services. Retain the physical failure and all 28 recorded-input misses."
+    },
+    {
+      "id": "phosphor-eggs-five-seconds-20261228",
+      "title": "Qualify continuous Phosphor 9B replies under five seconds on both Eggs",
+      "status": "failed",
+      "estimate_minutes": 35,
+      "workflows": ["phosphor-egg1-five-second", "phosphor-egg2-five-second"],
+      "note": "Egg 1 failed full GPU admission with 3181 MiB available versus 3584 MiB required after a 9.043 s turn. Egg 2 passed eight out of eight virtual input trials on the packaged source, median 4.161 s and maximum 4.725 s. Physical latency remains open."
+    },
+    {
+      "id": "phosphor-eggs-jetson-publish-20261228",
+      "title": "Verify and install the Jetson harness package on Egg 2",
+      "status": "done",
+      "estimate_minutes": 10,
+      "workflows": ["phosphor-egg2-jetson-deploy"],
+      "note": "Egg 2 is listening on the physical microphone with 0.4.132, verified 77 installed files, two GPU slots and CUDA projection. The registry jetson package matched the tested archive. Egg 1 remains on 0.4.131."
+    },
+    {
+      "id": "phosphor-egg1-residency-20261228",
+      "title": "Check usable GPU memory for full 9B inference on Egg 1",
+      "status": "failed",
+      "estimate_minutes": 9,
+      "workflows": ["phosphor-egg1-residency"],
+      "note": "Egg 1 has essentially zero free swap. With one recurrent checkpoint and smaller allocator arenas the planner selected 24 GPU layers and CPU projection. A single completed turn took 28.364 s. Restored the normal 0.4.131 profile and verified the microphone, both health endpoints and active update timer. The original planner selected 11 GPU layers on this restart."
     }
   ]
 }

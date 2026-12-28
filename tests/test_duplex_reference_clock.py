@@ -136,7 +136,8 @@ def test_pair_waits_for_observed_monitor_pcm(clock, monkeypatch, tmp_path):
 
     def wait(predicate, seconds):
         for _ in range(2):
-            result = predicate([first])
+            result = predicate([{"event": "turn_failed"}, {"event": "response.done", "generation": 1,
+                                                                  "status": "cancelled"}, first])
             if result is not None:
                 return result
         raise TimeoutError

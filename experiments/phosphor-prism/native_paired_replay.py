@@ -19,10 +19,24 @@ def play_pair(case, base, service, start, monitor, play, *, prism):
     """Keep the first reply's generation and actual monitor clock across both inputs."""
     first_kind = "client.first_pcm_received" if prism else "first_non_silent_pcm"
     terminal = {"response.cancel", "client.playback_drained"} if prism else {"barge_in", "turn_complete", "turn_failed"}
-    # A reconnected capture path has abandoned the previous generation.
-    # A failed turn cannot supply an audible trigger for the follow-up.
-    first = service.wait(lambda rows: next((row for row in rows[start:] if row["event"] in
-                         {first_kind, "microphone_reconnecting", "turn_failed", "response.done"}), None), 180)
+    # The previous response can still be draining when a new recording
+    # starts. Only a failure on this case's committed turn can end its wait.
+    commit_kind = "input.committed" if prism else "turn_committed"
+
+    def trigger(rows):
+        committed = set()
+        for row in rows[start:]:
+            event = row["event"]
+            if event in (first_kind, "microphone_reconnecting"):
+                return row
+            if event == commit_kind:
+                committed.add(row["generation"])
+            elif event in ("turn_failed", "response.done") and row.get("generation") in committed:
+                if row.get("status") != "cancelled":
+                    return row
+        return None
+
+    first = service.wait(trigger, 180)
     if first["event"] != first_kind:
         raise TimeoutError("initial speaker playback unavailable after " + first["event"])
     old = first["generation"]

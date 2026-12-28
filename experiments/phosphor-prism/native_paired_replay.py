@@ -22,7 +22,7 @@ def play_pair(case, base, service, start, monitor, play, *, prism):
     # A reconnected capture path has abandoned the previous generation.
     # A failed turn cannot supply an audible trigger for the follow-up.
     first = service.wait(lambda rows: next((row for row in rows[start:] if row["event"] in
-                         {first_kind, "microphone_reconnecting", "turn_failed"}), None), 180)
+                         {first_kind, "microphone_reconnecting", "turn_failed", "response.done"}), None), 180)
     if first["event"] != first_kind:
         raise TimeoutError("initial speaker playback unavailable after " + first["event"])
     old = first["generation"]

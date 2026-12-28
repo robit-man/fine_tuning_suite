@@ -170,3 +170,7 @@ def test_capture_reconnection_fences_the_lost_turn(clock):
             {"event": "listening", "observed_ns": 3}]
     assert replay.settled_turn(rows[:2], 2_000_000_000) is None
     assert replay.settled_turn(rows, 2_000_000_000) == rows[-1]
+    prism = import_module("replay_prism_native_overlap")
+    rows[0]["event"] = "input.committed"
+    assert prism.settled(rows[:2]) is None
+    assert prism.settled(rows) == rows[-1]

@@ -67,7 +67,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arm", choices=IDENTITY, required=True)
     parser.add_argument("--check", action="store_true", help="Verify the frozen inputs and print the worker command")
-    parser.add_argument("--start-case", help="Restart the released 9B session at this registered case")
+    parser.add_argument("--start-case", help="Restart the replay session at this registered case")
     parser.add_argument("--stage", required=True)
     parser.add_argument("--workflow", required=True)
     parser.add_argument("--gpus", choices=("1",), default="1")
@@ -80,8 +80,6 @@ def main():
     cmd = command(args)
     panel = json.loads(args.panel.read_text())
     if args.start_case:
-        if args.arm != "parent-9b":
-            parser.error("partial replay applies only to the released 9B route recovery")
         index = next(i for i, row in enumerate(panel) if row["id"] == args.start_case)
         panel = panel[index:]
         cmd.extend(["--start-case", args.start_case])

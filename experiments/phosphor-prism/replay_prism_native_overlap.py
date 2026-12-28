@@ -8,6 +8,7 @@ import json
 import os
 from pathlib import Path
 import shlex
+import signal
 import socket
 import subprocess
 import sys
@@ -71,7 +72,14 @@ def settled(rows):
     committed = False
     for row in rows:
         kind, generation = row['event'], row.get('generation')
-        if kind == 'input.committed':
+        if kind == 'microphone_reconnecting':
+            active.clear()
+            last = None
+            continue
+        if kind == 'listening' and any(e["event"] == "microphone_reconnecting" for e in rows):
+            last = row
+            committed = True
+        elif kind == 'input.committed':
             # A new speech onset drops private drafts without a response.cancel
             # event. Only committed generations require playback or cancellation.
             active.add(generation)
@@ -106,11 +114,14 @@ def last_voiced(path, monitor, vad):
     return spoken
 
 
-def native_turn_trace(path, rows, voiced):
+def native_turn_trace(path, rows, voiced, *, offset=0):
     """Join the backend's native clock to the actual recorded input frames."""
     generations = {r['generation'] for r in rows if r['event'] in ('input.staged', 'input.previewed')}
     phases, decodes = [], []
-    for line in path.read_text(errors='replace').splitlines():
+    with path.open("rb") as stream:
+        stream.seek(offset)
+        records = stream.read().decode(errors="replace").splitlines()
+    for line in records:
         if not line.startswith('{'):
             continue
         event = json.loads(line)
@@ -140,6 +151,7 @@ def main():
     parser.add_argument('--native-direct-stream', action='store_true')
     parser.add_argument('--stable-native-prefix', action='store_true')
     parser.add_argument('--reference-recurrent-kernels', action='store_true')
+    parser.add_argument('--start-case', help='First registered input in a new capture session')
     parser.add_argument('--host-expert-cpu-threads', type=int, default=0)
     parser.add_argument('--host-expert-cpu-prefill', action='store_true')
     parser.add_argument('--fused-bf16-experts', action='store_true')
@@ -292,6 +304,8 @@ def main():
             raise RuntimeError('Requested native turn policy did not start on the Prism client')
         vad = SileroSpeechProbability(sources / 'sophon_realtime/e2e/config/silero_vad.onnx')
         panel = json.loads(args.panel.read_text())
+        if args.start_case:
+            panel = panel[next(index for index, row in enumerate(panel) if row["id"] == args.start_case):]
         for index, case in enumerate(panel, 1):
             pcm = recording(args.panel.parent, case.get('initial', case))
             pair = None
@@ -300,6 +314,7 @@ def main():
             start = len(service.events)
             transcript = root / 'transcript/transcript.jsonl'
             trace_offset = transcript.stat().st_size if transcript.exists() else 0
+            model_offset = model_log.stat().st_size
             with SpeakerMonitor(source, directory / 'input.wav', sample_rate=16000) as capture:
                 with SpeakerMonitor(sink, directory / 'speaker.wav', sample_rate=24000) as monitor:
                     time.sleep(.2)
@@ -337,7 +352,9 @@ def main():
                     stream.seek(trace_offset)
                     transcript_rows = [json.loads(line) for line in stream]
             replies = [row['text'] for row in transcript_rows if row['kind'] == 'reply']
-            phases, decodes = native_turn_trace(model_log, rows, voiced)
+            if any(row["event"] == "microphone_reconnecting" for row in rows):
+                error = "capture route reset during the trial"
+            phases, decodes = native_turn_trace(model_log, rows, voiced, offset=model_offset)
             result = {'case': case, 'scope': 'Production Prism client, virtual PipeWire/PulseAudio microphone and speaker, actual captured PCM and monitor clock',
                       'first_speaker_after_speech_s': (first_sound - final_voice) / 1e9 if first_sound is not None and final_voice is not None else None,
                       'speaker_audible': first_sound is not None, 'error': error, 'replies': replies,
@@ -365,5 +382,11 @@ def main():
                 break
 
 
+def stop_requested(_signum, _frame):
+    # Leave the service and temporary sinks to the existing ExitStack cleanup.
+    raise KeyboardInterrupt("Qualification stop requested")
+
+
 if __name__ == '__main__':
+    signal.signal(signal.SIGTERM, stop_requested)
     main()

@@ -1,5 +1,8 @@
 """The matched clock must only credit audio from a current, released request."""
+import asyncio
 from importlib import import_module
+import json
+from types import SimpleNamespace
 from pathlib import Path
 
 import pytest
@@ -75,3 +78,51 @@ def test_native_clock_rejects_a_stale_commit(clock):
     row = {"commits": {"1": 15}, "requests": [
         {"generation": 1, "first_content_ns": 8, "stage": "speculative_native_turn"}]}
     assert clock.native_events(row, [{"event": "first_non_silent_pcm", "generation": 2}], prism=False) == {}
+
+def test_stock_response_done_does_not_truncate_the_caller(clock, monkeypatch, tmp_path):
+    replay = import_module("replay_stock_sophon_overlap")
+    sent = []
+    data = [json.dumps({"type": name}) for name in ("session.created", "session.updated")]
+
+    class Client:
+        async def __aenter__(self):
+            return self
+
+        async def __aexit__(self, *exc):
+            return False
+
+        async def recv(self):
+            return data.pop(0)
+
+        async def send(self, payload):
+            if json.loads(payload)["type"] == "input_audio_buffer.append":
+                sent.append(payload)
+
+        async def __aiter__(self):
+            yield json.dumps({"type": "response.done"})
+
+    class Monitor:
+        blocks = []
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    async def player(*args, **kwargs):
+        async def wait():
+            return 0
+
+        return SimpleNamespace(stdin=SimpleNamespace(close=lambda: None), wait=wait, returncode=0)
+
+    ticks = iter(range(0, 10**15, 1_000_000_000))
+    monkeypatch.setattr(replay, "time", SimpleNamespace(monotonic_ns=lambda: next(ticks)))
+    monkeypatch.setattr(replay.websockets, "connect", lambda *a, **kw: Client())
+    monkeypatch.setattr(replay, "SpeakerMonitor", lambda *a, **kw: Monitor())
+    monkeypatch.setattr(replay.asyncio, "create_subprocess_exec", player)
+    result, _ = asyncio.run(replay.replay("ws://localhost", bytes(640 * 5), tmp_path, "monitor",
+                                          vad=lambda frame: [1.0]))
+    assert result["initial_input_finished"]
+    assert result["last_voiced_ns"] == result["packets_ns"][4]
+    assert len(sent) >= 5

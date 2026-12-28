@@ -60,7 +60,9 @@ async def replay(url, pcm, directory, sink, *, vad=None, followup=None, delay_ms
                     await player.stdin.drain()
                 else:
                     events.append({**event, 'observed_ns': now})
-                    if event['type'] == 'error' or (event['type'] == 'response.done' and followup is None):
+                    # An early response may finish while the caller is still speaking.
+                    # Keep delivering the entire registered caller waveform.
+                    if event['type'] == 'error':
                         done.set()
                         return
         reader = asyncio.create_task(receive())
@@ -73,7 +75,9 @@ async def replay(url, pcm, directory, sink, *, vad=None, followup=None, delay_ms
                 chunk = 320
                 follow = np.frombuffer(followup, dtype='<i2').astype('<f4') / 32768 if followup is not None else None
                 base = 0
-                for index in range((data.size + chunk - 1) // chunk + 50 * 120):
+                initial_frames = (data.size + chunk - 1) // chunk
+                follow_frames = (follow.size + chunk - 1) // chunk if follow is not None else 0
+                for index in range(initial_frames + follow_frames + 50 * 120):
                     if done.is_set():
                         break
                     if follow is not None and injection is None and index * chunk >= data.size:
@@ -86,8 +90,11 @@ async def replay(url, pcm, directory, sink, *, vad=None, followup=None, delay_ms
                                 last_event and time.monotonic_ns() - last_event > 1_000_000_000):
                             error = 'initial playback ended before the registered follow-up'
                             break
-                    elif injection is not None and (index - base) * chunk >= data.size:
-                        if last_event and time.monotonic_ns() - last_event >= 3_000_000_000:
+                    elif (follow is None or injection is not None) and (index - base) * chunk >= data.size:
+                        # A completion during the input can be followed by another
+                        # response. Wait for a quiet service after the last frame.
+                        last_frame = sent[base + (data.size + chunk - 1) // chunk - 1]
+                        if last_event and time.monotonic_ns() - max(last_event, last_frame) >= 3_000_000_000:
                             if any(event["type"] == "response.done" for event in events):
                                 break
                     offset = (index - base) * chunk
@@ -107,6 +114,8 @@ async def replay(url, pcm, directory, sink, *, vad=None, followup=None, delay_ms
                 await asyncio.wait_for(player.wait(), 90)
                 await asyncio.sleep(.3)
             terminal_error = next((row.get('error') for row in events if row['type'] == 'error'), error)
+            if len(sent) < initial_frames and not terminal_error:
+                terminal_error = 'caller waveform was truncated'
             if followup is not None and injection is None and not terminal_error:
                 terminal_error = 'no audible playback for the registered follow-up'
             if not any(row['type'] == 'response.done' for row in events) and not terminal_error:
@@ -115,7 +124,9 @@ async def replay(url, pcm, directory, sink, *, vad=None, followup=None, delay_ms
             return {'events': events, 'packets_ns': sent, 'started_ns': started, 'pcm_bytes': len(output),
                     'last_voiced_ns': voiced_initial[-1] if voiced_initial else None,
                     'input_frame_samples': chunk, 'input_rate_hz': 16000,
-                    'paired_input_finished': followup is None or (injection is not None and (index - base) * chunk >= data.size),
+                    'initial_frames': initial_frames, 'initial_input_finished': len(sent) >= initial_frames,
+                    'paired_input_finished': followup is None or (injection is not None and len(sent) >= base + follow_frames),
+                    'replay_sha256': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
                     'voiced_packet_ns': voiced, 'injection_ns': injection, 'monitor_blocks': monitor.blocks,
                     'speaker_first_ns': next((b['read_ns'] for b in monitor.blocks if b['peak'] >= AUDIBLE_PEAK), None),
                     'sample_rate': rate, 'response_done': any(row['type'] == 'response.done' for row in events),

@@ -178,6 +178,16 @@ def score(panel, root, arm):
                     if stream.readframes(1):
                         raise ValueError("unregistered speaker samples")
                 record.update(evidence(row, events, blocks, arm))
+                if arm.startswith("stock"):
+                    initial = case.get("initial", case)
+                    waveform = root.parent / initial["pcm"]
+                    if hashlib.sha256(waveform.read_bytes()).hexdigest() != initial["sha256"]:
+                        raise ValueError("unregistered input PCM")
+                    expected_frames = (waveform.stat().st_size + 639) // 640
+                    record["input_frames"] = len(row["packets_ns"])
+                    record["required_initial_frames"] = expected_frames
+                    if record["input_frames"] < expected_frames or not row.get("paired_input_finished", True):
+                        record.update(status="truncated_input", accepted_overlap="unproven", early_pcm_trace=False)
                 record["speaker_sha256"] = hashlib.sha256((directory / "speaker.wav").read_bytes()).hexdigest()
                 record["summary_sha256"] = hashlib.sha256(path.read_bytes()).hexdigest()
                 record["input_sha256"] = case.get("initial", case)["sha256"]

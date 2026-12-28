@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 105,
+  "revision": 106,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -709,10 +709,10 @@
     {
       "id": "phosphor-native-selected-voice-floor",
       "title": "Selected Phosphor 9B release timing and false interruption measurement",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 24,
       "workflows": ["phosphor-native-selected-clock"],
-      "note": "Verify the selected native 9B projector on the full 1038 ICSI windows and 335 CANDOR recordings with the original learned handoff schedule. The separate 9B attention candidate's clock is not evidence for this projector."
+      "note": "The selected 9B projector completed 1373 cases without protocol misses. At 200 ms the ICSI evaluation released one of 269 handoffs, one of 269 pauses and zero of 500 backchannels. In 335 CANDOR recordings with 3787 measured native decisions, 23 of 277 pauses committed early, or 8.30 percent. All 119 clean turns committed, one early. Median and p95 delay for the other 118 were 1750 and 1992 ms. The 2.5 percent limit failed. GPU1 released. /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-selected-clock-20261227.tkEmKD"
     }
   ]
 }

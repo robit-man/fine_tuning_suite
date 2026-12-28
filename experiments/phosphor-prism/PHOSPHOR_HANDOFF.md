@@ -54,6 +54,14 @@ The [speaker replay](replay_streaming_overlap.py) used the selected projector wi
 
 The [held capability panel](score_duplex_response_alignment.py) at `/eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-first-answer-held-20261227.wDyY7g` produced 119 valid outputs of 120. It scored 69 correct turn types out of 88, including two of five tasks. Two tool names matched and one first call matched exactly. Ten of 40 readings were exact. Word error averaged 9.90% on 24 media clips. All eight non-speech cases passed. The selected 9B weights failed capability retention. Keep the model private.
 
+## December 27 selected Phosphor 9B simultaneous listening and speaking
+
+The [six paired recordings](native_paired_replay.py) all reached an active speaker before the second input. The model stopped the old response and used a tool for both new requests. The calculator returned 341. The workstation clock came from a shell result. The pause preserved the original response. Both acknowledgments and the noise clip cancelled their original responses and caused new turns. No tool executed before commit and there were no playback refills. See `/eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-confirmed-pairs-20261227.AM9YvY`.
+
+The [native 9B clock](qualify_native_turn_clock.py) measured the same selected projector on 1,038 fixed windows and 335 CANDOR recordings. There were no protocol misses. At 200 ms the ICSI test released one of 269 handoffs, one of 269 pauses and zero of 500 backchannels. The continuous CANDOR test used 3,787 measured model questions. It committed early inside 23 of 277 pauses, or 8.30%. All 119 clean turns committed. One committed early. The other 118 had a median delay of 1,750 ms and a p95 of 1,992 ms. See `/eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-selected-clock-20261227.tkEmKD`. GPU1 was released.
+
+Both model bundles remain private. The first audible response is still delayed by the native turn decision, processing of the complete utterance and speech preparation. The same 9B and 35B backplanes performed turn decisions and generation. The 4B reference ran independently. The only confirmed advance preparation in the four 9B trials was the cloud prefix, and no accepted response had audible PCM ready before the final voiced frame. Neither bundle passed the pause, capability and overlap gates.
+
 ## December 27 native response measurements
 
 For each replay, the four recordings ask for a cloud explanation, a processor count, a one-sentence kernel explanation and a single kind comment about painted boxes. The clock runs from the last voiced frame to the first non-silent PCM on the isolated speaker monitor. The physical microphone and speaker path still needs qualification.

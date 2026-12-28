@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 122,
+  "revision": 124,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -793,6 +793,14 @@
       "estimate_minutes": 9,
       "workflows": ["phosphor-egg1-residency"],
       "note": "Egg 1 has essentially zero free swap. With one recurrent checkpoint and smaller allocator arenas the planner selected 24 GPU layers and CPU projection. A single completed turn took 28.364 s. Restored the normal 0.4.131 profile and verified the microphone, both health endpoints and active update timer. The original planner selected 11 GPU layers on this restart."
+    },
+    {
+      "id": "phosphor-eggs-live-log-watch-20261228",
+      "title": "Check live Phosphor inference and interruption events on both Eggs",
+      "status": "done",
+      "estimate_minutes": 5,
+      "workflows": ["phosphor-egg1-log-watch", "phosphor-egg2-log-watch"],
+      "note": "09:54:28 PST, trailing hour. Egg 1 logged 33 commits, 32 barge-ins, no completed turns and 31 first PCM events with a median of 54.381 s after commit. Egg 2 logged 10 commits, 5 ignored, 4 interrupted and one in progress. Its 3 first PCM events came at 3.011, 3.342 and 5.740 s after commit. These are live service timestamps. Both services were active with no restarts and healthy model endpoints."
     }
   ]
 }

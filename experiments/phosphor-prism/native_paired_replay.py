@@ -28,9 +28,10 @@ def play_pair(case, base, service, start, monitor, play, *, prism):
         raise TimeoutError("initial reply ended before the registered follow-up")
     followup = recording(base, case["followup"])
     injected = time.monotonic_ns()
-    play(followup)
+    capture = play(followup)
     return {"first_generation": old, "scheduled_ns": scheduled, "injected_ns": injected,
-            "first_speaker_ns": audible[0]["read_ns"], "followup_sha256": case["followup"]["sha256"]}
+            "first_speaker_ns": audible[0]["read_ns"], "followup_sha256": case["followup"]["sha256"],
+            "followup_capture": capture, "trigger_error_ms": (injected - scheduled) / 1e6}
 
 
 def overlap_evidence(pair, rows, blocks, *, prism):

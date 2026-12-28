@@ -306,7 +306,8 @@ def main():
                     def play(audio):
                         subprocess.run(['pacat', '--playback', '--raw', '--rate=16000', '--format=s16le', '--channels=1',
                                         '--latency-msec=30', f'--device={source}'],
-                                       input=bytes(8000) + audio + bytes(96000), check=True)
+                                       input=audio if 'followup' in case else bytes(8000) + audio + bytes(96000),
+                                       check=True)
 
                     play(pcm)
                     try:
@@ -317,6 +318,7 @@ def main():
                     except TimeoutError as exc:
                         error = str(exc)
                     time.sleep(.3)
+            (directory / 'input-blocks.json').write_text(json.dumps(capture.blocks) + '\n')
             voiced = last_voiced(directory / 'input.wav', capture, vad)
             if pair:
                 voiced = [clock for clock in voiced if clock < pair['injected_ns']]

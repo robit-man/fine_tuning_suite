@@ -28,10 +28,12 @@ def stock_events(row):
     first_output = next((e for e in row["events"] if e.get("non_silent")), None)
     if not first_output:
         return {}
-    match = next((e for e in events if e["event"] == "output_pcm" and
-                  e["pcm_sha256"] == first_output["pcm_sha256"]), None)
-    if not match:
+    matches = [e for e in events if e["event"] == "output_pcm" and
+               e["pcm_sha256"] == first_output["pcm_sha256"] and
+               e["monotonic_ns"] <= first_output.get("observed_ns", float("inf"))]
+    if not matches or len({e["request"] for e in matches}) != 1:
         return {}
+    match = matches[0]
     rid = match["request"]
     own = [e for e in events if e["request"] == rid]
     plan = first(own, "event", "request")
@@ -49,6 +51,9 @@ def stock_events(row):
                     e["pcm_sha256"] == match["pcm_sha256"]), None)
     token = first(own, "event", "first_text")
     return {"generation": rid, "commit_ns": commit["monotonic_ns"] if commit else None,
+            "request_ns": plan["monotonic_ns"], "speculative": plan["speculative"],
+            "released_ns": accepted["monotonic_ns"] if accepted else None,
+            "first_received_ns": first_output.get("observed_ns"),
             "first_text_ns": token["monotonic_ns"] if token else None,
             "private_pcm_ns": private["monotonic_ns"] if private else None,
             "private_pcm_linked": private is not None, "first_pcm_ns": match["monotonic_ns"],
@@ -72,6 +77,7 @@ def native_events(row, events, *, prism):
         pcm = first(phases, "phase", "first_nonzero_pcm")
         public = first(phases, "phase", "first_public_text")
         return {"generation": generation, "commit_ns": commit["observed_ns"],
+                "request_ns": decode.get("prefill_started_ns"), "first_received_ns": first_pcm["observed_ns"],
                 "first_text_ns": public["monotonic_ns"] if public else None,
                 "first_token_ns": decode.get("first_token_ns"), "first_pcm_ns": pcm["monotonic_ns"] if pcm else None,
                 "token_clock": "first public content, with the first decoder token recorded separately",
@@ -90,6 +96,7 @@ def native_events(row, events, *, prism):
     held = next((e for e in events if e["event"] == "speculative_speech_pcm" and e["generation"] == generation), None)
     first_pcm = next((e for e in events if e["event"] == "first_generated_pcm" and e["generation"] == generation), None)
     return {"generation": generation, "commit_ns": commits, "first_text_ns": native.get("first_content_ns"),
+            "request_ns": native.get("observed_ns"), "first_received_ns": first_pcm["observed_ns"],
             "first_pcm_ns": first_pcm["observed_ns"] if first_pcm else None,
             "private_pcm_ns": held["observed_ns"] if held else None, "token_clock": "first streamed content",
             "pcm_clock": "first client non-silent PCM", "assessments": row["floor_decisions"]}
@@ -139,7 +146,10 @@ def evidence(row, events, blocks, arm):
                    and clock["first_text_ns"] <= end)
     if arm.startswith("stock"):
         clock["discarded_requests"] = [e["request"] for e in row["model_events"] if e["event"] == "drop"]
+    offsets = {key.removesuffix("_ns") + "_after_end_ms": (value - end) / 1e6
+               for key, value in clock.items() if key.endswith("_ns") and value is not None}
     return {"status": "measured", "last_voiced_ns": end, "speaker_ns": first_audible,
+            "offsets": offsets,
             "end_to_audible_ms": (first_audible - end) / 1e6,
             "commit_to_audible_ms": (first_audible - clock["commit_ns"]) / 1e6,
             "end_to_content_ms": (clock["first_text_ns"] - end) / 1e6,
@@ -203,8 +213,16 @@ def score(panel, root, arm):
         populations[cohort] = {"registered": len(selected), "status": dict(Counter(r["status"] for r in selected)),
                                "measured": len(timings), "under_3000_ms": sum(t < 3000 for t in timings),
                                "median_ms": median(timings) if timings else None}
-    return {"arm": arm, "populations": populations, "records": records,
-            "scope": "registered workstation speaker-monitor replay, independent answer review pending"}
+    measured = [r for r in records if r["status"] == "measured"]
+    metrics = {}
+    for event in ("request_ns", "first_text_ns", "private_pcm_ns", "commit_ns", "first_pcm_ns",
+                  "first_received_ns", "speaker_ns"):
+        values = [(r[event] - r["last_voiced_ns"]) / 1e6 for r in measured if r.get(event) is not None]
+        metrics[event] = {"observed": len(values), "by_last_voice": sum(t <= 0 for t in values),
+                          "by_commit": sum(r[event] <= r["commit_ns"] for r in measured if r.get(event) is not None),
+                          "median_after_end_ms": median(values) if values else None}
+    return {"arm": arm, "populations": populations, "records": records, "timing": metrics,
+            "scope": "workstation speaker-monitor architecture timing only, without a reply quality grade"}
 
 
 def compare(results):
@@ -226,9 +244,10 @@ def compare(results):
         table.append({"id": key, "cohort": sample["cohort"], "kind": sample["kind"],
                       "arms": {arm: {k: row.get(k) for k in ("status", "end_to_content_ms", "end_to_commit_ms",
                                 "commit_to_audible_ms", "pcm_to_monitor_ms", "end_to_audible_ms",
-                                "accepted_overlap")} for arm, row in matched.items()}})
+                                "offsets", "accepted_overlap")} for arm, row in matched.items()}})
     return {"panel_sha256": results[0]["panel_sha256"], "arms": arms, "cases": len(ids),
-            "populations": {r["arm"]: r["populations"] for r in results}, "rows": table}
+            "populations": {r["arm"]: r["populations"] for r in results},
+            "timing": {r["arm"]: r.get("timing") for r in results}, "rows": table}
 
 
 def main():

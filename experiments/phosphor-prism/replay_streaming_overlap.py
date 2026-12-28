@@ -85,9 +85,11 @@ def settled_turn(rows, now_ns):
     return None
 
 
-def send_recording(endpoint, pcm, vad):
+def send_recording(endpoint, pcm, vad, *, paired=False):
     # Preserve the original waveform and pace each frame against the capture clock.
-    data = bytes(8000) + pcm + bytes(96000)
+    # The validation capture loop supplies silence between packets. For a
+    # paired replay the next utterance must start at the monitor trigger.
+    data = pcm if paired else bytes(8000) + pcm + bytes(96000)
     speech = []
     stream = vad.fork()
     packets = []
@@ -106,7 +108,8 @@ def send_recording(endpoint, pcm, vad):
     return {'first_packet_ns': packets[0], 'last_packet_ns': packets[-1],
             'speech_start_ns': speech[0] if speech else None,
             'speech_end_ns': speech[-1] if speech else None,
-            'voiced_packet_ns': speech, 'packet_count': len(packets)}
+            'voiced_packet_ns': speech, 'packet_count': len(packets), 'packets_ns': packets,
+            'input_sha256': hashlib.sha256(pcm).hexdigest(), 'input_frames': (len(pcm) + 639) // 640}
 
 
 def score(rows, capture, monitor):
@@ -382,11 +385,11 @@ def main():
             start = len(service.events)
             with SpeakerMonitor(sink_name, directory / 'speaker.wav', sample_rate=24000) as monitor:
                 time.sleep(.2)
-                capture = send_recording(ready['socket'], pcm, vad)
+                capture = send_recording(ready['socket'], pcm, vad, paired='followup' in case)
                 try:
                     if 'followup' in case:
                         pair = play_pair(case, args.panel.parent, service, start, monitor,
-                                         lambda audio: send_recording(ready['socket'], audio, vad), prism=False)
+                                         lambda audio: send_recording(ready['socket'], audio, vad, paired=True), prism=False)
                     service.wait(lambda rows: settled_turn(rows[start:], time.monotonic_ns()), 240)
                     fault = None
                 except TimeoutError as error:

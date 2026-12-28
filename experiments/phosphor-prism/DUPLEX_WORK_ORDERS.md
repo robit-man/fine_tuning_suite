@@ -45,6 +45,8 @@ The 4B control asked the caller to speak up during the device inspection. Its ti
 
 **Question.** Where does each model spend the interval between the caller's last voiced frame and the first audible word?
 
+Use the Sophon controls to measure verbal output timing. Count request start, first response content and private audio separately, including work that gets discarded. Record how much preparation finishes before handoff and how much finishes before the caller stops. Grade Phosphor response quality under its own capability gates.
+
 **Research basis.** The pinned Sophon plugin normally starts a private response after 50 ms of silence following at least 300 ms of speech. Its learned four-way question controls release. The optional ongoing-speech check defaults to off. Measure this behavior directly, including any cancelled work, and test earlier preparation as a separate hypothesis. [Pinned Sophon plugin](https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/e2e/plugin/sophon_realtime/duplex.py) · [4B and 32B E2E configurations](https://github.com/adventists-ai/sophon-realtime/blob/2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6/e2e/README.md)
 
 **Work**

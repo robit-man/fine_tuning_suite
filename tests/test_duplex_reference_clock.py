@@ -149,3 +149,16 @@ def test_pair_waits_for_observed_monitor_pcm(clock, monkeypatch, tmp_path):
     assert played == [bytes(640)]
     assert result["first_speaker_ns"] == 20
     assert result["trigger_error_ms"] == 0
+
+def test_native_private_audio_needs_generation_and_byte_evidence(clock):
+    row = {"commits": {"2": 30}, "requests": [], "floor_decisions": []}
+    events = [
+        {"event": "preview_pcm", "generation": 1, "pcm_sha256": "block", "observed_ns": 10},
+        {"event": "first_generated_pcm", "generation": 2, "pcm_sha256": "block", "observed_ns": 40},
+        {"event": "first_non_silent_pcm", "generation": 2, "observed_ns": 45},
+    ]
+    assert not clock.native_events(row, events, prism=False)["private_pcm_linked"]
+    events.insert(1, {"event": "preview_matched", "generation": 2, "observed_ns": 20})
+    assert clock.native_events(row, events, prism=False)["private_pcm_linked"]
+    events[0]["pcm_sha256"] = "replaced"
+    assert not clock.native_events(row, events, prism=False)["private_pcm_linked"]

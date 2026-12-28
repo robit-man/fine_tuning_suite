@@ -31,7 +31,7 @@ def command(args):
         if not args.harness or not identity:
             raise ValueError("private controls need the exact harness and checkpoint")
         revision = subprocess.check_output(["git", "-C", str(args.harness), "rev-parse", "HEAD"], text=True).strip()
-        if revision != "9fed3ff0b095e59d7013c03508589a240b39550b":
+        if revision != "d60337f137b97be5f0002c1888ee4b503e7b764b":
             raise ValueError("unregistered private harness")
     if digest(identity) != IDENTITY[args.arm] or digest(args.panel) != PANEL:
         raise ValueError("registered control or panel changed")

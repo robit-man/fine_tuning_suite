@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import contextvars
+from hashlib import sha256
 import itertools
 import json
 import logging
@@ -179,7 +180,7 @@ class _HeldSpeech:
                     if frame is None:
                         continue
                     if first and isinstance(frame, NativeSpeechFrame) and frame.pcm:
-                        notify()
+                        notify(pcm_sha256=sha256(frame.pcm).hexdigest(), monotonic_ns=time.monotonic_ns())
                         first = False
                     if not self._put(frame):
                         break
@@ -494,9 +495,9 @@ class NativeTurnRuntime:
                     if prefix and not callable(continuing_frames):
                         return
                     final_text = Future() if prefix else None
-                    def notify():
+                    def notify(**receipt):
                         if activity_observer is not None:
-                            activity_observer(event="speculative_speech_pcm")
+                            activity_observer(event="speculative_speech_pcm", **receipt)
                     def render(stop):
                         if final_text is not None:
                             return self._speech_events(continuing_frames(text, final_text, language, cancelled=stop), stop)
@@ -1303,20 +1304,21 @@ class NativeTurnRuntime:
         final_text = Future()
         if prepare_before_commit:
             text = speech_text(prefix.result())
-            def notify():
+            def notify(**receipt):
                 if activity_observer is not None:
-                    activity_observer(event="speculative_speech_pcm")
+                    activity_observer(event="speculative_speech_pcm", **receipt)
             if preparing:
                 # Let capture continue. Only the first complete sentence is
                 # retained. The full acoustic pass owns all public output.
-                def record_preview(phase):
+                def record_preview(phase, **receipt):
                     preview.trace(phase)
                     if activity_observer is not None:
-                        activity_observer(event=phase, monotonic_ns=time.monotonic_ns())
+                        receipt.setdefault("monotonic_ns", time.monotonic_ns())
+                        activity_observer(event=phase, **receipt)
                 record_preview("preview_prefix")
                 preview.held = _HeldSpeech(text, lambda stop: self._speech_events(
                     self.speech.continuing_frames(text, final_text, language, cancelled=stop), stop),
-                    preview.cancelled, lambda: record_preview("preview_pcm"), final_text=final_text)
+                    preview.cancelled, partial(record_preview, "preview_pcm"), final_text=final_text)
                 return None, None
             if preview is not None and preview.held is not None and preview.held.text == text:
                 held = preview.held

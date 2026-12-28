@@ -96,14 +96,27 @@ def native_events(row, events, *, prism):
     if not native and len(requests) == 1:
         native = requests[0]
     delivered = [e for e in events if e.get("generation") == generation]
-    held = first(delivered, "event", "speculative_speech_pcm")
     generated = first(delivered, "event", "first_generated_pcm")
     prepared = first(delivered, "event", "voice_reply_prepared")
+    held = first(delivered, "event", "speculative_speech_pcm")
+    linked = False
+    # A preview transferred across generations needs explicit approval and
+    # the same PCM bytes. Hash equality alone cannot authorize a stale draft.
+    if generated and generated.get("pcm_sha256"):
+        matched = first(delivered, "event", "preview_matched")
+        eligible = [e for e in events if e["event"] in ("preview_pcm", "speculative_speech_pcm")
+                    and e.get("pcm_sha256") == generated["pcm_sha256"]
+                    and e["observed_ns"] <= generated["observed_ns"]
+                    and (e["generation"] == generation or
+                         (e["event"] == "preview_pcm" and matched and e["observed_ns"] <= matched["observed_ns"]))]
+        if len(eligible) == 1:
+            held, linked = eligible[0], True
     return {"generation": generation, "commit_ns": commits, "first_text_ns": native.get("first_content_ns"),
             "request_ns": native.get("observed_ns"), "first_received_ns": first_pcm["observed_ns"],
-            "first_pcm_ns": generated["observed_ns"] if generated else None,
+            "first_pcm_ns": generated.get("monotonic_ns", generated["observed_ns"]) if generated else None,
             "reply_prepared_ns": prepared["observed_ns"] if prepared else None,
-            "private_pcm_ns": held["observed_ns"] if held else None,
+            "private_pcm_ns": held.get("monotonic_ns", held["observed_ns"]) if held else None,
+            "private_pcm_linked": linked, "private_generation": held["generation"] if held else None,
             "token_clock": "first streamed content" if native.get("first_content_ns") else "unobserved",
             "pcm_clock": "first client generated PCM", "assessments": row["floor_decisions"],
             "model_requests": [{"stage": r["stage"], "start_ns": r["observed_ns"], "end_ns": r.get("end_ns"),

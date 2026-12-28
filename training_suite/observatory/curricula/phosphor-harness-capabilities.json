@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 101,
+  "revision": 102,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -685,10 +685,18 @@
     {
       "id": "phosphor-native-first-answer-alignment",
       "title": "Phosphor 9B native speech and first assistant token alignment",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 18,
       "workflows": ["phosphor-native-first-answer-fit"],
-      "note": "Fit the Phosphor 9B speech projector and four native full attention outputs on the screened training partition. Keep the native answer start, verified native tools, acoustic floor and frozen textual reference in the same objective. Monitor five 180-example validations and the complete 120-update fit."
+      "note": "The 9B joint first token fit finished. The grouped validation ratios for updates 30, 60, 90 and 120 were 1.076699, 1.152489, 2.143450 and 1.565955. The starting checkpoint won with 1.0 and mean validation loss 0.487325. The projector hash matches the earlier 9B acoustic fit. No newly trained candidate qualified. GPU1 released. /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-first-answer-20261227.snXhXX"
+    },
+    {
+      "id": "phosphor-native-first-answer-qualification",
+      "title": "Selected native 9B response overlap, tool and speech qualification",
+      "status": "running",
+      "estimate_minutes": 12,
+      "workflows": ["phosphor-native-first-answer-replay", "phosphor-native-first-answer-held"],
+      "note": "Recheck the selected 9B projector with the bounded voiced preview and native commit fence in the original four speaker replays and the held capability panel. The failed attention fit stays private."
     }
   ]
 }

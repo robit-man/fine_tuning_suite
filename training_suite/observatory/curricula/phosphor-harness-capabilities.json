@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 132,
+  "revision": 136,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -833,6 +833,14 @@
       "estimate_minutes": 15,
       "workflows": ["phosphor-egg1-startup"],
       "note": "Egg 1 hit systemd start limiting after three 8 s cold acoustic timeouts on 0.4.131. Its ReSpeaker input changed from analog-surround-21 to analog-surround-51 and the output gained a numeric suffix. The 0.4.134 repair separates cold and live timeouts, caps automatic cold context at 16384 on Jetson, and handles unique USB profile changes. The temporary recovery on hybrid-15 ignored two live turns after empty recognition and sent first non-silent PCM to the speaker stream on one turn 40.271 s after commit. This missed the 5 s target. The first installer attempt hit a local cuda.py import collision. The isolated retry installed the verified npm jetson package, commit 544af7e, with the existing 9B and Sophon Talker. Optional Neural Commits source unavailable. At 12:22 PST the permanent service was listening on hybrid-10, 8192 tokens per slot, with three successful native floor warmups, healthy endpoints, physical capture and unmuted output, no overrides and zero restarts. Egg 2 was listening on 0.4.132. Harness tests passed 427 cases and 19 subtests."
+    },
+    {
+      "id": "phosphor-eggs-first-replies-20261228",
+      "title": "Measure and reduce first audible reply latency on both Eggs",
+      "status": "done",
+      "estimate_minutes": 90,
+      "workflows": ["phosphor-egg1-first-replies", "phosphor-egg2-first-replies"],
+      "note": "The paired evaluation uses original Sophon Talker speech, the current 9B native turn gate and the deployed capture clock to the playback monitor. Egg 2 completed 9/9 under 5 s with median 4.598 and max 4.880 s, all requiring refills. Egg 1 hybrid-14 missed at 40.574 and 45.328 s, with a speech error. CPU mapping the Talker embeddings helped hybrid-25 reach 24.676, 21.140 and 24.246 s. Full CUDA loading passed but listening admission fell to 2610 MiB versus 3584 required. The BF16 renderer with FP32 outputs at layer boundaries reached 17.770, 16.379 and 17.909 s on hybrid-25. A smaller workspace selected hybrid-22 and missed at 28.130 and 26.535 s with a websocket timeout. Hybrid-27 with CUDA projection missed at 5.672, 6.246 and 8.342 s. Hybrid-30 with four CPU threads measured 4.489, 5.155 and 5.183 s. Repeated schema checks were removed, but the first reply took 5.552 s and the memory guard prevented the second. The Talker retained its original mapped embeddings and kept BF16 graph weights in the compute dtype. On the matched recorded-input panel both Eggs completed all nine replies under five seconds. The clock ran from the last voiced 20 ms input frame to the first non-silent 20 ms playback monitor block. All nine input digests and each turn's audio byte counts matched. Egg 1 with all 9B layers and the projector on CUDA had a median of 3.435 s and maximum of 3.650 s with zero refills. Egg 2 had a median of 4.598 s and maximum of 4.880 s with 43 refills across nine replies. This pass preceded temporary 8 GiB zram on Egg 1. Physical routes require separate verification. The 0.4.135 Jetson package from commit dec476e pins runtime 008aece. Both devices returned to physical capture with unmuted ReSpeaker output, active timers, healthy endpoints and no test overrides. Egg 1 started with 8192 total context tokens and all 9B layers on CUDA, with 5181206528 bytes available at listening. Temporary zram remains active. Egg 2 stayed on 0.4.132 with 16384 tokens and full CUDA. Its idle memory consolidation logged invalid_encoding. The measured panel is recorded input to live playback monitor. Neither service supplied a new independently timed microphone-to-speaker trial after restoration."
     }
   ]
 }

@@ -111,3 +111,40 @@ The same AGX Orin 32 GB hardware reports CUDA in MAXN. Egg 1 uses JetPack R39.2.
 None of these trials passed. The original live service also logged repeated barge-ins a few seconds into speech. The recordings and startup data do not establish whether this was speaker feedback or another source. Both modes must be checked on the actual device with room for the full GPU path. Preserve the memory guard. Recheck the response prefix and acoustic projector placement after loading, then test fresh speech, idle recovery, interruptions and tool calls before broader distribution.
 
 The installed 0.4.131 service resumed on Egg 1 with its original automatic context and physical microphone. On this restart it selected 11 GPU layers, CPU projection and 65,536 total context tokens. Both endpoints were healthy and the update timer was active. Its PyTorch wheel emitted a warning that its listed architectures exclude Orin SM 8.7. The live CUDA model loaded successfully. The warning merits investigation alongside the memory shortage. The data do not isolate its effect on latency.
+
+## Matched nine-question panel and Egg 1 recovery
+
+The subsequent December 28 run used identical recorded speech on the two installed AGX Orin systems. The original Sophon Talker generated the fixtures with Chelsie conditioning. The test compared the SHA-256 digest of each input across devices. Each service paced the input at 20 ms per frame, made its native turn decision, generated a reply on the full 9B backplane and played the selected voice. The clock ran from the capture timestamp of the last voiced frame to the first 20 ms block with a peak of at least 200 PCM16 counts on the live playback monitor. All 18 turns completed with matching synthesized and submitted byte counts. The input socket bypassed the physical microphone. The monitor precedes the speaker transducer.
+
+| Question | Egg 1 (s) | Egg 2 (s) |
+| --- | ---: | ---: |
+| Ocean | 3.650 | 4.084 |
+| Moon | 3.594 | 4.598 |
+| Rain | 2.871 | 4.089 |
+| Leaf | 3.435 | 4.826 |
+| Snow | 3.557 | 4.422 |
+| Bats | 2.730 | 4.512 |
+| Soil | 3.458 | 4.880 |
+| Clouds | 3.026 | 4.621 |
+| Pitch | 3.374 | 4.762 |
+| Median | 3.435 | 4.598 |
+| Maximum | 3.650 | 4.880 |
+| Below 5 s | 9/9 | 9/9 |
+
+The nine cases ran in order with history retained and ordinary Auto policy. All accepted speech requests used thinking off. The Egg 1 trial used JetPack R39.2.1, CUDA 13.2, the 0.4.134 harness with the tested changes and two 4,096-token slots. Egg 2 used the installed 0.4.132 on JetPack R36.3 with two 8,192-token slots. Both placed the native projector and every language block on CUDA. Egg 1 recorded zero playback refills. Egg 2 recorded 43 across nine turns. The panel measures time to first speech, and the refills remain a continuity issue.
+
+### Egg 1 changes and failed trials
+
+The original hybrid-14 run missed at 40.574 and 45.328 s and ended with a speech failure. Mapping the Talker text table reduced memory use and enabled hybrid-25, which measured 24.676, 21.140 and 24.246 s. Full placement alone left just 2,610 MiB at listening admission, below the 3,584 MiB guard. The E2 renderer then used BF16 matrix kernels with FP32 outputs at layer boundaries. That brought hybrid-25 to 17.770, 16.379 and 17.909 s. A smaller workspace picked hybrid-22 and missed at 28.130 and 26.535 s with a websocket failure.
+
+With the audio projector on CUDA, the hybrid-22 trials reached 15.262, 20.119 and 19.074 s, then 17.138, 8.270 and 18.159 s. The stable initial tool menu and concurrent independent recognition reduced the next three times to 9.175, 10.313 and 10.826 s. Hybrid-27 took 5.672, 6.246 and 8.342 s. Hybrid-30 with four CPU threads took 4.489, 5.155 and 5.183 s. Caching validation of unchanged tool schemas shortened the delay from the last draft to the model request. That trial still missed at 5.552 s. The guard stopped the second turn with 3,443 MiB available.
+
+The final trial mapped the original 777,912,320-byte BF16 text table and transferred the requested rows. The Talker kept self-attention and linear matrices in the graph's compute dtype. The cross-attention load path retained FP32 input projections. The E2 renderer kept FP32 activations at the convolution and vocoder interfaces. With all language layers and the projector resident on CUDA, the service could reuse its warm prefix and run the native acoustic request in parallel with independent recognition. The original turn decision, speech approval, cancellation and tool commit gates remained active. Validation of unchanged schemas was cached by value. The runtime still checks arguments for every call.
+
+The [harness revision](https://github.com/robit-man/phosphor-harness/commit/dec476ebec97b8dd1cd032bd873c967c0c2f00a6) pins [the native runtime](https://github.com/robit-man/fine_tuning_suite/commit/008aece4db7f631aa5310cc91bfa1b2f34040bdf). The [0.4.135 npm package](https://www.npmjs.com/package/phosphor-harness/v/0.4.135) uses the `jetson` tag. The registry archive matched the local build. All 94 packaged files matched the build on Egg 1. The runtime and harness suites passed 37 and 428 tests respectively, with 19 harness subtests. The model weights were unchanged.
+
+The paired receipts are in `/eval/fine-tuning-suite/phosphor-prism/receipts/egg-first-replies-20261228.XIwgtY`. Use `egg1-blend13.json`, `egg1-extended13.json` and `egg2-matched1.json` for the final panel. Earlier attempts remain in the same directory. The temporary 8 GiB compressed swap device on Egg 1 was added after the nine-question pass, for the installation and subsequent checks.
+
+### Installed services
+
+At 14:24 Pacific, both services reported listening with physical ReSpeaker capture, unmuted output, healthy Talker and backplane endpoints, active update timers and no validation overrides. Egg 1 ran 0.4.135 with 8,192 total context tokens and 4,941 MiB available at listening. Egg 2 remained on its measured 0.4.132 with 16,384 tokens. Both loaded the full backplane and projector on CUDA. The optional Neural Commits source was unavailable to the Egg 1 installer. Egg 2 logged `invalid_encoding` during idle memory consolidation. The post-install checks verified the microphone routes and startup. The timing table covers the recorded-input runs.

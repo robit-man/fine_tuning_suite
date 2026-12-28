@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 109,
+  "revision": 110,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -720,7 +720,7 @@
       "status": "running",
       "estimate_minutes": 60,
       "workflows": ["phosphor-duplex-reference-registration"],
-      "note": "Freeze the native 4B and 32B stock references, both parent controls and private checkpoints. Register fresh disjoint inputs and a common clock for accepted tokens, PCM, commits, tools and output."
+      "note": "WO-01 18 inputs pinned with 8 reserved human turns. The first 4B run truncated two caller waveforms. Collecting the corrected stock pair and four native controls with the same clock. Record request, content, held PCM, commit, output, and monitor timing. Blind overlap eligibility remains pending. /eval/fine-tuning-suite/phosphor-prism/receipts/duplex-orders-20261227.Dvtygh"
     },
     {
       "id": "phosphor-duplex-causal-episodes",

@@ -67,7 +67,9 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--arm", choices=IDENTITY, required=True)
     parser.add_argument("--check", action="store_true", help="Verify the frozen inputs and print the worker command")
-    parser.add_argument("--start-case", help="Restart the replay session at this registered case")
+    selection = parser.add_mutually_exclusive_group()
+    selection.add_argument("--start-case", help="Restart the replay session at this registered case")
+    selection.add_argument("--case", action="append", default=[], help="Retry a registered Prism input")
     parser.add_argument("--stage", required=True)
     parser.add_argument("--workflow", required=True)
     parser.add_argument("--gpus", choices=("1",), default="1")
@@ -83,6 +85,14 @@ def main():
         index = next(i for i, row in enumerate(panel) if row["id"] == args.start_case)
         panel = panel[index:]
         cmd.extend(["--start-case", args.start_case])
+    if args.case:
+        if not args.arm.endswith("35b"):
+            parser.error("single-case replay requires the Prism runner")
+        panel = [row for row in panel if row["id"] in args.case]
+        if len(panel) != len(args.case):
+            parser.error("unknown or duplicated case")
+        for row in panel:
+            cmd.extend(["--case", row["id"]])
     if args.check:
         print(json.dumps(cmd))
         return

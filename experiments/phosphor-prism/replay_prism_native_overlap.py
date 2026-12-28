@@ -152,6 +152,7 @@ def main():
     parser.add_argument('--stable-native-prefix', action='store_true')
     parser.add_argument('--reference-recurrent-kernels', action='store_true')
     parser.add_argument('--start-case', help='First registered input in a new capture session')
+    parser.add_argument('--case', action='append', default=[], help='Retry an individual registered input')
     parser.add_argument('--host-expert-cpu-threads', type=int, default=0)
     parser.add_argument('--host-expert-cpu-prefill', action='store_true')
     parser.add_argument('--fused-bf16-experts', action='store_true')
@@ -306,6 +307,8 @@ def main():
         panel = json.loads(args.panel.read_text())
         if args.start_case:
             panel = panel[next(index for index, row in enumerate(panel) if row["id"] == args.start_case):]
+        if args.case:
+            panel = [row for row in panel if row["id"] in args.case]
         for index, case in enumerate(panel, 1):
             pcm = recording(args.panel.parent, case.get('initial', case))
             pair = None

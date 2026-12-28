@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import shlex
 import signal
+import shutil
 import socket
 import subprocess
 from threading import Condition, Thread
@@ -152,6 +153,39 @@ def score(rows, capture, monitor):
             'scope': 'paced PCM into deployed production capture loop; private PipeWire speaker monitor; event receipt clock'}
 
 
+def instrument_released_parent(source, root):
+    """Observe first streamed content in an isolated copy of the released 9B service."""
+    original = source / "sophon_harness/ornith.py"
+    if hashlib.sha256(original.read_bytes()).hexdigest() != "9119e6c04bfbd3d67c5c222ec81d3f4bdce23521e00421e572786034baf34a28":
+        raise ValueError("unregistered parent version")
+    destination = root / "parent"
+    shutil.copytree(source, destination, ignore=shutil.ignore_patterns("__pycache__", "*.pyc"))
+    module = destination / "sophon_harness/ornith.py"
+    text = module.read_text()
+    patches = [
+        ("                    stream = ProgressChatStream(progress)",
+         "                    first_content_ns = None\n                    stream = ProgressChatStream(progress)"),
+        ("                            stream.feed(json.loads(line[6:]))",
+         "                            stream.feed(json.loads(line[6:]))\n"
+         "                            if first_content_ns is None and any(stream.parts):\n"
+         "                                first_content_ns = time.monotonic_ns()"),
+        ("                    return httpx.Response(response.status_code, json=stream.response(), request=request)",
+         "                    return httpx.Response(response.status_code, json=stream.response(), request=request,\n"
+         "                                          extensions={'first_content_ns': first_content_ns})"),
+        ("                                body = response.json()\n                                usage = body.get",
+         "                                if response.extensions.get('first_content_ns'):\n"
+         "                                    fields['first_content_ns'] = response.extensions['first_content_ns']\n"
+         "                                body = response.json()\n                                usage = body.get"),
+    ]
+    for before, after in patches:
+        if text.count(before) != 1:
+            raise ValueError("ambiguous released parent timing probe")
+        text = text.replace(before, after)
+    compile(text, str(module), "exec")
+    module.write_text(text)
+    return destination
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--runtime', type=Path, required=True)
@@ -176,11 +210,14 @@ def main():
     admission.add_argument('--stream-private-direct', action='store_true')
     admission.add_argument('--stream-private-evidence', action='store_true')
     parser.add_argument('--playback-prebuffer-ms', type=int, choices=range(0, 2001), metavar='0..2000')
+    parser.add_argument('--released-parent', action='store_true')
     parser.add_argument('--harness-source', type=Path)
     parser.add_argument('--suite-source', type=Path)
     args = parser.parse_args()
     if os.environ.get('CUDA_VISIBLE_DEVICES') != args.gpu:
         raise ValueError('Phosphor replay requires the exact broker GPU scope')
+    if args.released_parent and (args.candidate_turn or args.candidate_projector or args.model_floor):
+        parser.error('the released parent uses installed weights and its original service configuration')
     if args.candidate_attention and not args.model_floor:
         parser.error('native attention requires the corresponding model and projector')
     if args.model_floor:
@@ -249,6 +286,15 @@ def main():
                    'talker_python': str(wrapper)}
         original_values = {line.partition('=')[0]: shlex.split(line.partition('=')[2]) for line in original
                            if line.partition('=')[0] in ('sources', 'weights', 'code')}
+        if args.released_parent:
+            parent = Path(original_values["code"][0]).resolve(strict=True)
+            if parent != (args.runtime / "current").resolve(strict=True):
+                raise ValueError("released service and current package differ")
+            changes["code"] = str(instrument_released_parent(parent, root))
+            provenance["released_parent"] = str(parent)
+            provenance["parent_probe_sha256"] = hashlib.sha256(
+                (Path(changes["code"]) / "sophon_harness/ornith.py").read_bytes()).hexdigest()
+            (args.out / "replay-provenance.json").write_text(json.dumps(provenance, default=str, indent=2) + "\n")
         if args.candidate_projector or args.candidate_turn:
             if not args.harness_source or not args.suite_source:
                 raise ValueError('candidate qualification requires exact harness and suite source paths')
@@ -350,7 +396,7 @@ def main():
             result = score(rows, capture, monitor)
             if 'followup' in case:
                 result['overlap'] = overlap_evidence(pair, rows, monitor.blocks, prism=False)
-                (directory / 'speaker-blocks.json').write_text(json.dumps(monitor.blocks) + '\n')
+            (directory / 'speaker-blocks.json').write_text(json.dumps(monitor.blocks) + '\n')
             result.update(case=case, error=fault, independent_processors=len(os.sched_getaffinity(0)))
             (directory / 'events.json').write_text(json.dumps(rows, indent=2) + '\n')
             (directory / 'summary.json').write_text(json.dumps(result, indent=2) + '\n')
@@ -359,6 +405,11 @@ def main():
                               'requests_before_last_voice': sum(r['before_last_voiced_frame'] for r in result['requests'])}),
                   flush=True)
             if fault:
+                for skipped in panel[index + 1:]:
+                    remaining = args.out / skipped["id"]
+                    remaining.mkdir()
+                    (remaining / "summary.json").write_text(json.dumps(
+                        {"case": skipped, "error": "unattempted after preceding replay timeout"}) + "\n")
                 break
     finally:
         if process is not None and process.poll() is None:

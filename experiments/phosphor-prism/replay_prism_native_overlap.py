@@ -185,8 +185,17 @@ def main():
     profile['speech_worker_url'] = f'ws://127.0.0.1:{speech_port}/tts'
     (root / 'profile.json').write_text(json.dumps(profile, indent=2) + '\n')
     (args.out / 'scope-plan.json').write_text(json.dumps(size_plan, indent=2) + '\n')
-    provenance = {name: subprocess.check_output(['git', '-C', str(source), 'rev-parse', 'HEAD'], text=True).strip()
-                  for name, source in (('harness', args.harness_source), ('suite', args.suite_source))}
+    provenance = {'suite': subprocess.check_output(
+        ['git', '-C', str(args.suite_source), 'rev-parse', 'HEAD'], text=True).strip()}
+    if args.harness_source.resolve() == (args.runtime / "current").resolve():
+        if args.model_floor:
+            raise ValueError("the released Prism service does not provide the private native turn policy")
+        provenance["harness"] = str(args.harness_source.resolve())
+        provenance["backend_sha256"] = hashlib.sha256(
+            (args.harness_source / "scripts/run_prism_backend.py").read_bytes()).hexdigest()
+    else:
+        provenance["harness"] = subprocess.check_output(
+            ["git", "-C", str(args.harness_source), "rev-parse", "HEAD"], text=True).strip()
     provenance['panel_sha256'] = hashlib.sha256(args.panel.read_bytes()).hexdigest()
     provenance['profile_sha256'] = hashlib.sha256(args.profile.read_bytes()).hexdigest()
     if args.model_floor:
@@ -334,7 +343,7 @@ def main():
                       'terminal': [row for row in rows if row['event'] in ('response.done', 'response.cancel', 'client.playback_drained')]}
             if 'followup' in case:
                 result['overlap'] = overlap_evidence(pair, rows, monitor.blocks, prism=True)
-                (directory / 'speaker-blocks.json').write_text(json.dumps(monitor.blocks) + '\n')
+            (directory / 'speaker-blocks.json').write_text(json.dumps(monitor.blocks) + '\n')
             (directory / 'events.json').write_text(json.dumps(rows, indent=2) + '\n')
             (directory / 'transcript.json').write_text(json.dumps(transcript_rows, indent=2) + '\n')
             (directory / 'summary.json').write_text(json.dumps(result, indent=2) + '\n')

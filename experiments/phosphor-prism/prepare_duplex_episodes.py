@@ -14,7 +14,7 @@ from pathlib import Path
 import subprocess
 import wave
 
-from qualify_original_semantic_floor import icsi_inputs
+from qualify_original_semantic_floor import checked, icsi_inputs
 
 RATE = 16000
 FRAME = 320
@@ -132,35 +132,111 @@ def holdout_turn(root, audio, key, row, source):
         "overlap_eligibility": "pending_independent_prefix_review", **materialize(root, audio[left:right, channel].tobytes())}
 
 
+def reserved_inputs(args, rows, groups):
+    _, held = icsi_inputs(args.inventory, args.teacher, set(groups))
+    reserved = {r["pcm_sha256"] for r in held}
+    component = [r for r in rows if r["split"] == "test"]
+    if len(component) != 120:
+        raise ValueError("component holdout changed")
+    for row in component:
+        reserved.update((row["audio_sha256"], sha256(waveform(row)).hexdigest()))
+    candor = json.loads(checked(args.candor))["cases"]
+    if len(candor) != 335:
+        raise ValueError("CANDOR holdout changed")
+    reserved.update(r["input_sha256"] for r in candor)
+    panel = args.sealed / "panel"
+    registration = panel / "registration.json"
+    cases = panel / "cases.json"
+    if digest(registration) != "1e359000e9dbde1517711094c3a5319a65394d98e35884dcf033733a41966534":
+        raise ValueError("sealed panel changed")
+    if digest(cases) != json.loads(registration.read_text())["cases_sha256"]:
+        raise ValueError("sealed cases changed")
+    sealed = json.loads(cases.read_text())
+    for case in sealed:
+        reserved.add(case["initial_id"])
+        if "followup_id" in case:
+            reserved.add(case["followup_id"])
+        elif "duration_ms" not in case:
+            raise ValueError("unregistered sealed follow-up")
+    if digest(args.reference) != "553ec41969683addc857c87ad0f0db5153466aee4de584b14ee94f8cd7c2c97a":
+        raise ValueError("matched reference panel changed")
+    for case in json.loads(args.reference.read_text()):
+        reserved.add(case.get("initial", case)["sha256"])
+        if "followup" in case:
+            reserved.add(case["followup"]["sha256"])
+    return reserved, {"held_icsi": len(held), "held_component": len(component), "held_candor": len(candor),
+                      "held_sealed": len(sealed), "reference_sha256": digest(args.reference),
+                      "sealed_sha256": digest(registration), "candor_sha256": digest(args.candor)}
+
+
+def waveform(row):
+    path = Path(row["audio"])
+    if digest(path) != row["audio_sha256"]:
+        raise ValueError(f"changed native waveform {row['id']}")
+    with wave.open(str(path)) as wav:
+        if wav.getparams()[:3] != (1, 2, RATE) or not wav.getnframes():
+            raise ValueError("unexpected waveform format")
+        return wav.readframes(wav.getnframes())
+
+
+def complete_turn(row, pcm):
+    # Complete-turn labels cannot supervise a prefix. The reader sees only
+    # captured audio and the tool definitions available before the turn.
+    inputs = {"id": row["id"], "split": row["split"], "group": row.get("group"),
+              "source": row["source"], "audio": row["audio"], "audio_sha256": row["audio_sha256"],
+              "pcm_sha256": sha256(pcm).hexdigest(), "start_sample": 0, "end_sample": len(pcm) // 2,
+              "objective": row["objective"], "tools": row.get("tools", []),
+              "input_end_frame": (len(pcm) // 2 - 1) // FRAME}
+    target = {"id": row["id"], "decision": row.get("decision"), "assistant_target": row["assistant_target"],
+              "native_tool_calls": row.get("native_tool_calls", []), "evaluation_kind": row.get("evaluation_kind"),
+              "supervision": "complete_turn_only"}
+    if row["objective"] == "native_acoustic_turn":
+        from prepare_native_acoustic_turns import admissible
+        if not admissible(target["native_tool_calls"], inputs["tools"]):
+            raise ValueError("invalid registered native call")
+        if not target["assistant_target"] and not target["native_tool_calls"]:
+            raise ValueError("empty native target")
+    return inputs, target
+
+
 def inherit_native(args, root, splits):
     if digest(args.native) != NATIVE_SHA:
         raise ValueError("the screened native corpus changed")
     rows = read_rows(args.native)
     groups, audio_groups, supervised = {}, {}, []
+    inputs, targets, derivatives, pcm_groups = [], [], {}, {}
+    if len(rows) != len({r["id"] for r in rows}):
+        raise ValueError("duplicate native IDs")
     for r in rows:
         split = r["split"]
         if split not in ("train", "validation", "test"):
             raise ValueError("unknown partition")
         group = r.get("group")
+        parent = r.get("rebalance_parent_id", r["id"])
+        if derivatives.setdefault(parent, split) != split:
+            raise ValueError("derivative crosses partitions")
         if group and groups.setdefault(group, split) != split:
             raise ValueError(f"cross-split group {group}")
         if audio_groups.setdefault(r["audio_sha256"], split) != split:
             raise ValueError("duplicate waveform across partitions")
         if group in splits and (splits[group], split) != ("train", "train"):
             raise ValueError("reserved natural dialogue in inherited corpus")
-    _, held = icsi_inputs(args.inventory, args.teacher, set(groups))
-    reserved = {r["pcm_sha256"] for r in held}
+    reserved, audit = reserved_inputs(args, rows, groups)
     for r in rows:
-        if r["split"] == "test" or r["objective"] != "native_floor_decision":
+        if r["split"] == "test":
             continue
         path = Path(r["audio"])
-        if digest(path) != r["audio_sha256"]:
-            raise ValueError(f"changed native waveform {r['id']}")
-        with wave.open(str(path)) as wav:
-            if wav.getparams()[:3] != (1, 2, RATE):
-                raise ValueError("unexpected waveform format")
-            pcm = wav.readframes(wav.getnframes())
+        pcm = waveform(r)
         key = sha256(pcm).hexdigest()
+        if key in reserved or r["audio_sha256"] in reserved:
+            raise ValueError(f"reserved audio in fit corpus {r['id']}")
+        if pcm_groups.setdefault(key, r["split"]) != r["split"]:
+            raise ValueError("same PCM crosses partitions")
+        if r["objective"] != "native_floor_decision":
+            input_row, target_row = complete_turn(r, pcm)
+            inputs.append(input_row)
+            targets.append(target_row)
+            continue
         if key != r["source_pcm_sha256"] or key in reserved:
             raise ValueError("invalid or held-out floor waveform")
         values = r["teacher_probabilities"]
@@ -174,9 +250,13 @@ def inherit_native(args, root, splits):
                            "teacher_probabilities": r["teacher_probabilities"],
                            "manual_label": None if r["floor_label"] == "teacher_only" else r["floor_label"]})
     write_rows(root / "floor.jsonl", supervised)
+    write_rows(root / "turn-inputs.jsonl", inputs)
+    write_rows(root / "turn-targets.jsonl", targets)
+    counts = Counter(r["split"] + "/" + r["objective"] for r in inputs)
     return {"floor_rows": len(supervised), "source_partitions": dict(Counter(r["split"] for r in rows)),
             "floor_labels": dict(Counter(r["manual_label"] or "teacher_only" for r in supervised)),
-            "held_icsi": len(held), "held_component": sum(r["split"] == "test" for r in rows)}
+            "completed_turns": dict(counts), "source_groups": len(groups), "verified_fit_pcm": len(pcm_groups),
+            "cross_split_pcm": 0, "reserved_hash_matches": 0, **audit}
 
 
 def build(args):
@@ -208,7 +288,7 @@ def build(args):
     summary = {"sources": SOURCES, "native_sha256": NATIVE_SHA, "recordings": dict(Counter(splits.values())),
                "review_only": dict(Counter(r["split"] for r in examples)), "held": len(held), "inherited": inherited,
                "input_rate_hz": RATE, "frame_samples": FRAME, "speaker_overlap": 0,
-               "eligible_for_training": "floor.jsonl train rows only", "independent_reviews_added": 0,
+               "eligible_for_training": "train floor and complete-turn rows only", "independent_reviews_added": 0,
                "files": {f.name: digest(f) for f in sorted(root.glob("*.json*"))}}
     write_json(root / "registration.json", summary)
     print(json.dumps(summary), flush=True)
@@ -216,6 +296,6 @@ def build(args):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    for key in ("source", "native", "inventory", "teacher", "out"):
+    for key in ("source", "native", "inventory", "teacher", "candor", "sealed", "reference", "out"):
         parser.add_argument("--" + key, required=True, type=Path)
     build(parser.parse_args())

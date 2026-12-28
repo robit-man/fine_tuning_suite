@@ -38,19 +38,17 @@ def install(duplex, destination):
                        turn_seq=kwargs["turn_seq"], released=bool(info.get("released")))
         return result
 
-    original_check = plugin._finish_check
+    # This plugin sends its turn question over the local chat endpoint.
+    # The HTTP helper returns only the two marginals the original buffer uses.
+    original_question = duplex.turn_prob_http
 
-    @wraps(original_check)
-    def check(self, rid, info):
-        before = info.get("done")
-        result = original_check(self, rid, info)
-        if not before and info.get("done"):
-            perm = info["perm"]
-            scores = duplex.np.array([info["top"].get(duplex.LET[i], -1e9) for i in range(len(perm))])
-            weights = duplex.np.exp(scores - scores.max())
-            probs = (weights / weights.sum()).tolist()
-            record("assessment", rid, options=perm, probabilities=probs,
-                   threshold=info["thr"], finished=probs[perm.index(0)])
+    @wraps(original_question)
+    def question(audio, lang, said):
+        started = monotonic_ns()
+        result = original_question(audio, lang, said)
+        record("assessment", None, started_ns=started, input_samples=len(audio),
+               input_sha256=sha256(audio.tobytes()).hexdigest(),
+               finished=result[0], backchannel=result[1])
         return result
 
     original_release = plugin._release
@@ -103,7 +101,7 @@ def install(duplex, destination):
                     record("private_pcm", req, pcm_sha256=sha256(block).hexdigest(), bytes=len(block))
 
     plugin.plan_append = plan
-    plugin._finish_check = check
+    duplex.turn_prob_http = question
     plugin._release = release
     plugin._drop = drop
     duplex.SophonBuffer._accept_reply = accept

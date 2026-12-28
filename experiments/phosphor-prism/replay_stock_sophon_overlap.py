@@ -47,7 +47,9 @@ async def replay(url, pcm, directory, sink, *, vad=None, followup=None, delay_ms
             async for message in client:
                 event = json.loads(message)
                 now = time.monotonic_ns()
-                last_event = now
+                # Per-frame listen telemetry never indicates a speaking response.
+                if event["type"] != "overlap.decision":
+                    last_event = now
                 if event['type'] in ('response.audio.delta', 'response.output_audio.delta'):
                     block = base64.b64decode(event['delta'], validate=True)
                     output.extend(block)
@@ -80,12 +82,14 @@ async def replay(url, pcm, directory, sink, *, vad=None, followup=None, delay_ms
                             injection = time.monotonic_ns()
                             base = index
                             data = follow
-                        elif any(event['type'] == 'response.done' for event in events):
+                        elif not audible and any(event['type'] == 'response.done' for event in events) and (
+                                last_event and time.monotonic_ns() - last_event > 1_000_000_000):
                             error = 'initial playback ended before the registered follow-up'
                             break
                     elif injection is not None and (index - base) * chunk >= data.size:
                         if last_event and time.monotonic_ns() - last_event >= 3_000_000_000:
-                            break
+                            if any(event["type"] == "response.done" for event in events):
+                                break
                     offset = (index - base) * chunk
                     part = data[offset:offset + chunk]
                     if part.size < chunk:
@@ -110,6 +114,8 @@ async def replay(url, pcm, directory, sink, *, vad=None, followup=None, delay_ms
             voiced_initial = [t for t in voiced if injection is None or t < injection]
             return {'events': events, 'packets_ns': sent, 'started_ns': started, 'pcm_bytes': len(output),
                     'last_voiced_ns': voiced_initial[-1] if voiced_initial else None,
+                    'input_frame_samples': chunk, 'input_rate_hz': 16000,
+                    'paired_input_finished': followup is None or (injection is not None and (index - base) * chunk >= data.size),
                     'voiced_packet_ns': voiced, 'injection_ns': injection, 'monitor_blocks': monitor.blocks,
                     'speaker_first_ns': next((b['read_ns'] for b in monitor.blocks if b['peak'] >= AUDIBLE_PEAK), None),
                     'sample_rate': rate, 'response_done': any(row['type'] == 'response.done' for row in events),

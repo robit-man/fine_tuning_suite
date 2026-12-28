@@ -14,12 +14,19 @@ import numpy as np
 import websockets
 
 from replay_egg_duplex_barge import AUDIBLE_PEAK, SpeakerMonitor
+from native_paired_replay import recording
 
 
-async def replay(url, pcm, directory, sink):
-    data = np.frombuffer(bytes(8000) + pcm, dtype='<i2').astype('<f4') / 32768
+async def replay(url, pcm, directory, sink, *, vad=None, followup=None, delay_ms=250):
+    data = np.frombuffer(pcm, dtype='<i2').astype('<f4') / 32768
+    # The historical replay added a quarter second of leading silence.
+    # Matched trials send the registered PCM directly, one 20 ms frame at a time.
+    if vad is None:
+        data = np.pad(data, (4000, 0))
     events, output = [], bytearray()
     done = asyncio.Event()
+    injection = None
+    last_event = None
     player = None
     async with websockets.connect(url, max_size=4 * 1024 * 1024) as client:
         await client.send(json.dumps({'type': 'session.update', 'session': {
@@ -36,44 +43,74 @@ async def replay(url, pcm, directory, sink):
                                                      f'--rate={rate}', '--channels=1', '--device=' + sink,
                                                      stdin=asyncio.subprocess.PIPE)
         async def receive():
+            nonlocal last_event
             async for message in client:
                 event = json.loads(message)
                 now = time.monotonic_ns()
+                last_event = now
                 if event['type'] in ('response.audio.delta', 'response.output_audio.delta'):
                     block = base64.b64decode(event['delta'], validate=True)
                     output.extend(block)
                     events.append({'type': event['type'], 'observed_ns': now, 'bytes': len(block),
+                                   'response_id': event.get('response_id'), 'pcm_sha256': hashlib.sha256(block).hexdigest(),
                                    'non_silent': bool(np.any(np.abs(np.frombuffer(block, dtype='<i2').astype(np.int32)) > 30))})
                     player.stdin.write(block)
                     await player.stdin.drain()
                 else:
                     events.append({**event, 'observed_ns': now})
-                    if event['type'] in ('response.done', 'error'):
+                    if event['type'] == 'error' or (event['type'] == 'response.done' and followup is None):
                         done.set()
                         return
         reader = asyncio.create_task(receive())
-        sent = []
+        sent, voiced = [], []
+        error = None
         try:
             with SpeakerMonitor(sink, directory / 'speaker.wav', sample_rate=rate) as monitor:
                 await asyncio.sleep(.2)
                 started = time.monotonic_ns()
                 chunk = 320
-                for index in range((data.size + chunk - 1) // chunk + 50 * 55):
+                follow = np.frombuffer(followup, dtype='<i2').astype('<f4') / 32768 if followup is not None else None
+                base = 0
+                for index in range((data.size + chunk - 1) // chunk + 50 * 120):
                     if done.is_set():
                         break
-                    part = data[index * chunk:(index + 1) * chunk]
+                    if follow is not None and injection is None and index * chunk >= data.size:
+                        audible = monitor.audible(started, time.monotonic_ns())
+                        if audible and time.monotonic_ns() >= audible[0]['read_ns'] + delay_ms * 1_000_000:
+                            injection = time.monotonic_ns()
+                            base = index
+                            data = follow
+                        elif any(event['type'] == 'response.done' for event in events):
+                            error = 'initial playback ended before the registered follow-up'
+                            break
+                    elif injection is not None and (index - base) * chunk >= data.size:
+                        if last_event and time.monotonic_ns() - last_event >= 3_000_000_000:
+                            break
+                    offset = (index - base) * chunk
+                    part = data[offset:offset + chunk]
                     if part.size < chunk:
                         part = np.pad(part, (0, chunk - part.size))
                     await client.send(json.dumps({'type': 'input_audio_buffer.append',
                                                   'audio': base64.b64encode(part.astype('<f4').tobytes()).decode(),
                                                   'format': 'pcm_f32le', 'sample_rate_hz': 16000}))
                     sent.append(time.monotonic_ns())
+                    if vad is not None and offset < data.size:
+                        probabilities = vad((part * 32768).astype('<i2').tobytes())
+                        if probabilities and max(probabilities) >= .5:
+                            voiced.append(sent[-1])
                     await asyncio.sleep(max(0., (started + (index + 1) * 20_000_000 - time.monotonic_ns()) / 1e9))
                 player.stdin.close()
                 await asyncio.wait_for(player.wait(), 90)
                 await asyncio.sleep(.3)
-            terminal_error = next((row.get('error') for row in events if row['type'] == 'error'), None)
+            terminal_error = next((row.get('error') for row in events if row['type'] == 'error'), error)
+            if followup is not None and injection is None and not terminal_error:
+                terminal_error = 'no audible playback for the registered follow-up'
+            if not any(row['type'] == 'response.done' for row in events) and not terminal_error:
+                terminal_error = 'no completed response within the capture window'
+            voiced_initial = [t for t in voiced if injection is None or t < injection]
             return {'events': events, 'packets_ns': sent, 'started_ns': started, 'pcm_bytes': len(output),
+                    'last_voiced_ns': voiced_initial[-1] if voiced_initial else None,
+                    'voiced_packet_ns': voiced, 'injection_ns': injection, 'monitor_blocks': monitor.blocks,
                     'speaker_first_ns': next((b['read_ns'] for b in monitor.blocks if b['peak'] >= AUDIBLE_PEAK), None),
                     'sample_rate': rate, 'response_done': any(row['type'] == 'response.done' for row in events),
                     'error': terminal_error}, bytes(output)
@@ -90,31 +127,43 @@ def main():
     parser.add_argument('--panel', type=Path, required=True)
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--url', required=True)
+    parser.add_argument('--vad', type=Path)
+    parser.add_argument('--trace', type=Path)
     args = parser.parse_args()
+    if args.vad:
+        from training_suite.sophon_vad import SileroSpeechProbability
+        detector = SileroSpeechProbability(args.vad)
+    else:
+        detector = None
     panel = json.loads(args.panel.read_text())
     sink = 'phosphor_stock_sophon_reference'
     module = subprocess.check_output(['pactl', 'load-module', 'module-null-sink', 'sink_name=' + sink,
                                       'rate=48000'], text=True).strip()
     try:
         for index, case in enumerate(panel):
-            pcm = (args.panel.parent / case['pcm']).read_bytes()
-            if hashlib.sha256(pcm).hexdigest() != case['sha256']:
-                raise ValueError('original frozen waveform changed')
+            pcm = recording(args.panel.parent, case.get('initial', case))
+            followup = recording(args.panel.parent, case['followup']) if 'followup' in case else None
             target = args.out / case['id']
             target.mkdir(exist_ok=True)
             try:
-                result, audio = asyncio.run(replay(args.url, pcm, target, sink))
+                result, audio = asyncio.run(replay(args.url, pcm, target, sink, vad=detector.fork() if detector else None,
+                                                   followup=followup, delay_ms=case.get('delay_ms', 250)))
                 (target / 'received.pcm').write_bytes(audio)
                 result['case'] = case
                 # Translate the previous pinned VAD frame decision onto this matched input clock.
-                matched = args.panel.parent / 'bounded-attempt' / case['id'] / 'summary.json'
-                prior = json.loads(matched.read_text())['capture']
-                offset = prior['speech_end_ns'] - prior['first_packet_ns']
-                result['last_voiced_ns'] = result['started_ns'] + offset
+                if detector is None:
+                    matched = args.panel.parent / 'bounded-attempt' / case['id'] / 'summary.json'
+                    prior = json.loads(matched.read_text())['capture']
+                    offset = prior['speech_end_ns'] - prior['first_packet_ns']
+                    result['last_voiced_ns'] = result['started_ns'] + offset
+                if args.trace and args.trace.is_file():
+                    result['model_events'] = [row for line in args.trace.read_text().splitlines()
+                                              if (row := json.loads(line))['monotonic_ns'] >= result['started_ns']]
                 first = next((row['observed_ns'] for row in result['events'] if row.get('non_silent')), None)
-                result['first_received_after_speech_s'] = (first - result['last_voiced_ns']) / 1e9 if first else None
+                end = result['last_voiced_ns']
+                result['first_received_after_speech_s'] = (first - end) / 1e9 if first and end else None
                 result['first_speaker_after_speech_s'] = (result['speaker_first_ns'] - result['last_voiced_ns']) / 1e9 \
-                    if result['speaker_first_ns'] else None
+                    if result['speaker_first_ns'] and end else None
             except (OSError, RuntimeError, TimeoutError, websockets.WebSocketException) as error:
                 result = {'case': case, 'error': str(error)}
             (target / 'summary.json').write_text(json.dumps(result, indent=2) + '\n')

@@ -108,7 +108,7 @@ def last_voiced(path, monitor, vad):
 
 def native_turn_trace(path, rows, voiced):
     """Join the backend's native clock to the actual recorded input frames."""
-    generations = {r['generation'] for r in rows if r['event'] == 'input.staged'}
+    generations = {r['generation'] for r in rows if r['event'] in ('input.staged', 'input.previewed')}
     phases, decodes = [], []
     for line in path.read_text(errors='replace').splitlines():
         if not line.startswith('{'):

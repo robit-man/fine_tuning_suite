@@ -116,8 +116,12 @@ def score(rows, capture, monitor):
     for row in started:
         began = row['observed_ns']
         end = finished.get(row.get('request_id'), {}).get('observed_ns')
+        first_content = finished.get(row.get('request_id'), {}).get('first_content_ns')
         commit = commits.get(row.get('generation'))
         requests.append({**row, 'end_ns': end, 'before_commit': commit is not None and began < commit,
+                         'first_content_ns': first_content,
+                         'first_content_before_end': first_content < capture['speech_end_ns']
+                         if first_content is not None and capture['speech_end_ns'] is not None else None,
                          'before_last_voiced_frame': capture['speech_end_ns'] is not None and began < capture['speech_end_ns'],
                          'voiced_frames_during_request': sum(began <= t <= (end or began) for t in capture['voiced_packet_ns'])})
     first = event(rows, 'first_non_silent_pcm')
@@ -128,6 +132,8 @@ def score(rows, capture, monitor):
     audible = next((b for b in monitor.blocks if b['peak'] >= AUDIBLE_PEAK and
                     b['read_ns'] >= capture['first_packet_ns']), None)
     return {'requests': requests, 'commits': commits, 'capture': capture,
+            'preview': [r for r in rows if r['event'] in ('preview_started', 'preview_prefix',
+                                                          'preview_pcm', 'preview_matched')],
             'first_pcm_after_commit_s': first.get('after_turn_commit_s') if first else None,
             'first_generated_pcm_after_commit_s': rendered.get('after_turn_commit_s') if rendered else None,
             'first_held_pcm_after_commit_s': (generated['observed_ns'] - generation_commit) / 1e9

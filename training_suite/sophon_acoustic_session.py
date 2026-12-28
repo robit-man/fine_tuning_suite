@@ -21,7 +21,10 @@ from training_suite.models.acoustic_input import AUDIO_SAMPLE_RATE
 from training_suite.models.native_turn import NativeAssistantTurn
 from training_suite.models.qwen4_audio_backplane import QWEN4_REASONING_EFFORTS as TURN_REASONING_LEVELS, TURN_REASONING
 from training_suite.sophon_acoustic_protocol import INPUT_FRAME_BYTES
-from training_suite.sophon_runtime import NativeSpeechFailure, NativeSpeechFrame, NativeSpeechSegmentDone, NativeToolBudgetExhausted, NativeToolResult
+from training_suite.sophon_runtime import (
+    ACOUSTIC_PREVIEW, AcousticPreview, NativeSpeechFailure, NativeSpeechFrame, NativeSpeechSegmentDone,
+    NativeToolBudgetExhausted, NativeToolResult,
+)
 
 if TYPE_CHECKING:
     from training_suite.training.omni_encoder_bridge import BridgeOutput
@@ -94,6 +97,8 @@ class _Turn:
     committed: bool = False
     terminal_received: bool = False
     consume_bytes: int | None = None
+    preparing: bool = False
+    preview: AcousticPreview | None = None
 
 
 class AcousticTurnSession:
@@ -195,7 +200,8 @@ class AcousticTurnSession:
             del self._pcm[:(seq - buffered_start) * INPUT_FRAME_BYTES]
             return True
 
-    def speech_stopped(self, messages: Sequence[dict], *, through_seq: int, reasoning: str | None = None) -> int:
+    def speech_stopped(self, messages: Sequence[dict], *, through_seq: int, reasoning: str | None = None,
+                       preparing: bool = False) -> int:
         """Schedule a private draft for a specific inclusive input boundary.
 
         `reasoning` selects off, low, high or xhigh thinking for this turn only; None or "auto" keeps the
@@ -210,7 +216,8 @@ class AcousticTurnSession:
             raise ValueError("native audio requires a user message")
         with self._changed:
             self._require_open()
-            if self._active is not None:
+            prior = self._active
+            if prior is not None and (preparing or not prior.preparing):
                 raise RuntimeError("acknowledge playback or signal resumed speech before staging another turn")
             if type(through_seq) is not int or self._next_seq is None:
                 raise ValueError("speech-stop must identify a buffered audio frame")
@@ -220,8 +227,17 @@ class AcousticTurnSession:
                 raise ValueError("speech-stop must identify a buffered audio frame")
             self._generation += 1
             turn = _Turn(self._generation, history, bytes(self._pcm[:boundary]), reasoning)
+            if preparing:
+                turn.preparing = True
+                turn.preview = AcousticPreview(lambda phase: self._trace(turn, phase))
+            elif prior is not None:
+                # Re-evaluate the complete PCM. Only an exact match can use
+                # the held first sentence. The preview never owns a commit.
+                prior.cancelled.set()
+                turn.preview = prior.preview
+                self._trace(prior, "preview_replaced")
             self._active = self._pending = turn
-            self._trace(turn, "staged")
+            self._trace(turn, "preview_started" if preparing else "staged")
             self._changed.notify_all()
             return turn.generation
 
@@ -253,7 +269,7 @@ class AcousticTurnSession:
         with self._changed:
             self._require_open()
             turn = self._active
-            if type(generation) is not int or turn is None or turn.generation != generation or turn.committed:
+            if type(generation) is not int or turn is None or turn.generation != generation or turn.committed or turn.preparing:
                 return False
             pcm_file = self._save_input_pcm(turn) if self._trace_input_pcm_dir is not None else None
             del self._pcm[:len(turn.pcm) if turn.consume_bytes is None else turn.consume_bytes]
@@ -296,6 +312,8 @@ class AcousticTurnSession:
             if turn is None:
                 return None
             turn.cancelled.set()
+            if turn.preview is not None:
+                turn.preview.close()
             self._active = self._pending = None
             self._output.clear()
             self._trace(turn, "interrupted")
@@ -349,6 +367,8 @@ class AcousticTurnSession:
             self._closed = True
             if self._active is not None:
                 self._active.cancelled.set()
+                if self._active.preview is not None:
+                    self._active.preview.close()
                 self._trace(self._active, "connection_closed")
             self._active = self._pending = None
             self._pcm.clear()
@@ -406,10 +426,18 @@ class AcousticTurnSession:
                     return
                 turn, self._pending = self._pending, None
             assert turn is not None
-            self._generate(turn)
+            token = ACOUSTIC_PREVIEW.set((turn.preview, turn.preparing))
+            try:
+                self._generate(turn)
+            finally:
+                ACOUSTIC_PREVIEW.reset(token)
+                if not turn.preparing and turn.preview is not None:
+                    turn.preview.close()
 
     def _generate(self, turn: _Turn) -> None:
         def release_reply() -> bool:
+            if turn.preparing:
+                return False
             self._trace(turn, "reply_ready")
             return self._await_commit(turn)
 
@@ -437,6 +465,9 @@ class AcousticTurnSession:
             finally:
                 TURN_REASONING.reset(selected)
         except Exception as exc:
+            if turn.preparing:
+                self._trace(turn, "preview_error")
+                return
             if self._await_commit(turn):
                 self._trace(turn, "worker_error")
                 if isinstance(exc, NativeToolBudgetExhausted):
@@ -447,7 +478,7 @@ class AcousticTurnSession:
                     _LOG.exception("Native acoustic generation %d failed", turn.generation)
                 self._emit(turn, AcousticTurnDone("error", str(exc), code))
             return
-        if self._await_commit(turn):
+        if not turn.preparing and self._await_commit(turn):
             self._trace(turn, "worker_done")
             self._emit(turn, AcousticTurnDone("ok", disposition="ignored" if "ignored" in observed else None))
 

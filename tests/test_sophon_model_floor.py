@@ -83,8 +83,11 @@ def test_native_assessment_runs_while_the_same_socket_receives_and_stages_audio(
             async with connect(url, proxy=None) as socket:
                 ready = json.loads(await socket.recv())
                 assert ready["input"]["native_floor"]
+                assert ready["input"]["native_preview"]
                 for index in range(3):
                     await socket.send(INPUT_HEADER.pack(index) + bytes([index]) * INPUT_FRAME_BYTES)
+                await socket.send(json.dumps({"type": "input.preview", "through_seq": 2}))
+                assert json.loads(await asyncio.wait_for(socket.recv(), 1))["type"] == "input.previewed"
                 await socket.send(json.dumps({"type": "input.assess", "before_seq": 1, "through_seq": 2,
                                               "previous_reply": "Hello."}))
                 assert await asyncio.to_thread(entered.wait, 1)

@@ -132,6 +132,21 @@ class NativeSpeechSegmentDone:
     """The public speech accompanying a tool round has finished rendering."""
 
 
+class AcousticPreview:
+    """A single private first sentence, scoped to one uninterrupted input."""
+
+    def __init__(self, trace):
+        self.trace = trace
+        self.cancelled = Event()
+        self.held = None
+
+    def close(self):
+        self.cancelled.set()
+
+
+ACOUSTIC_PREVIEW = contextvars.ContextVar("acoustic_preview", default=(None, False))
+
+
 class _HeldSpeech:
     """Prepare bounded private PCM while the native draft is being reviewed."""
 
@@ -380,6 +395,7 @@ class NativeTurnRuntime:
         format_integers = getattr(self.speech, "format_verified_integers", None)
         trace_decode = (getattr(await_commit, "trace_decode", None)
                         if getattr(self.backplane, "supports_decode_timing", False) else None)
+        preview, preparing = ACOUSTIC_PREVIEW.get()
 
         def speech_text(text):
             if callable(format_integers) and verified_integers:
@@ -513,8 +529,12 @@ class NativeTurnRuntime:
                         speech_text, trace_round, complete_turn=stream_acoustic, prepare_before_commit=True,
                         activity_observer=activity_observer,
                     )
+                    if preparing:
+                        return
                     if turn is None and not cancel.is_set():
                         turn = yield from complete_conversation()
+                elif preparing:
+                    return
                 elif conversation_disposition and media is not None and (round_index == 0 or not self.progressive_speech):
                     turn = yield from complete_conversation()
                 elif (self.progressive_speech and speak and language == "en"
@@ -1272,7 +1292,8 @@ class NativeTurnRuntime:
 
         resources.callback(stop_pending_decode)
         wait((prefix, completion), return_when=FIRST_COMPLETED)
-        if completion.done() or cancel.is_set():
+        preview, preparing = ACOUSTIC_PREVIEW.get()
+        if cancel.is_set() or (completion.done() and not (prefix.done() and preview is not None)):
             return resolved_turn(), None
         if not prepare_before_commit and release is not None:
             if not release() or cancel.is_set():
@@ -1285,10 +1306,31 @@ class NativeTurnRuntime:
             def notify():
                 if activity_observer is not None:
                     activity_observer(event="speculative_speech_pcm")
-            held = _HeldSpeech(text, lambda stop: self._speech_events(
-                self.speech.continuing_frames(text, final_text, language, cancelled=stop,
-                                               **({"updates": updates} if updates is not None else {})), stop), cancel, notify,
-                final_text=final_text)
+            if preparing:
+                # Let capture continue. Only the first complete sentence is
+                # retained. The full acoustic pass owns all public output.
+                def record_preview(phase):
+                    preview.trace(phase)
+                    if activity_observer is not None:
+                        activity_observer(event=phase, monotonic_ns=time.monotonic_ns())
+                record_preview("preview_prefix")
+                preview.held = _HeldSpeech(text, lambda stop: self._speech_events(
+                    self.speech.continuing_frames(text, final_text, language, cancelled=stop), stop),
+                    preview.cancelled, lambda: record_preview("preview_pcm"), final_text=final_text)
+                return None, None
+            if preview is not None and preview.held is not None and preview.held.text == text:
+                held = preview.held
+                final_text = held.final_text
+                preview.trace("preview_matched")
+                if activity_observer is not None:
+                    activity_observer(event="preview_matched", monotonic_ns=time.monotonic_ns())
+            else:
+                if preview is not None:
+                    preview.close()
+                held = _HeldSpeech(text, lambda stop: self._speech_events(
+                    self.speech.continuing_frames(text, final_text, language, cancelled=stop,
+                                                   **({"updates": updates} if updates is not None else {})), stop), cancel, notify,
+                    final_text=final_text)
             resources.callback(held.close)
             frames = resources.enter_context(closing(held.frames(poll=True)))
         else:

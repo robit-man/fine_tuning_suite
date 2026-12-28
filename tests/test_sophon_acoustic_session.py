@@ -10,6 +10,58 @@ from training_suite.models.acoustic_input import AUDIO_SAMPLE_RATE, qwen_pcm_emb
 from training_suite.sophon_acoustic_session import INPUT_FRAME_BYTES, AcousticTurnSession
 
 
+@pytest.mark.parametrize("same_prefix", [True, False])
+def test_voiced_preview_only_reuses_pcm_for_a_confirmed_sentence(same_prefix):
+    from training_suite.models.native_turn import NativeAssistantTurn
+    from training_suite.sophon_runtime import NativeSpeechFrame, NativeTurnRuntime
+
+    first, changed = "The kettle is warm.", "The kettle is cold."
+    final = first if same_prefix else changed
+    prepared = Event()
+    heard, rendered = [], []
+
+    class Backplane:
+        direct_acoustic_streaming = True
+        private_acoustic_prefix_approval = True
+
+        def complete_direct_acoustic_turn(self, _history, pcm, *_args, on_speech_prefix, on_speech_approved, **_options):
+            heard.append(pcm)
+            text = first if len(heard) == 1 else final
+            on_speech_prefix(text)
+            on_speech_approved()
+            return NativeAssistantTurn(text, ())
+
+    class Speech:
+        def continuing_frames(self, text, complete, _language, *, cancelled):
+            rendered.append(text)
+            prepared.set()
+            yield bytes([1 if text == first else 2, 0]) * 320
+            while not cancelled.wait(.01):
+                if complete.done():
+                    assert complete.result() == text
+                    return
+
+    runtime = NativeTurnRuntime(Backplane(), Speech())
+    messages = [{"role": "user", "content": ""}]
+    frame = bytes(INPUT_FRAME_BYTES)
+    with AcousticTurnSession(lambda *a, **kw: runtime.run_committed_turn(*a, conversation_disposition=True, **kw),
+                             lambda pcm, _cancel: pcm) as session:
+        session.append_audio(0, frame)
+        preview = session.speech_stopped(messages, through_seq=0, preparing=True)
+        assert prepared.wait(2)
+        assert not session.commit(preview)
+        session.append_audio(1, frame)
+        generation = session.speech_stopped(messages, through_seq=1)
+        assert session.receive(timeout=.05) is None
+        assert not session.commit(preview)
+        assert session.commit(generation)
+        assert session.receive(timeout=2).event == NativeAssistantTurn(final, ())
+        assert session.receive(timeout=2).event == NativeSpeechFrame(bytes([1 if same_prefix else 2, 0]) * 320)
+        assert session.receive(timeout=2).event.status == "ok"
+    assert heard == [frame, frame * 2]
+    assert rendered == ([first] if same_prefix else [first, changed])
+
+
 @pytest.mark.parametrize("two_layer", [False, True])
 def test_acoustic_pcm_embedder_uses_the_connectors_expected_donor_tap(two_layer):
     torch = pytest.importorskip("torch")

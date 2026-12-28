@@ -81,6 +81,7 @@ _TURN_REASONING = ("auto", "off", "low", "high", "xhigh")
 _CONTROLS = {
     "input.speech_started": None,
     "input.assess": "through_seq",
+    "input.preview": "through_seq",
     "input.speech_stopped": "through_seq",
     "input.discard_before": "before_seq",
     "input.commit": "generation",
@@ -344,6 +345,14 @@ class _Connection:
                     self.assessment = asyncio.create_task(self._assess(pcm, value, media["previous_reply"]))
             elif kind == "input.speech_started":
                 self.session.speech_started()
+            elif kind == "input.preview":
+                if self.assess_turn is None:
+                    raise _ProtocolError("unsupported_control")
+                try:
+                    generation = self.session.speech_stopped(self.messages, through_seq=value, preparing=True)
+                except (RuntimeError, ValueError):
+                    raise _ProtocolError("invalid_speech_boundary") from None
+                self._reply({"type": "input.previewed", "generation": generation, "through_seq": value})
             elif kind == "input.speech_stopped":
                 try:
                     generation = self.session.speech_stopped(_with_current_media(self.messages, media), through_seq=value,
@@ -488,6 +497,7 @@ async def _handle(socket: ServerConnection, factory: SessionFactory, speech_vari
             ready["speech_variant"] = speech_variant
         if application.assess_turn is not None:
             ready["input"]["native_floor"] = True
+            ready["input"]["native_preview"] = True
         if application.accepts_current_image:
             ready["input"]["current_image"] = {
                 "mime_types": list(_IMAGE_FORMATS), "max_bytes": _MAX_IMAGE_BYTES, "max_pixels": _MAX_IMAGE_PIXELS,

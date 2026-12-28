@@ -96,6 +96,7 @@ class _Duplex:
         self.max_buffered_frames = max_buffered_frames
         self.failure = asyncio.get_running_loop().create_future()
         self.staged = asyncio.Queue(maxsize=1)
+        self.native_preview = False
         self.send_lock = asyncio.Lock()
         self.requested = self.committed = self.fence = 0
         self.pcm_sequence = 0
@@ -257,6 +258,7 @@ class _Duplex:
 
     async def feed(self, frames):
         generation = None
+        previewing = False
         through_seq = None
         retained_from = 0
         expired = False
@@ -268,9 +270,10 @@ class _Duplex:
         seq = 0
         async for pcm in frames:
             if limit is not None and seq - retained_from >= limit:
-                if generation is not None:
+                if generation is not None or previewing:
                     await self.control("input.speech_started")
                     generation = through_seq = None
+                    previewing = False
                 await self.control("input.discard_before", before_seq=seq)
                 if not expired:
                     self.log({"type": "client.input_expired", "seq": seq, "max_buffered_frames": limit})
@@ -289,6 +292,7 @@ class _Duplex:
                                           for boundary in boundaries)
             if started:
                 generation = through_seq = None
+                previewing = False
             await self.send_pcm(seq, pcm, speech_started=started)
             if started or expired:
                 self.playback_permitted.set()
@@ -322,7 +326,11 @@ class _Duplex:
                     retained_from = seq + 1
                     self.playback_permitted.set()
                     self.log({"type": "client.backchannel", "seq": seq})
+                elif boundary.kind == "preview" and self.native_preview and not self.attachment:
+                    await self.control("input.preview", through_seq=boundary.through_seq)
+                    previewing = True
                 elif boundary.kind == "draft":
+                    previewing = False
                     level = self.reasoning() if self.reasoning is not None else None
                     choice = {"reasoning": level} if level not in (None, "auto") else {}
                     await self.control("input.speech_stopped", through_seq=boundary.through_seq, **choice,
@@ -395,6 +403,7 @@ async def run_live(
         duplex = _Duplex(socket, boundaries, open_player, report, log, trace_tools=trace_tools, trace_final_text=trace_final_text,
                          prebuffer_ms=prebuffer_ms, max_buffered_frames=limit, turn_media=turn_media,
                          reasoning=reasoning)
+        duplex.native_preview = reply["input"].get("native_preview") is True
         tasks = (asyncio.create_task(duplex.feed(frames)), asyncio.create_task(duplex.receive()), duplex.failure)
         try:
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)

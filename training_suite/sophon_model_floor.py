@@ -39,6 +39,9 @@ def checked_distribution(value):
 
 
 class NativeTurnSchedule:
+    # One private first-sentence prediction per uninterrupted voiced segment.
+    # The native floor schedule independently decides when a turn may commit.
+    preview_ms = 1000
     checkpoints = (200, 350, 500, 800, 1300, 2000)
     thresholds = (.95, .85, .7, .5, .35, .25)
     threshold = thresholds[0]

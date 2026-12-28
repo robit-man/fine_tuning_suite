@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 99,
+  "revision": 100,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -680,7 +680,7 @@
       "status": "running",
       "estimate_minutes": 35,
       "workflows": ["phosphor-prism-native-held-voice", "phosphor-prism-native-held-voice-clock"],
-      "note": "Run 120 held speech and media cases and 1373 independent measured native turn decisions on the selected Prism weights. Reuse one resident 35B stack on GPU1 with mixed BF16 and group-128 INT8 expert storage."
+      "note": "Prism native 35B completed 120 held cases. 100 valid outputs, 80 of 88 correct decisions, 4 of 5 task decisions, 1 exact first call and 2 correct tool names. Five of 40 readings exact. Mean WER 39.97 percent on 24 speech clips and only 3 of 8 nonspeech clips rejected. Thirteen errors, including five unsupported affect tags. The capability gate failed. The original 1038 ICSI windows completed. Zero premature releases on 269 pauses and 500 backchannels. Only one of 269 handoffs released at 200 ms. CANDOR failed on its first baseline import because the Prism interpreter lacks onnxruntime. Reuse the pinned ICSI findings and retry only the 335 recordings with the production Silero runtime. Retrying the independent CANDOR panel at /eval/fine-tuning-suite/phosphor-prism/receipts/native-prism-candor-20261227.X67guF."
     }
   ]
 }

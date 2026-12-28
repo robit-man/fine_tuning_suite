@@ -46,9 +46,18 @@ def qualify(args, scorer):
             stream.write(json.dumps(event, allow_nan=False) + "\n")
             print(json.dumps({"completed": index, "panel": "ICSI"}), flush=True)
     report = {"pins": PINS, "counts": COUNTS, "releases": {key: releases[key] for key in COUNTS},
-              "protocol_misses": scorer.protocol_misses, "schedule": list(zip(scorer.checkpoints, scorer.thresholds)),
+              "protocol_misses": scorer.protocol_misses, "schedule": [list(row) for row in zip(scorer.checkpoints, scorer.thresholds)],
               "safety_pass": all(releases[key] / COUNTS[key] <= .025 for key in ("within_act_pause", "backchannel"))}
     (args.output / "icsi-summary.json").write_text(json.dumps(report, indent=2) + "\n")
+    qualify_candor(args, scorer, cohort, report)
+
+
+def qualify_candor(args, scorer, cohort, report):
+    """Finish the independent event panel after a completed ICSI measurement."""
+    if len(cohort["cases"]) != 335 or report["counts"] != COUNTS or report["pins"] != PINS:
+        raise ValueError("the frozen qualification panels changed")
+    if report["schedule"] != [list(row) for row in zip(scorer.checkpoints, scorer.thresholds)]:
+        raise ValueError("native turn schedules differ across panels")
     records = []
     with (args.output / "candor.jsonl").open("x", buffering=1) as stream:
         for row in cohort["cases"]:
@@ -59,7 +68,8 @@ def qualify(args, scorer):
                       "decisions": decisions}
             stream.write(json.dumps(result, allow_nan=False) + "\n")
             records.append(result)
-            print(json.dumps({"completed": len(rows) + len(records), "panel": "CANDOR"}), flush=True)
+            print(json.dumps({"completed": sum(COUNTS.values()) + len(records), "candor_completed": len(records),
+                              "panel": "CANDOR"}), flush=True)
     report["protocol_misses"] = scorer.protocol_misses
     report["candor"] = summarize(records, ("learned", "vad"))
     (args.output / "summary.json").write_text(json.dumps(report, indent=2, allow_nan=False) + "\n")

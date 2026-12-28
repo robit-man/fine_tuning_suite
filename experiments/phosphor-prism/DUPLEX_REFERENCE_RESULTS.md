@@ -68,3 +68,12 @@ Fifteen of 18 trials reached the speaker monitor within three seconds. The 17 va
 The first cloud prompt shows the timing path. The final request started at 165 ms, content arrived at 624 ms, private PCM at 844 ms, commit at 1,983 ms and playback at 2,174 ms. The digest confirms that the model handed the prepared block to the output stream. The 1,139 ms between prepared PCM and commit is an actionable handoff delay.
 
 The private control still spoke prematurely on `human-en_000019`. The `human-en_000006` case reached the monitor at 14.042 s after renewed intent and speech requests. On `human-en_000020`, a progress sentence was prepared at 2.326 s, first PCM arrived at 39.924 s and the monitor registered speech at 40.159 s. A Talker WebSocket keepalive timeout appeared during this case. The trace identifies the interval for further investigation. One of the two acknowledgments interrupted the old response. Preserve all three timing misses and the acknowledgment failure.
+
+
+### Released Prism 35B
+
+The installed 35B parent used its BF16 profile with 17 expert layers on host memory. The [clock scorer](score_duplex_reference_clock.py) joined `parent-35b` and `parent-35b-resumed` in `parent-35b-clock.json` with SHA-256 `be5172342bee60ae38217142b4c2282b70985db92b48d7321ea20cf83c05d34e`. The first session lost its microphone route during `human-en_000014`. The resumed session began at that input. That case lost its route a second time and remains a miss. Both acknowledgments lost their trigger to prior-turn cancellations. The noise pair had a failed response. A separate unpaired trial reported completion with no audible speech.
+
+The parent reached the three-second target on zero of 18 inputs. The median of the 13 valid timings was 52.445 s from last voice to the monitor. Median commit occurred at 548 ms, first public content at 52.284 s and emitted PCM at 52.383 s. The first prompt took 125.625 s, including 28.894 s for intent assessment, token-budget exhaustion and a recovery pass before speech. The clock shows substantial delay after the model had already committed. The private 35B configuration uses different expert placement and native turn decisions. Compare the two paths as complete systems.
+
+The four diagnostic repeats in `parent-35b-retest` use the same source hashes in a new session. Keep their raw outcomes alongside the original misses. Their timings are outside the original denominators.

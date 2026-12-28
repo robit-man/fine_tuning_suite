@@ -38,6 +38,14 @@ All four streams completed. None of the private previews matched the final respo
 
 The [native capture clock](../../training_suite/sophon_vad.py) now spaces preview attempts by at least one second of voiced input, even through short pauses. [The acoustic session](../../training_suite/sophon_acoustic_session.py) rejects preview commits and preserves the full original PCM for confirmation. [The native runtime](../../training_suite/sophon_runtime.py) can use the same private Talker connection after an exact match. A revision cancels the held audio. The final voice and tool checks still apply. The initial four speaker receipts precede the spacing change.
 
+## December 27 independent Prism evaluation
+
+The [component scorer](score_duplex_response_alignment.py) reused the 35B weights, with the frozen lookup mapped before expert placement. The model returned 100 valid outputs for 120 held cases, including 80 correct decisions out of 88 speech turns. It chose the task route for four of five tool requests. Two tool names matched and one complete first call matched. Five of 40 readings were exact. Word error averaged 39.97% on 24 speech clips. Three of eight non-speech clips passed. Thirteen cases raised errors, including five unsupported affect controls. These tests used the native acoustic prompt without playback or tool execution.
+
+The [turn scorer](qualify_native_turn_clock.py) measured the four-way question on the same 35B trunk. The first 200 ms check released one of 269 ICSI handoffs and zero of 269 pauses or 500 backchannels. The CANDOR baseline needed the production ONNX Runtime for the pinned Silero model. The retry reused the 1,038 pinned ICSI results and completed all 335 CANDOR recordings with 4,013 native decisions. It committed inside 67 of 277 annotated pauses, or 24.19%, above the 2.5% limit. All 119 clean turns committed, including 11 early. The median and p95 delays for the other 108 were 935 and 1,900 ms. Both panels had zero protocol misses. These are measured offline decision clocks.
+
+The component and ICSI results are in `/eval/fine-tuning-suite/phosphor-prism/receipts/native-prism-held-20261227.RPMT62`. The CANDOR retry is in `/eval/fine-tuning-suite/phosphor-prism/receipts/native-prism-candor-20261227.X67guF`. GPU1 was released after both runs. The 35B candidate failed the capability, pause and live latency gates.
+
 ## December 27 native response measurements
 
 For each replay, the four recordings ask for a cloud explanation, a processor count, a one-sentence kernel explanation and a single kind comment about painted boxes. The clock runs from the last voiced frame to the first non-silent PCM on the isolated speaker monitor. The physical microphone and speaker path still needs qualification.

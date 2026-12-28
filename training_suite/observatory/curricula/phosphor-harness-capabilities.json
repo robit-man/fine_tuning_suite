@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 100,
+  "revision": 101,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -677,10 +677,18 @@
     {
       "id": "phosphor-prism-independent-native-qualification",
       "title": "Prism 35B independent native speech, tool and turn timing qualification",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 35,
       "workflows": ["phosphor-prism-native-held-voice", "phosphor-prism-native-held-voice-clock"],
-      "note": "Prism native 35B completed 120 held cases. 100 valid outputs, 80 of 88 correct decisions, 4 of 5 task decisions, 1 exact first call and 2 correct tool names. Five of 40 readings exact. Mean WER 39.97 percent on 24 speech clips and only 3 of 8 nonspeech clips rejected. Thirteen errors, including five unsupported affect tags. The capability gate failed. The original 1038 ICSI windows completed. Zero premature releases on 269 pauses and 500 backchannels. Only one of 269 handoffs released at 200 ms. CANDOR failed on its first baseline import because the Prism interpreter lacks onnxruntime. Reuse the pinned ICSI findings and retry only the 335 recordings with the production Silero runtime. Retrying the independent CANDOR panel at /eval/fine-tuning-suite/phosphor-prism/receipts/native-prism-candor-20261227.X67guF."
+      "note": "Prism native 35B completed 120 held cases. 100 valid outputs, 80 of 88 correct decisions, 4 of 5 task decisions, 1 exact first call and 2 correct tool names. Five of 40 readings exact. Mean WER 39.97 percent on 24 speech clips and only 3 of 8 nonspeech clips rejected. Thirteen errors, including five unsupported affect tags. The capability gate failed. The original 1038 ICSI windows completed. Zero premature releases on 269 pauses and 500 backchannels. Only one of 269 handoffs released at 200 ms. CANDOR failed on its first baseline import because the Prism interpreter lacks onnxruntime. Reuse the pinned ICSI findings and retry only the 335 recordings with the production Silero runtime. Production Silero recovery completed all 335 CANDOR recordings, 4013 model questions, no protocol misses. 67 of 277 pauses committed early, 24.19 percent. All 119 handoffs committed, 11 early. Median and p95 delay for 108 on-time or later handoffs were 935 and 1900 ms. Gate failed. GPU1 released. /eval/fine-tuning-suite/phosphor-prism/receipts/native-prism-held-20261227.RPMT62 and /eval/fine-tuning-suite/phosphor-prism/receipts/native-prism-candor-20261227.X67guF"
+    },
+    {
+      "id": "phosphor-native-first-answer-alignment",
+      "title": "Phosphor 9B native speech and first assistant token alignment",
+      "status": "running",
+      "estimate_minutes": 18,
+      "workflows": ["phosphor-native-first-answer-fit"],
+      "note": "Fit the Phosphor 9B speech projector and four native full attention outputs on the screened training partition. Keep the native answer start, verified native tools, acoustic floor and frozen textual reference in the same objective. Monitor five 180-example validations and the complete 120-update fit."
     }
   ]
 }

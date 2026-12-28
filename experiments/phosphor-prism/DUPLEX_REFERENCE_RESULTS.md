@@ -16,6 +16,31 @@ The [prefix builder](prepare_duplex_prefix_review.py) created `blind-review/a` a
 
 The existing [conversation intake](CONVERSATION_PILOT.md) has 1,570 offered supervised targets and 1,136 offered preference pairs. The receipt at `/eval/fine-tuning-suite/phosphor-prism/receipts/conversational-reviewed-training-intake.47zPyh/complete-packet-summary.json` records zero approvals in each population. The [intake gate](CONVERSATION_GATES.json) requires 1,000 of each. Keep the unreviewed prefixes out of fitting. The next data work requires independent decisions on early support, revision, handoff and action intent, plus coverage of the paired continuations and played assistant speech.
 
+### Matched 4B and 32B verbal timing
+
+Both reference runs delivered all 18 initial inputs and six scheduled follow-ups using the same replay client. The [clock scorer](score_duplex_reference_clock.py) saved `stock-paired.json` with SHA-256 `4b026cc3ef7a02bc1ca9c51e9dd0e44a029e910e670b76d61bda01772c1d86ee`. For 4B, use `stock-4b-full-input` and `stock-4b-full-input-clock.json` with clock SHA-256 `85f37303ffc85c7a298c2c8a3ca283bb89e596017a3650202b8318844490c117`.
+
+| GPU1 A100 private speaker replay | Sophon 4B | Sophon 32B |
+| --- | ---: | ---: |
+| Registered cases | 18 | 18 |
+| Valid timing traces | 16 | 15 |
+| Under three seconds with a valid trace | 15 | 14 |
+| Premature speech on held recordings | 2 | 2 |
+| Missed active playback at follow-up | 0 | 1 |
+| Cold first prompt to speaker | 11.064 s | 35.898 s |
+| Median last voice to first response request | 103 ms | 123 ms |
+| Median last voice to first text | 150 ms | 309 ms |
+| Median last voice to learned commit | 554 ms | 423 ms |
+| Median last voice to first published PCM | 581 ms | 634 ms |
+| Median last voice to speaker monitor | 637 ms | 688 ms |
+| First content by commit | 15/16 | 14/15 |
+| Linked private PCM by commit | 9/16 | 1/15 |
+| First content and linked private PCM by last voice | 0/16 | 0/15 |
+
+Each median uses the valid traces for its model. The 4B human subset had a 646 ms median across six valid traces of eight. Both models responded during the same mid-turn pauses on `human-en_000013` and `human-en_000019`. The 4B cold start overlapped the runtime warm-up. The 32B cold start had failed warm-up checks and an audio cache miss. The separate clock for a pair starts at the initial caller's last voiced frame. The follow-up tests whether playback is still active at injection.
+
+These timings establish the architecture target. The original models begin inference on short gaps and can run the turn check while preparing a response. Preserving that concurrency can reduce the wait after commit. The earlier target of ready speech by the caller's final voiced frame needs evidence from a separately registered causal cohort. Measure proposed preparation on continuing speech with grounded revisions and discard obsolete generations before public output.
+
 ### Sophon 32B architecture timing
 
 The original 32B control completed all 18 inputs. Its clock is `stock-32b-clock.json` with SHA-256 `b0e3683333639e392e2d2f6fe00c23deaf36f80d2d8166be67d212508b3c2075`. The three warm-up checks failed at startup and the worker recovered. The first speaker onset was 35.898 s after the last voiced frame. Two human recordings had premature commits, and one follow-up missed active playback. Fourteen of 18 registrations reached the speaker within three seconds with a valid timing trace.

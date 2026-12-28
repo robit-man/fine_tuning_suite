@@ -12,7 +12,7 @@ from reproduce_duplex import HERE, LOCK, PRISM, digest, verify
 VOICE = "phosphor-voice"
 NINE = "Phosphor"
 NAMES = (VOICE, PRISM, NINE)
-RUNTIME = "phosphor-harness@0.4.130"
+RUNTIME = "phosphor-harness@0.4.131"
 DESCRIPTOR = "duplex-graft.json"
 SCHEMA = "phosphor.duplex-graft.v1"
 
@@ -23,7 +23,7 @@ def write(path, value):
 
 def card(name, original, source):
     title, rest = original.split("\n# ", 1)
-    guide = f"[Full grafting guide](GRAFTING.md) · [Weight and evaluation pins](DUPLEX_GRAFT_LOCK.json) · [Source](https://github.com/robit-man/fine_tuning_suite/tree/{source}/experiments/phosphor-prism)"
+    guide = f"[Full grafting guide](GRAFTING.md) · [Deployment and verification](DUPLEX_RELEASE.md) · [Weight and evaluation pins](DUPLEX_GRAFT_LOCK.json) · [Source](https://github.com/robit-man/fine_tuning_suite/tree/{source}/experiments/phosphor-prism)"
     if name == VOICE:
         return original.rstrip() + f"""
 
@@ -68,6 +68,23 @@ These are complete-path timings on paced recordings through a virtual speaker mo
 {rest.lstrip()}"""
 
 
+def model_document(file, source):
+    """Keep local Markdown links valid when the guide is copied to a model repository."""
+    import re
+
+    text = (HERE / file).read_text()
+    def link(match):
+        path = match[1]
+        if path in {"DUPLEX_GRAFT_LOCK.json", "DUPLEX_RELEASE.md"}:
+            return f"]({path})"
+        if path == "DUPLEX_GRAFT_GUIDE.md":
+            return "](GRAFTING.md)"
+        target = (HERE / path).resolve().relative_to(HERE.parents[1])
+        return f"](https://github.com/robit-man/fine_tuning_suite/blob/{source}/{target})"
+
+    return re.sub(r"\]\((?!https?://)([^)]+)\)", link, text)
+
+
 def stage(name, args, source):
     base = args.base / name
     root = args.output / name
@@ -84,8 +101,12 @@ def stage(name, args, source):
         if path in checksums:
             verify(base / path, checksums[path])
     for path, source_file in (("GRAFTING.md", "DUPLEX_GRAFT_GUIDE.md"),
-                              ("DUPLEX_GRAFT_LOCK.json", "DUPLEX_GRAFT_LOCK.json")):
-        shutil.copyfile(HERE / source_file, root / path)
+                              ("DUPLEX_GRAFT_LOCK.json", "DUPLEX_GRAFT_LOCK.json"),
+                              ("DUPLEX_RELEASE.md", "DUPLEX_RELEASE.md")):
+        if source_file.endswith(".md"):
+            (root / path).write_text(model_document(source_file, source))
+        else:
+            shutil.copyfile(HERE / source_file, root / path)
     (root / "README.md").write_text(card(name, (base / "README.md").read_text(), source))
     if name == VOICE:
         for path in ("model.safetensors", "config.json"):

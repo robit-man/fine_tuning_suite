@@ -77,7 +77,7 @@ python -m training_suite.training.audio_bridge_training \
 
 The two-layer 1,280 to 4,096 projection trained 6,886,656 parameters. Step 90 of 120 minimized the mean of per-group validation loss ratios at 0.817472. The later joint 9B attention fit and first-token trial are separate experiments. Use the selected projector alone.
 
-For Prism, start with the parent connector and length-normalized DPO adapter, the pinned Qwen4 native model and the exact Omni tower. Use the original native model environment with the compatible recurrent and convolution kernels. The [Prism trainer](fit_prism_native_duplex.py) runs the frozen BF16 decoder and maps the large lookup table from its 128 source shards. Set `PLAN` to a JSON object with `sample_cycle` equal to the locked cycle. Prepare a local profile with the original source paths and adapter hash. The original training checkout had uncommitted changes. The recorded commit identifies its base, so a fresh retrain cannot be certified bit-identical.
+For Prism, start with the parent connector and length-normalized DPO adapter, the pinned Qwen4 native model and the exact Omni tower. Use the original native model environment with the compatible recurrent and convolution kernels. The [Prism trainer](fit_prism_native_duplex.py) runs the frozen BF16 decoder and maps the large lookup table from its 128 source shards. Set `PLAN` to a JSON object with `sample_cycle` equal to the locked cycle. Prepare a local profile with the original source paths and adapter hash. The original Prism training checkout had uncommitted changes. The recorded commit identifies its base, so a fresh retrain cannot be certified bit-identical.
 
 ```bash
 PYTHONPATH="$PWD:$P" python "$P/fit_prism_native_duplex.py" \
@@ -88,6 +88,8 @@ PYTHONPATH="$PWD:$P" python "$P/fit_prism_native_duplex.py" \
 The 1,280 to 2,048 final projection trained 2,623,488 parameters. Four native attention output projections added 393,216 trainable parameters. AdamW used 3e-6 and 1e-6 respectively, gradient clipping at 1 and validation every 40 steps on 90 items. Floor supervision combines native cross-entropy, teacher KL at 0.15 and a release-margin loss at 0.5. Teacher-only rows use the KL term. The native spoken response and structured action path uses paired text supervision. Step 120 had the best grouped ratio of 0.951740. Task and backchannel loss still rose. Publish the connector and attention adapter as a pair. Preserve the base model and vision processor pins.
 
 ## Deploy and measure
+
+Use [the deployment record](DUPLEX_RELEASE.md) for immutable download revisions, the 0.4.131 client fix and the device checks. The historical 0.4.129 parent is needed only for the comparison runner.
 
 Install the compatible [Phosphor Harness](https://github.com/robit-man/phosphor-harness) on the target Linux desktop. The managed updater resolves immutable Hub commits, verifies files, stages replacements and retains previous bytes. The active 9B weights live under `weights/backplane/`. The Prism components live under `weights/voice-components/Phosphor-Prism/`. Managed Prism also needs the native 35B trunk, Omni donor, local speech worker, Portal and an authenticated backend profile. The published profile is portable. Supply local paths for those services and keep local credentials outside model repositories. A 32 GB Jetson can cache the Prism graft and run 9B. The measured 35B profile requires the workstation.
 

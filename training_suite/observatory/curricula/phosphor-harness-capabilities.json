@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 128,
+  "revision": 130,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -817,6 +817,14 @@
       "estimate_minutes": 5,
       "workflows": ["phosphor-egg2-first-context"],
       "note": "Verified 0.4.133 npm context package on Egg 2. The isolated CPU context path returned 16 of 16 memory hits, 6 of 6 clock reads, 6 of 6 system snapshots and 12 of 12 abstentions on four repeated prompts. Median lookup times were 2.17, 4.93, 10.89 and 1.95 ms. The live microphone continued on 0.4.132."
+    },
+    {
+      "id": "phosphor-live-silence-20261228",
+      "title": "Trace live speech during the silent Phosphor session",
+      "status": "done",
+      "estimate_minutes": 4,
+      "workflows": ["phosphor-egg1-silence", "phosphor-egg2-silence"],
+      "note": "Live monitoring at 11:29 to 11:31 PST. Egg 1 failed the 8 s native acoustic floor warmup on repeated startups, reaching the systemd restart limit after hybrid-6 and hybrid-2 placement. Egg 2 captured speech during turn 415, ran seven tool searches, a clock read and a session search. It delivered speech 159.845 seconds after commit, then completed turn 416 with first speech after 3.570 seconds. Both turns drained on the unmuted speaker route. Egg 2 returned to listening."
     }
   ]
 }

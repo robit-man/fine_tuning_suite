@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 130,
+  "revision": 132,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -825,6 +825,14 @@
       "estimate_minutes": 4,
       "workflows": ["phosphor-egg1-silence", "phosphor-egg2-silence"],
       "note": "Live monitoring at 11:29 to 11:31 PST. Egg 1 failed the 8 s native acoustic floor warmup on repeated startups, reaching the systemd restart limit after hybrid-6 and hybrid-2 placement. Egg 2 captured speech during turn 415, ran seven tool searches, a clock read and a session search. It delivered speech 159.845 seconds after commit, then completed turn 416 with first speech after 3.570 seconds. Both turns drained on the unmuted speaker route. Egg 2 returned to listening."
+    },
+    {
+      "id": "phosphor-egg1-startup-20261228",
+      "title": "Recover Egg 1 from native turn detector startup timeout",
+      "status": "done",
+      "estimate_minutes": 15,
+      "workflows": ["phosphor-egg1-startup"],
+      "note": "Egg 1 hit systemd start limiting after three 8 s cold acoustic timeouts on 0.4.131. Its ReSpeaker input changed from analog-surround-21 to analog-surround-51 and the output gained a numeric suffix. The 0.4.134 repair separates cold and live timeouts, caps automatic cold context at 16384 on Jetson, and handles unique USB profile changes. The temporary recovery on hybrid-15 ignored two live turns after empty recognition and sent first non-silent PCM to the speaker stream on one turn 40.271 s after commit. This missed the 5 s target. The first installer attempt hit a local cuda.py import collision. The isolated retry installed the verified npm jetson package, commit 544af7e, with the existing 9B and Sophon Talker. Optional Neural Commits source unavailable. At 12:22 PST the permanent service was listening on hybrid-10, 8192 tokens per slot, with three successful native floor warmups, healthy endpoints, physical capture and unmuted output, no overrides and zero restarts. Egg 2 was listening on 0.4.132. Harness tests passed 427 cases and 19 subtests."
     }
   ]
 }

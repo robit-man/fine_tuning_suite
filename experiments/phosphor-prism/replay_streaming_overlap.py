@@ -71,7 +71,13 @@ def settled_turn(rows, now_ns):
     for row in rows:
         kind = row['event']
         generation = row.get('generation')
-        if kind in ('draft_started', 'turn_committed'):
+        if kind == 'microphone_reconnecting':
+            active.clear()
+            last_terminal = None
+            continue
+        if kind == 'listening' and any(e['event'] == 'microphone_reconnecting' for e in rows):
+            last_terminal = row
+        elif kind in ('draft_started', 'turn_committed'):
             active.add(generation)
         elif kind in ('draft_revised', 'barge_in', 'turn_complete', 'turn_failed', 'turn_ignored'):
             active.discard(generation)
@@ -193,6 +199,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--runtime', type=Path, required=True)
     parser.add_argument('--panel', type=Path, required=True)
+    parser.add_argument('--start-case', help='First registered case in a new session after a failed capture')
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--gpu', required=True)
     parser.add_argument('--context', type=int, default=8192)
@@ -377,6 +384,8 @@ def main():
                 raise RuntimeError('Requested native turn policy did not start')
         (args.out / 'ready').write_text(str(process.pid) + '\n')
         panel = json.loads(args.panel.read_text())
+        if args.start_case:
+            panel = panel[next(index for index, row in enumerate(panel) if row["id"] == args.start_case):]
         for index, case in enumerate(panel):
             pcm = recording(args.panel.parent, case.get('initial', case))
             pair = None
@@ -401,6 +410,8 @@ def main():
                     fault = str(exc)
                 time.sleep(.3)
             rows = service.events[start:]
+            if any(row["event"] == "microphone_reconnecting" for row in rows):
+                fault = "capture route reset during the trial"
             result = score(rows, capture, monitor)
             if 'followup' in case:
                 result['overlap'] = overlap_evidence(pair, rows, monitor.blocks, prism=False)

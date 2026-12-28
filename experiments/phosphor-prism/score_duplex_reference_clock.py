@@ -184,12 +184,17 @@ def evidence(row, events, blocks, arm):
             "early_pcm_trace": overlap, "accepted_overlap": "review_pending" if overlap else "unproven", **clock}
 
 
-def score(panel, root, arm):
+def score(panel, root, arm, continuations=()):
     records = []
     for case in panel:
-        directory = root / case["id"]
+        directories = [source / case["id"] for source in (root, *continuations)]
+        attempts = [path for path in directories if (path / "summary.json").is_file()]
+        if len(attempts) > 1:
+            raise ValueError("multiple outcomes for the same registration")
+        directory = attempts[0] if attempts else directories[0]
         path = directory / "summary.json"
-        record = {"id": case["id"], "cohort": case["cohort"], "kind": case.get("kind", "conversation")}
+        record = {"id": case["id"], "cohort": case["cohort"], "kind": case.get("kind", "conversation"),
+                  "capture_root": str(directory.parent)}
         if not path.is_file():
             record["status"] = "missing"
         else:
@@ -280,6 +285,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--panel", type=Path)
     parser.add_argument("--root", type=Path)
+    parser.add_argument("--continuation", type=Path, action="append", default=[])
     parser.add_argument("--arm")
     parser.add_argument("--compare", type=Path, nargs="+")
     parser.add_argument("--out", type=Path, required=True)
@@ -292,7 +298,7 @@ def main():
         panel = json.loads(args.panel.read_text())
         if len(panel) != len({case["id"] for case in panel}):
             raise ValueError("duplicate case IDs")
-        result = score(panel, args.root, args.arm)
+        result = score(panel, args.root, args.arm, args.continuation)
         result["panel_sha256"] = hashlib.sha256(args.panel.read_bytes()).hexdigest()
     with args.out.open("x") as output:
         json.dump(result, output, indent=2)

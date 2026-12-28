@@ -19,7 +19,12 @@ def play_pair(case, base, service, start, monitor, play, *, prism):
     """Keep the first reply's generation and actual monitor clock across both inputs."""
     first_kind = "client.first_pcm_received" if prism else "first_non_silent_pcm"
     terminal = {"response.cancel", "client.playback_drained"} if prism else {"barge_in", "turn_complete", "turn_failed"}
-    first = service.wait(lambda rows: next((row for row in rows[start:] if row["event"] == first_kind), None), 180)
+    # A reconnected capture path has abandoned the previous generation.
+    # A failed turn cannot supply an audible trigger for the follow-up.
+    first = service.wait(lambda rows: next((row for row in rows[start:] if row["event"] in
+                         {first_kind, "microphone_reconnecting", "turn_failed"}), None), 180)
+    if first["event"] != first_kind:
+        raise TimeoutError("initial speaker playback unavailable after " + first["event"])
     old = first["generation"]
     # Service.wait uses None to mean pending. A monitor can legitimately
     # return an empty list until the first audio reaches the speaker.

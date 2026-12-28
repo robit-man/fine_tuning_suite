@@ -162,3 +162,11 @@ def test_native_private_audio_needs_generation_and_byte_evidence(clock):
     assert clock.native_events(row, events, prism=False)["private_pcm_linked"]
     events[0]["pcm_sha256"] = "replaced"
     assert not clock.native_events(row, events, prism=False)["private_pcm_linked"]
+
+def test_capture_reconnection_fences_the_lost_turn(clock):
+    replay = import_module("replay_streaming_overlap")
+    rows = [{"event": "turn_committed", "generation": 7, "observed_ns": 1},
+            {"event": "microphone_reconnecting", "observed_ns": 2},
+            {"event": "listening", "observed_ns": 3}]
+    assert replay.settled_turn(rows[:2], 2_000_000_000) is None
+    assert replay.settled_turn(rows, 2_000_000_000) == rows[-1]

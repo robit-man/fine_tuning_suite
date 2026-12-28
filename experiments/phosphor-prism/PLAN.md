@@ -32,6 +32,8 @@ Phase 2 is the priority. Phase 0–1 artifact inventory and the independent Pris
 
 The [conversational alignment plan](CONVERSATION_ALIGNMENT_PLAN.md) registers the current two-model goal, the training comparisons, and the quantitative acceptance gates for naturalness, native tools, expressiveness, and duplex execution.
 
+The [duplex work orders](DUPLEX_WORK_ORDERS.md) specify the next experiments for continuous listening, response preparation and speech release. Each order identifies its dependencies, required evidence and completion gates.
+
 The [FT-VOICE-001 speech qualification plan](../sophon-voice/PLAN.md) governs independent Talker, decoder, vocoder, and conditioning candidates. Use the existing Phosphor and Prism speech packages as references. Test each eligible speech checkpoint through the resident GPU 1 Prism harness with full tools and the original playback and interruption controls.
 
 ## Workstation qualification with Phosphor Harness

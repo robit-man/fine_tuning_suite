@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 113,
+  "revision": 114,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -733,10 +733,18 @@
     {
       "id": "phosphor-grafts-publication",
       "title": "Verify and distribute the measured duplex grafts",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 100,
       "workflows": ["phosphor-grafts-distribution"],
-      "note": "Reproduce the selected artifacts and document exact weights, runtime controls and open gates. Verify the three model repositories, harness updater, workstation and both Eggs."
+      "note": "Phosphor Harness 0.4.131 active on the workstation and both Eggs with verified weights. Both Jetsons loaded 9B and cached the Prism pair. The workstation validated 9B and now serves resident Prism on GPU1. The physical speaker prompt failed to trigger the microphone. The virtual-input check completed playback at 4.306 seconds from commit to first server PCM. Production qualification remains open."
+    },
+    {
+      "id": "phosphor-grafts-live-prism",
+      "title": "Managed Prism voice service on GPU1",
+      "status": "running",
+      "estimate_minutes": 110,
+      "workflows": ["phosphor-grafts-live-decoder"],
+      "note": "The workstation is listening on the native 35B floor. The decoder and original Talker release their scopes when listening stops. The expected lease duration is two hours from startup."
     }
   ]
 }

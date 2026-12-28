@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 95,
+  "revision": 97,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -653,15 +653,15 @@
     {
       "id": "phosphor-native-9b-independent-qualification",
       "title": "Check 9B speech, verified tool calls and turn timing against independent panels",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 15,
       "workflows": ["phosphor-native-9b-joint-component", "phosphor-native-9b-joint-replay", "phosphor-native-9b-joint-clock"],
-      "note": "The component and speaker trials missed the task and latency gates. ICSI 1/269 premature pauses, 0/500 backchannels and 3/269 handoffs at 200 ms. The independent CANDOR replay is running. /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-joint-held-20261227.hDS33g /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-joint-speaker-20261227.UsR0bS /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-joint-clock-20261227.3n0VE1"
+      "note": "120 held-out cases. 119 valid outputs. Correct response type in 67 of 88 native speech turns, including 2 of 5 tasks. One exact native first call, two matching tool names and 13 of 40 exact readings. Mean media WER 0.100775 across 24 speech clips and 8 of 8 non-speech rejections. GPU1 released. /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-joint-held-20261227.hDS33g The held attention and projector pair reached first speaker monitor PCM after 8.520, 2.410, 2.245 and 3.023 seconds. Two timing misses. The model used unnecessary discovery for general knowledge, declined the local inspection and confused kernel with CPU. No precommit tools or playback refills. GPU1 released. /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-joint-speaker-20261227.UsR0bS All 1038 ICSI windows and 335 CANDOR recordings completed with no protocol misses. At 200 ms the 9B model released 1 of 269 pauses, 3 of 269 handoffs and zero of 500 backchannels. CANDOR recorded 11 early commits across 277 pauses and one early turn out of 119. All clean turns committed. Median and p95 delays among 118 on-time or later commits were 1805 and 1950 ms. The pause gate failed. GPU1 released. /eval/fine-tuning-suite/phosphor-prism/receipts/native-9b-joint-clock-20261227.3n0VE1"
     },
     {
       "id": "phosphor-prism-mapped-native-duplex-fit",
       "title": "Align Prism 35B native attention and speech with the original mapped PLE table",
-      "status": "waiting",
+      "status": "running",
       "estimate_minutes": 45,
       "workflows": ["phosphor-prism-mapped-native-fit"],
       "note": "All 128 original table shards passed the read-only boundary check. Run the full BF16 trunk with 75,000 MiB on GPU1 when the 9B CANDOR clock releases. /eval/fine-tuning-suite/phosphor-prism/receipts/native-prism-mapped-20261227.1XguYy"

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 110,
+  "revision": 112,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -717,10 +717,10 @@
     {
       "id": "phosphor-duplex-reference-clock",
       "title": "WO-01 matched Sophon and Phosphor reference clock",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 60,
       "workflows": ["phosphor-duplex-reference-registration"],
-      "note": "WO-01 18 inputs pinned with 8 reserved human turns. The first 4B run truncated two caller waveforms. Collecting the corrected stock pair and four native controls with the same clock. Record request, content, held PCM, commit, output, and monitor timing. Blind overlap eligibility remains pending. /eval/fine-tuning-suite/phosphor-prism/receipts/duplex-orders-20261227.Dvtygh"
+      "note": "Matched six arms on 18 inputs each. Under 3 seconds on 15 stock 4B, 14 stock 32B, zero 9B parent, 15 private 9B, zero 35B parent and eight private 35B trials. The overlapping speech qualification remains open. Independent pre-inference eligibility and the 9B parent first token clock are missing. /eval/fine-tuning-suite/phosphor-prism/receipts/duplex-orders-20261227.Dvtygh"
     },
     {
       "id": "phosphor-duplex-causal-episodes",

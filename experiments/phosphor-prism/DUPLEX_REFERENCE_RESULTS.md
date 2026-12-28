@@ -76,4 +76,26 @@ The installed 35B parent used its BF16 profile with 17 expert layers on host mem
 
 The parent reached the three-second target on zero of 18 inputs. The median of the 13 valid timings was 52.445 s from last voice to the monitor. Median commit occurred at 548 ms, first public content at 52.284 s and emitted PCM at 52.383 s. The first prompt took 125.625 s, including 28.894 s for intent assessment, token-budget exhaustion and a recovery pass before speech. The clock shows substantial delay after the model had already committed. The private 35B configuration uses different expert placement and native turn decisions. Compare the two paths as complete systems.
 
-The four diagnostic repeats in `parent-35b-retest` use the same source hashes in a new session. Keep their raw outcomes alongside the original misses. Their timings are outside the original denominators.
+The four diagnostic repeats in `parent-35b-retest` used the same source hashes in a new session. The restarted human recording reached the monitor at 84.801 s. Both acknowledgments reached active playback and interrupted the reply. One of those trials also lost its route. The noise follow-up reached active playback and the reply continued. These separate outcomes preserve the original denominators.
+
+
+### Private Prism 35B
+
+The private control used one 35B model for speech and turn decisions, with all expert layers resident and layers 29 through 39 using group-128 INT8. The clock at `private-35b-clock.json` has SHA-256 `72474d5f8bbc080d59f77d0548e2270d988142cdb940ced0a9d5ce6f5a4b0ff1`. It joins `private-35b` and `private-35b-resumed`. The first session lost its microphone route on the first acknowledgment and then lost the next session before the reply could finish. The second session resumed with the pause pair and completed the last four cases. The first acknowledgment remains a failed trial. The diagnostic repeat in `private-35b-ack-retry` reached the monitor at 3.271 s and delivered the follow-up during playback. The interruption stopped the initial reply, as it did for the other acknowledgment in the registered panel.
+
+Eight of 18 reached the monitor within three seconds, including seven of the eight human recordings. The human median was 2.361 s. The 17 valid timings had a median of 3.716 s to the monitor and 1.892 s from commit to playback. The median first decoder token came at 638 ms from the last voiced frame. All 17 first tokens arrived before commit. Only two public text events came before commit. No trace linked a privately generated PCM block to the final output before the caller stopped. The first cloud response had its model reply ready at 1.191 s, commit at 1.222 s and PCM at 3.634 s. The 2.412 s from commit to PCM is the interval to isolate in the next experiment.
+
+### Joint timing table
+
+The six-arm table is `six-arm-paired.json` with SHA-256 `5554336e58b57770f979327ea23ebdfcfca6c5478e412dd2eda78814271d5388`. It records the 18 registered inputs for each arm. All medians below use that model's valid traces. The timing target counts every registered outcome, including cold starts, missed follow-ups, lost routes and silent or premature responses.
+
+| Workstation control | Valid traces | Under 3 s of 18 | Last voice to monitor | Commit to monitor |
+| --- | ---: | ---: | ---: | ---: |
+| Sophon 4B | 16 | 15 | 637 ms | 72 ms |
+| Sophon 32B | 15 | 14 | 688 ms | 272 ms |
+| Phosphor 9B parent | 15 | 0 | 10,275 ms | 9,736 ms |
+| Phosphor 9B private | 17 | 15 | 2,232 ms | 156 ms |
+| Prism 35B parent | 13 | 0 | 52,445 ms | 51,932 ms |
+| Prism 35B private | 17 | 8 | 3,716 ms | 1,892 ms |
+
+Across the four stock and private model controls, zero valid traces established linked PCM readiness by the last voiced frame. The current implementations overlap the turn check and response preparation. The desired earlier behavior requires an ongoing input update that retains useful model state and the eventually played audio. Keep the early preparation, continuation and interruption tests tied to independently registered evidence. The installed 9B parent lacks a first-token clock for non-streaming calls. The physical route, independent prefix decisions, full training-source audit and reviewed-intake minima remain open. The stock controls are timing references only.

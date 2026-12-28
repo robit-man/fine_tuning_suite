@@ -47,4 +47,6 @@ A physical check played the original cloud recording at unity gain through the c
 
 ## Acceptance
 
+The [December 28 Egg measurements](EGG_FIRST_SPEECH.md) found zero of twelve released recorded-input turns below three seconds. The physical trial on Egg 1 reached its speaker monitor at 60.535 s and was interrupted. Egg 2 missed the prompt. The CUDA and early playback experiments failed the latency and continuity gates.
+
 Use the original WAV/PCM clock and separate physical capture for device latency. A startup check verifies the selected weights and path. The three-second target requires physical trials, including missed turns and interruptions, and held-out tool and multimodal checks. See [the work orders](DUPLEX_WORK_ORDERS.md) for the qualification protocol.

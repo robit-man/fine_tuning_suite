@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 114,
+  "revision": 118,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -745,6 +745,30 @@
       "estimate_minutes": 110,
       "workflows": ["phosphor-grafts-live-decoder"],
       "note": "The workstation is listening on the native 35B floor. The decoder and original Talker release their scopes when listening stops. The expected lease duration is two hours from startup."
+    },
+    {
+      "id": "phosphor-eggs-first-voice-20261228",
+      "title": "Measure first speech on both live Jetson Egg installations",
+      "status": "failed",
+      "estimate_minutes": 20,
+      "workflows": ["phosphor-egg1-first-speech", "phosphor-egg2-first-speech"],
+      "note": "Egg 1 physical monitor 60.535 s. Egg 2 missed microphone trigger. Synthetic native 9B via recorded-input and live playback. Zero of twelve under 3 s. Auto and explicit Off both used thinking=false on every model call."
+    },
+    {
+      "id": "phosphor-eggs-cuda-20261228",
+      "title": "Measure Jetson 9B CUDA placement and continuous playback",
+      "status": "failed",
+      "estimate_minutes": 12,
+      "workflows": ["phosphor-egg1-native-cuda", "phosphor-egg2-native-cuda"],
+      "note": "Isolated cache slots, compact tool discovery and earlier playback cut first-speech time. No turn reached three seconds and refills introduced long mid-answer silence. Reject this playback policy."
+    },
+    {
+      "id": "phosphor-eggs-single-slot-20261228",
+      "title": "Check native Talker CUDA graph capture on both Jetson services",
+      "status": "failed",
+      "estimate_minutes": 9,
+      "workflows": ["phosphor-egg1-talker", "phosphor-egg2-talker"],
+      "note": "Zero of four under 3 s. Single-slot graph test lost cache in three turns and three needed playback refills. Both Eggs restored to 0.4.131 with native 9B, original listening profiles, active ReSpeaker capture and healthy services. Retain the physical failure and all 28 recorded-input misses."
     }
   ]
 }

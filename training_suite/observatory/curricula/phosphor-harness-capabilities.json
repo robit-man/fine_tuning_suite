@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 124,
+  "revision": 128,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -801,6 +801,22 @@
       "estimate_minutes": 5,
       "workflows": ["phosphor-egg1-log-watch", "phosphor-egg2-log-watch"],
       "note": "09:54:28 PST, trailing hour. Egg 1 logged 33 commits, 32 barge-ins, no completed turns and 31 first PCM events with a median of 54.381 s after commit. Egg 2 logged 10 commits, 5 ignored, 4 interrupted and one in progress. Its 3 first PCM events came at 3.011, 3.342 and 5.740 s after commit. These are live service timestamps. Both services were active with no restarts and healthy model endpoints."
+    },
+    {
+      "id": "phosphor-early-context-20261228",
+      "title": "Qualify memory and automatic read-only tool context for the first Phosphor reply",
+      "status": "done",
+      "estimate_minutes": 24,
+      "workflows": ["phosphor-first-reply-context"],
+      "note": "Preview 0.4.133 verified in isolated 9B CPU inference with the original Sophon Talker. The first memory and clock replies used the initial request. The host snapshot needed a further read and a reasoning pass. The test does not establish live Egg latency. The original ASR miss and neutral synthesis timeout are retained."
+    },
+    {
+      "id": "phosphor-egg2-context-check-20261228",
+      "title": "Verify the preview and measure isolated context lookup on Egg 2",
+      "status": "done",
+      "estimate_minutes": 5,
+      "workflows": ["phosphor-egg2-first-context"],
+      "note": "Verified 0.4.133 npm context package on Egg 2. The isolated CPU context path returned 16 of 16 memory hits, 6 of 6 clock reads, 6 of 6 system snapshots and 12 of 12 abstentions on four repeated prompts. Median lookup times were 2.17, 4.93, 10.89 and 1.95 ms. The live microphone continued on 0.4.132."
     }
   ]
 }

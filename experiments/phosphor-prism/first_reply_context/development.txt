@@ -1,0 +1,81 @@
+[get_current_time]
+What's the time right now?
+What is the time?
+What's the date today, please?
+Can I get a quick time check?
+What hour is it there?
+What day of the week are we on?
+Check what date it is for me.
+Is it late in the afternoon yet?
+What time does your clock say?
+What is today's day?
+Which day are we on?
+What's the date on your device?
+How late is it there?
+What is the date?
+[get_system_snapshot]
+How much memory is free?
+How many cores are there on your device?
+Can you see your own battery charge?
+What's the load on the CPU?
+How much RAM do you have?
+Can you check the memory on this computer?
+How much battery is left on your machine?
+What operating system do you use?
+What are you running on?
+Could you check the CPU usage of this machine?
+Which architecture does your computer use?
+Are you charging right now?
+How much memory is actually free on your computer?
+How many processors are on your device?
+[none]
+Are you available now?
+Is it late?
+What time is it in London?
+I can't remember what time we met.
+Which time zone is Australia in?
+How much memory do you need to run a game?
+What are the ingredients for soup?
+When is my birthday?
+Is there a way to charge my phone quicker?
+Explain the current system of elections.
+How can I see the time in Tokyo?
+What time should I put in the invitation?
+Are you tired?
+Tell me about the computer I chose.
+Remind me how much memory I mentioned earlier.
+Can you give me the name I chose for the puppy?
+How often should I charge my battery?
+Tell me about the time when we last spoke.
+How do you feel?
+I want to change the date on that folder.
+Do you know about the date of the next election?
+Can you tell me what the time is in Seattle?
+What's the battery on my watch?
+How much battery life do I need on a plane?
+What operating systems are available?
+Did I say how much is free?
+You told me about the charge before.
+How much computer memory does a small laptop need?
+Can you name a timezone?
+What time is the next train?
+Do you remember my favorite color?
+How much money is in my account?
+How much time do we have left?
+Check how much memory your GPU needs for this model.
+What CPU is in my phone?
+What operating system do I use?
+When was the last time I asked you that?
+I need to change the time on my calendar.
+Can you repeat the question What time is it?
+We need a quick update on the project.
+How do you read the time on a clock?
+What day should we schedule the meeting?
+What is the date of the next festival?
+Which system should I order?
+What is the charge on the car?
+How much battery does my tablet have?
+Could you repeat the date that I said?
+Here is an idea for a story about the current time.
+What's the current weather here?
+Can we see the memory from that conversation?

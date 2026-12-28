@@ -1,0 +1,383 @@
+[get_current_time]
+What time is it now?
+Do you have the local time?
+Read me today's date.
+What's the date today?
+I need to know the current time.
+What day of the week is it?
+Which weekday is today?
+What's today's day and month?
+Tell me the time on your clock.
+What is the clock showing right now?
+What time do you have?
+Could you tell me the hour?
+Is it morning or afternoon here?
+Are we past noon yet?
+Is it after midnight?
+Can you give me a timestamp for right now?
+What is today's date in full?
+What's the local date where you are?
+What year are we in?
+What's the current month?
+What day is it today?
+Let me know the time, please.
+Do you know the time over there?
+I can't see the clock. What time is it?
+Please check the local time for me.
+Could you read the wall clock on this device?
+Give me the exact time down to the second.
+Is it still Tuesday there?
+What time zone are you in?
+Which timezone is this machine using?
+What's the current UTC offset?
+What is the time here in twenty-four hour format?
+Check your system clock for the local date.
+Can I get the date and time in one go?
+What is the time on your end?
+What's the current hour and minute?
+Tell me what day it is.
+What does the date read on your computer?
+I need the local date for a journal entry.
+Is today a weekday or the weekend?
+Is it already Friday?
+What time does the computer say?
+What is the time of day?
+Check if it's past five yet.
+Do you have today's date handy?
+Can you tell me what day we're on?
+Which day of the month is it?
+Time check, please.
+What's the date?
+What time is it?
+How late is it right now?
+What time is it in your local zone?
+How far are we from midnight right now?
+Reading from your clock, what's the time?
+How many minutes until the next hour?
+Can you give me your current local time?
+Tell me the current calendar date.
+What time do you see on the system clock?
+What are the day and date right now?
+What date is it where you are?
+Time now?
+What's the time?
+Time please.
+What's the hour?
+What time is it right now?
+Tell me the time.
+What day is it?
+Date today?
+Today's date?
+Give me the local time.
+What day is today?
+Time on the clock?
+Is it morning?
+What's the time there?
+Suppose I wanted the current time, what would it be?
+When does your clock say it is?
+What time is it at your location?
+What day is it on the calendar?
+Check the date for me.
+Which date are we on?
+What does your clock read?
+What time does the clock show?
+Can you give the date?
+What time is it where you are?
+What time do we have on the clock?
+[get_system_snapshot]
+How many CPU cores do you have?
+What operating system are you running?
+Can you tell me how much RAM is available?
+Do you have a GPU?
+How much battery do you have left?
+Tell me your remaining battery percentage.
+What does your battery level look like right now?
+Are you plugged into power?
+Is your battery charging?
+How much free memory is on this machine?
+What is your current memory usage?
+How much physical memory does this computer have?
+What's the CPU load on this device?
+What kind of computer are you running on?
+What's the hardware configuration of your host?
+Do you know your own processor model?
+Is your CPU busy right now?
+Check the operating system version on this computer.
+What is the version of your Linux kernel?
+What is your machine's architecture?
+Can you read the device's system information?
+Give me the current host status.
+Look up your own system resources.
+How much RAM is there in total?
+What is the GPU utilization on your machine?
+How many processors are available to you?
+How many logical cores has this box got?
+What is your current processor load?
+How many gigabytes of memory are still free here?
+Are you on battery power?
+Can you check your charge level?
+How much memory are you using right now?
+How much of the device's RAM is in use?
+What's the current battery status?
+What platform are you running on?
+Can you tell me whether you're running Linux?
+Is this computer running on ARM?
+Give me a snapshot of the system.
+What are the specs of this machine?
+What is your current system load?
+Is there enough available RAM on the host?
+Which accelerator does your machine have?
+Tell me your current GPU usage.
+Is your GPU being used at the moment?
+What is the total RAM on this device?
+How much battery is remaining on the device?
+Tell me about your host computer's hardware.
+How many CPU threads can the host use?
+Which OS is installed on this device?
+Can you check your power source?
+What's your current RAM consumption?
+Show me your current hardware status.
+What sort of CPU does this host have?
+Tell me the current system memory total.
+Which GPU is on this device?
+Could you read the battery percentage for me?
+Which operating system is this host running?
+How much of your computer's memory is available?
+How busy are your processors?
+What is the load average on your computer?
+What's your battery level?
+What operating system do you have?
+How much memory do you have available?
+Are you running out of memory?
+How much memory do we have on the host?
+What's your available memory?
+How many cores do you have?
+Do you have much battery left?
+How much memory does your computer have?
+How many cores on this machine?
+How much free RAM is left?
+Do you have much memory to spare?
+What CPU is this?
+Is the GPU busy?
+Are you on mains power right now?
+How are your batteries looking?
+How much RAM is free on the machine?
+What operating system are you using right now?
+What system am I talking to?
+What are the processor specs here?
+How much memory is currently free?
+What's your system status?
+How many processors does this machine have?
+How many CPU cores are in your system?
+Are you running on a battery?
+[none]
+How did you sleep last night?
+What's the name of my kitten?
+Would you like to hear a story?
+Where did we leave the keys?
+What could I make for dinner?
+What makes a tree grow?
+Can you talk about space?
+How do I know when to stop?
+Explain that like I'm ten.
+What kind of music do you enjoy?
+Could you repeat your answer?
+Could you say that again?
+Where are we right now?
+What's the weather like today?
+Which temperature feels comfortable indoors?
+When is the next meeting?
+Do you remember what my sister wanted?
+What did we decide to call the project?
+What do you know about me?
+Who is the current president?
+Tell me the latest news.
+Can you find that page again?
+When did the dinosaurs go extinct?
+How long does the flight take?
+What time is it in Tokyo?
+What time should I get there?
+How do I convert time zones?
+What time did I say I'd leave?
+What time is the film?
+Does time travel make sense?
+Tell me a joke about a clock.
+What's the history of timekeeping?
+How does daylight saving time work?
+What kind of clock is more accurate?
+Say the words what time is it.
+Can you say today is a good day?
+Give me a poem about the passing of time.
+Ask me what the time is.
+Pretend it's midnight and we're in a castle.
+What time do you normally finish?
+Do you have time for a quick question?
+I had a good time today.
+Do you know what day my birthday is?
+When is the best time to exercise?
+When was the first computer invented?
+Write down a reminder for tomorrow.
+Don't check the date for me.
+Don't tell me the time.
+Is it time to go?
+Did you know the date was wrong?
+What is tomorrow's weather forecast?
+Can you run a command on that computer?
+Set the time on my clock.
+Change your time zone to London.
+Can you set a timer for three minutes?
+What's the difference between a calendar and a clock?
+What month was I born in?
+Does the date sound right?
+Read back the date on my invitation.
+What is the date on that file?
+Write the date into my notes.
+When is the best time to buy a computer?
+Can you help me learn about computer architecture?
+How much memory does my laptop have?
+Which GPU would you buy for gaming?
+How does a CPU work?
+Why does memory get slower over time?
+Explain the difference between RAM and storage.
+What does the word kernel mean?
+How can I upgrade my operating system?
+Check the battery on my phone.
+How much memory would I need?
+Why is my computer using so much RAM?
+What type of computer should I buy?
+Could you check the memory of that other server?
+What is a battery made of?
+How do batteries store energy?
+How big a battery should I get?
+How do I check the battery on my headphones?
+Do you remember the battery level I told you last week?
+Repeat the phrase system snapshot.
+Say how much battery do you have left.
+Why are you asking me to check my battery?
+Don't check system load right now.
+Can you tell me a story about a robot with no battery?
+What is our current plan?
+What did you learn last time?
+How much do you remember?
+What's in your memory about our last trip?
+Do you remember anything about my computer?
+What does a snapshot mean?
+What can you do?
+What are your favorite books?
+What's the name of the city?
+How many people live here?
+How many days are there in a year?
+How much time does a movie usually take?
+Can you do some math?
+What's twenty percent of eighty?
+How many bytes are in a gigabyte?
+Read a file from the workspace.
+Check which devices are connected.
+Can you set up the network?
+What is the Wi-Fi status on my phone?
+Is there a way to improve battery life?
+Find the latest kernel version online.
+What kind of memory do humans have?
+Can you open the system settings?
+Do you know the operating system my tablet uses?
+Check the current time in New York.
+How are you doing today?
+What's the current status of my package?
+Can you look at the screen?
+Do you remember the name of the restaurant?
+Do we have an appointment today?
+I need help choosing a new battery.
+Is this a good time for a break?
+Where are you located?
+What time do you want to meet?
+When will the sun go down?
+What is the best GPU for my budget?
+Take a picture of the display.
+Check for updates on my machine.
+Give me a summary of your memory.
+What did I tell you about the calendar?
+Would this computer work with that program?
+Show me how to check the date.
+I don't need the time right now.
+Tell me how to find your system specifications.
+How much time do I have to finish?
+What's the time difference between Paris and Chicago?
+Can we talk about computer memory?
+Tell me about the last conversation we had.
+When is the next full moon?
+Can you change the time format?
+What is the right time to plant a tree?
+What are the time zones in Canada?
+How are you feeling?
+I just wanted to say hello.
+Can you look up a book?
+Could you open up the calendar?
+Read the clock from this picture.
+Check my calendar for today.
+Do we have enough time to do both?
+What will the weather be tomorrow?
+Give me a summary of the system design.
+What is that sound?
+Do you know where my phone is?
+Are you able to remember my favorite color?
+What was my last question?
+Did you hear me?
+What am I wearing?
+Don't use any tools.
+Which of those clocks did I choose?
+How can I tell if the system is running slowly?
+Tell me what time you said earlier.
+What does that number mean?
+What time was it when I called?
+Could you tell me the date of the next holiday?
+What do you think of the new software?
+Write an email to my friend.
+What do you think of that idea?
+Describe a computer to me.
+What is the current state of the project?
+What did I tell you about the battery?
+Are you free right now?
+Are you free to talk?
+Is this your first time?
+Are there any appointments available?
+Are you busy?
+Can you give me some time?
+What does free memory mean?
+How much memory does it take to run a language model?
+Can you check if there is a better GPU for that workload?
+How much memory do I need for that model?
+Can we upgrade my computer's memory?
+What can you tell me about your language model?
+Are you available for a call?
+Check the time on the other computer.
+What is the date of that appointment?
+How much battery does the car have left?
+Is the battery in my camera charging?
+What time is it in Paris now?
+How much RAM does that program need?
+How much memory would this game need?
+How much GPU memory is needed to run a model?
+How much would a better processor cost?
+What time is it in Japan?
+What time is it in Europe?
+Which date should we choose?
+What time was it back then?
+What time did I ask you to check?
+When is my time slot?
+What is the current battery rating of this power tool?
+How much memory is in my computer?
+What system did I say I had?
+Is that the right date?
+What is your current role?
+What's your current name?
+Are you working right now?
+Can you tell me what time it is in another country?
+Is he still available?
+What day are you available?
+What's your available time?
+Do we have an available date for that?
+Which date did I pick?
+Which day did I say I wanted?
+Is it the date we discussed?
+What's the time when it is noon in Rome?
+What are the available tools?

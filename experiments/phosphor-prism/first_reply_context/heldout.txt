@@ -1,0 +1,87 @@
+[get_current_time]
+Could you give me a reading off the clock?
+I lost track of the hour. What's the time now?
+Can you tell me the local day and date?
+What does your clock show in hours and minutes?
+Is it still the morning on your end?
+Do you know today's calendar date?
+It's dark out. How late is it?
+I need an exact timestamp from your machine.
+Can you tell me whether it's Sunday?
+What's the present time at your location?
+Could you let me know what time it is now?
+What is the current local time and date?
+[get_system_snapshot]
+Can you report how much RAM this device has?
+Are you connected to external power?
+Tell me the percentage charge on your battery.
+I'd like to know how busy your CPU is.
+How much of your system memory is free?
+What architecture is the processor in this machine?
+How many cores does your CPU have?
+Are you running on Linux or Windows?
+Please check the memory usage on your host.
+What is the name of your graphics processor?
+How much space do you have left in RAM?
+Do you know the battery percentage on this unit?
+[none]
+What's your favorite time of the year?
+How long does it take to replace a battery?
+Please read the last thing I said.
+Could you tell me about a time when you helped someone?
+Where can I find a good computer?
+What was the time when you sent the message?
+Can you tell me what time it is in Dublin?
+Do you think it's a good day for a hike?
+Can you save this to an audio file?
+Explain what a CPU core does.
+Which computer did I ask you to order?
+What can you remember about the rotor?
+Could you bring up the date on the invoice?
+How many years are in a decade?
+Give me a line about running out of battery.
+What time does the sun come up where I live?
+Do you have enough time to talk?
+Can you explain how RAM works?
+Do you remember what I said about my battery?
+What would you do if your computer got too hot?
+What data do you have about me?
+Can you say the date of the last lunar eclipse?
+What's the current time in Madrid?
+Is this a good day to travel?
+What was the exact time of that conversation?
+Do you have time to help?
+Could you check the battery in my car?
+How many processors does my desktop have?
+What are we doing today?
+Could you calculate how much memory this project requires?
+What is the time in a different time zone?
+Check the time on the clock in the photo.
+Why was the calendar invented?
+Talk about computer memory for a moment.
+What did I say I wanted to remember?
+What is the date of my appointment?
+Do you hear the clock ticking?
+Tell me about my first pet.
+Could you look up the weather for tonight?
+How much time is left in the race?
+What's the latest GPU from that manufacturer?
+What do you like to do in the afternoon?
+Is the battery in my computer low?
+Try turning off my computer.
+Is your audio working?
+How would you ask someone for the time?
+Read me a bedtime story about clocks.
+Say the phrase What is the current time.
+When should I replace my battery?
+I need a second opinion about my hardware.
+When is it time to leave?
+Could you transcribe the audio?
+How do I tell what time zone I am in?
+What's the time on the other side of the world?
+Where did we decide to go yesterday?
+How much power will a computer use over a year?
+How much longer does that take?
+The computer is getting really slow.
+What time does the train leave?
+What is a good number of cores for a laptop?

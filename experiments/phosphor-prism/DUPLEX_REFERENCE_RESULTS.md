@@ -57,3 +57,14 @@ The installed 0.4.129 parent used its trained transcript bridge. The first attem
 The 9B parent reached the three-second target on zero of 18 registrations. The 15 valid traces had a 9.826 s median to generated PCM and 10.275 s to the monitor. Two recordings had early commits and one had a generation failure with no PCM. All six follow-ups landed during active playback. Both acknowledgments interrupted the existing reply.
 
 The service recorded 197 requests across the 18 registrations, including 15 before the caller's last voiced frame. Those requests did not produce audible PCM by the end of speech. The first cloud prompt in the initial attempt required eight sequential post-commit requests. The service prepared the reply 9.157 s after commit, generated PCM at 9.305 s and reached the monitor at 10.609 s from the last voiced frame. The non-streamed parent calls expose completion timing. The first-token clock remains unavailable on this path.
+
+
+### Private Phosphor 9B
+
+The private 9B control used its own model for the four-choice turn decision and the reply. It used two inference slots on the same 9B weights and the original Talker. The harness trace pin is `d60337f`. The clock at `private-9b-clock.json` has SHA-256 `cac3194b1181e36047a012fe9a0654030217295e553739e30a3bc73dc753fcd7`. The combined table `four-arm-paired.json` joins the two stock controls and the 9B parent and private arms by registered case.
+
+Fifteen of 18 trials reached the speaker monitor within three seconds. The 17 valid traces had a median of 2.232 s from the last voiced frame to the monitor, 1.989 s to commit and 156 ms from commit to the monitor. The seven valid human traces had a median of 2.250 s. Of the 16 observable first-content timings, all 16 were before commit and zero were by the last voiced frame. Thirteen of 17 valid trials linked private PCM to the first generated speech block by identical digests. The final accepted response request started after the last voiced frame in all 17. The earlier speculative requests were separate drafts.
+
+The first cloud prompt shows the timing path. The final request started at 165 ms, content arrived at 624 ms, private PCM at 844 ms, commit at 1,983 ms and playback at 2,174 ms. The digest confirms that the model handed the prepared block to the output stream. The 1,139 ms between prepared PCM and commit is an actionable handoff delay.
+
+The private control still spoke prematurely on `human-en_000019`. The `human-en_000006` case reached the monitor at 14.042 s after renewed intent and speech requests. On `human-en_000020`, a progress sentence was prepared at 2.326 s, first PCM arrived at 39.924 s and the monitor registered speech at 40.159 s. A Talker WebSocket keepalive timeout appeared during this case. The trace identifies the interval for further investigation. One of the two acknowledgments interrupted the old response. Preserve all three timing misses and the acknowledgment failure.

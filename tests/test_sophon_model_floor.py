@@ -12,6 +12,20 @@ from training_suite.sophon_model_floor import RemoteTurnPolicy, probabilities, q
 from training_suite.sophon_vad import SophonVoiceBoundaries
 
 
+def test_short_pauses_do_not_restart_preview_on_every_frame():
+    gate = DuplexTurnGate(RemoteTurnPolicy(), native_timing=True)
+    boundaries = SophonVoiceBoundaries.native_timing(gate)
+    speech = bytes([0, 64]) * 320
+    silence = bytes(INPUT_FRAME_BYTES)
+    frames = [speech] * 55 + ([silence] * 3 + [speech] * 4) * 6 + [speech] * 60
+    events = [event for index, frame in enumerate(frames) for event in boundaries.feed(index, frame)]
+    previews = [event.through_seq for event in events if event.kind == "preview"]
+    assert len(previews) == 2
+    assert previews[1] - previews[0] >= 50
+    assert any(event.kind == "speech_resumed" for event in events)
+    assert not any(event.kind == "commit" for event in events)
+
+
 def test_native_floor_uses_the_original_option_order():
     text, order = question("Previously spoken.")
     assert "Previously spoken." in text

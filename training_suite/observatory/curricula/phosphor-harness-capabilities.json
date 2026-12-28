@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 97,
+  "revision": 99,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -661,10 +661,26 @@
     {
       "id": "phosphor-prism-mapped-native-duplex-fit",
       "title": "Align Prism 35B native attention and speech with the original mapped PLE table",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 45,
       "workflows": ["phosphor-prism-mapped-native-fit"],
-      "note": "All 128 original table shards passed the read-only boundary check. Run the full BF16 trunk with 75,000 MiB on GPU1 when the 9B CANDOR clock releases. /eval/fine-tuning-suite/phosphor-prism/receipts/native-prism-mapped-20261227.1XguYy"
+      "note": "The 35B native BF16 fit completed 120 updates with four 90-row validations. Selected update 120 at grouped loss ratio 0.951740. Task and backchannel losses increased. Broker release confirmed."
+    },
+    {
+      "id": "phosphor-prism-native-voice-replay",
+      "title": "Prism native 35B live input, private speech and confirmed response",
+      "status": "failed",
+      "estimate_minutes": 16,
+      "workflows": ["phosphor-prism-native-joint-replay"],
+      "note": "Four A100 microphone and speaker monitor replays completed. Last voiced input to first audible PCM took 4.831, 13.020, 4.211 and 2.121 seconds. The accepted first tokens arrived 1.309, 0.681, 0.944 and 0.694 seconds after the last voiced frame. No preview matched the final response. The shell verified 48 processors after commit. Three timing misses and zero accepted overlaps. GPU1 released. /eval/fine-tuning-suite/phosphor-prism/receipts/native-prism-joint-speaker-20261227.n9bHod"
+    },
+    {
+      "id": "phosphor-prism-independent-native-qualification",
+      "title": "Prism 35B independent native speech, tool and turn timing qualification",
+      "status": "running",
+      "estimate_minutes": 35,
+      "workflows": ["phosphor-prism-native-held-voice", "phosphor-prism-native-held-voice-clock"],
+      "note": "Run 120 held speech and media cases and 1373 independent measured native turn decisions on the selected Prism weights. Reuse one resident 35B stack on GPU1 with mixed BF16 and group-128 INT8 expert storage."
     }
   ]
 }

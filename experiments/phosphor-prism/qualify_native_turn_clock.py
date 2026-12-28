@@ -19,6 +19,11 @@ def main():
         parser.add_argument("--" + key, type=Path, required=True)
     parser.add_argument("--native-endpoint", required=True)
     args = parser.parse_args()
+    qualify(args, NativeEndpointPolicy(args.native_endpoint))
+
+
+def qualify(args, scorer):
+    """Use the same frozen panels and measured decision clock for either native model."""
     if digest(args.manifest) != "f48832c2d1d319325bf33b8e685cd6335a72c6ff490a19c1416883c08491d6b3":
         raise ValueError("native training manifest changed")
     seen = {row["group"] for row in map(json.loads, args.manifest.read_text().splitlines())
@@ -27,7 +32,6 @@ def main():
     cohort = load_cohort(args.cohort, PINS["cohort.json"])
     if len(cohort["cases"]) != 335:
         raise ValueError("CANDOR coverage changed")
-    scorer = NativeEndpointPolicy(args.native_endpoint)
     args.output.mkdir(parents=True, exist_ok=False)
     releases = Counter()
     with (args.output / "icsi.jsonl").open("x", buffering=1) as stream:

@@ -20,7 +20,6 @@ from plan_prism_native_scope import plan
 from training_suite.models.acoustic_input import encode_qwen_waveform
 from training_suite.models.qwen4_audio_backplane import TURN_REASONING
 from training_suite.models.qwen4_tool_adapter import adapter_parameters
-from training_suite.models.qwen4_mapped_lookup import map_frozen_lookups
 from training_suite.sophon_model_floor import LETTERS, LABELS, question
 from training_suite.sophon_native_server import (
     _load_backplane, configure_scoped_cuda, load_native_acoustic_components, read_profile,
@@ -79,10 +78,9 @@ def fit(args, profile, rows, cycle):
     size = plan(profile, args.cuda_memory_limit_mib, 6800)
     if not size["host_expert_layers"]:
         profile["qwen4"].update(host_expert_cpu_threads=0, host_expert_cpu_prefill=False)
-    backplane, metadata = _load_backplane(profile, None)
+    backplane, metadata = _load_backplane(profile, None, mapped_lookups=True)
     backplane.native_duplex = True
     backplane.model.requires_grad_(False).eval()
-    metadata["mapped_lookup_bytes"] = map_frozen_lookups(backplane.model, profile["model"])
     backplane.model.gradient_checkpointing_enable(gradient_checkpointing_kwargs={"use_reentrant": False})
     targets = metadata["native_attention_adapter_targets"]
     layers = {name: backplane.model.get_submodule(name) for name in targets}

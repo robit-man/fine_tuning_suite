@@ -41,16 +41,14 @@ def prism_evaluator(args):
     """Load a single native Prism with its own connector and attention weights."""
     from plan_prism_native_scope import plan
     from training_suite.models.qwen4_audio_backplane import TURN_REASONING
-    from training_suite.models.qwen4_mapped_lookup import map_frozen_lookups
     from training_suite.sophon_native_server import load_acoustic_stack, read_profile
 
     if args.gpu is None or os.environ.get("CUDA_VISIBLE_DEVICES") != args.gpu or not args.memory_mib:
         raise ValueError("native Prism qualification requires its exact GPU scope and budget")
     profile = read_profile(args.prism_profile)
     size = plan(profile, args.memory_mib, 6500, resident_only=True)
-    model, embed, runtime = load_acoustic_stack(profile, args.memory_mib)
+    model, embed, runtime = load_acoustic_stack(profile, args.memory_mib, mapped_lookups=True)
     model.native_duplex = True
-    runtime["mapped_lookup_bytes"] = map_frozen_lookups(model.model, profile["model"])
     (args.output / "runtime.json").write_text(json.dumps({"plan": size, "metadata": runtime}, default=str, indent=2))
     (args.output.parent / "ready").write_text("native Prism resident\n")
 
@@ -71,7 +69,11 @@ def prism_evaluator(args):
         finally:
             TURN_REASONING.reset(token)
 
-    return infer
+    def assess(pcm, *, previous_reply=""):
+        floor_embed = getattr(embed, "floor_embed", embed)
+        return model.native_floor(floor_embed(pcm, Event()), previous_reply=previous_reply)
+
+    return infer, assess
 
 
 def main():
@@ -83,11 +85,14 @@ def main():
     parser.add_argument('--response-version', choices=('1', '2', '3'), default='2')
     parser.add_argument('--text-control', action='store_true')
     parser.add_argument('--prism-profile', type=Path)
+    parser.add_argument('--prism-clock', type=Path, help='Frozen ICSI and CANDOR input paths for the resident Prism model')
     parser.add_argument('--gpu')
     parser.add_argument('--memory-mib', type=int)
     parser.add_argument('--native-live-prompt', action='store_true',
                         help='Use the serving instructions for native acoustic turns and their text controls')
     args = parser.parse_args()
+    if args.prism_clock and (not args.prism_profile or args.partition != "test"):
+        parser.error("Prism clock qualification requires the held-out native model evaluation")
     native_prompt = NATIVE_ACOUSTIC_LIVE_PROMPT if args.native_live_prompt else NATIVE_ACOUSTIC_TURN_PROMPT
     source = args.manifest.read_bytes()
     cases = [row for line in source.splitlines() if (row := json.loads(line))['split'] == args.partition]
@@ -99,7 +104,7 @@ def main():
             row["objective"] not in {"media_perception", "native_acoustic_turn"} for row in cases)):
         parser.error("Prism requires the native acoustic and media tasks with the live prompt")
     args.output.mkdir(parents=True, exist_ok=True)
-    prism = prism_evaluator(args) if args.prism_profile else None
+    prism, assess = prism_evaluator(args) if args.prism_profile else (None, None)
     if not prism:
         from sophon_harness.ornith import OrnithBackplane, _audio_part
     counts = Counter()
@@ -218,6 +223,18 @@ def main():
         report["connector_sha256"] = digest(connector / "bridge.safetensors")
     (args.output / 'summary.json').write_text(json.dumps(report, indent=2) + '\n')
     print(json.dumps(report), flush=True)
+    if args.prism_clock:
+        from types import SimpleNamespace
+        from qualify_native_turn_clock import qualify
+        from training_suite.sophon_model_floor import ModelTurnPolicy
+
+        inputs = json.loads(args.prism_clock.read_text())
+        clock = SimpleNamespace(manifest=args.manifest, output=args.output.parent / "clock",
+                                **{key: Path(inputs[key]) for key in ("teacher", "inventory", "cohort", "dataset", "vad")})
+        scorer = ModelTurnPolicy(assess)
+        # Native logits are read directly, without a text response parser.
+        scorer.protocol_misses = 0
+        qualify(clock, scorer)
 
 
 if __name__ == '__main__':

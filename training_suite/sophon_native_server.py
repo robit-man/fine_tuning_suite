@@ -326,14 +326,14 @@ def load_native_acoustic_embedder(profile: dict, target_width: int):
     return qwen_pcm_embedder(extractor, encoder, connector), metadata
 
 
-def load_acoustic_stack(profile: dict, memory_limit_mib: int):
+def load_acoustic_stack(profile: dict, memory_limit_mib: int, *, mapped_lookups=False):
     """Load the same scoped native backplane and microphone encoder for serving and evaluation."""
     from training_suite.models.backplane import load_cuda_backplane
 
     if profile.get("qwen4", {}).get("host_expert_cache_mib", 0) >= memory_limit_mib:
         raise ValueError("Qwen4 host expert cache must leave room in the scoped CUDA allocator for the model")
     configure_scoped_cuda(memory_limit_mib)
-    backplane, metadata = _load_backplane(profile, load_cuda_backplane)
+    backplane, metadata = _load_backplane(profile, load_cuda_backplane, mapped_lookups=mapped_lookups)
     embed_pcm, donor_metadata = load_native_acoustic_embedder(profile, backplane.signature.hidden_width)
     return backplane, embed_pcm, {**metadata, **donor_metadata}
 
@@ -416,7 +416,8 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
     for name, settings in variants.items():
         url, pacing = _speech_variant_settings(settings, profile["language"])
         speech_workers[name] = SophonSpeech(url, segment_pacing=pacing, **worker_options)
-    backplane, embed_pcm, metadata = load_acoustic_stack(profile, memory_limit_mib)
+    native_floor = os.environ.get("PHOSPHOR_TEST_MODEL_FLOOR") == "prism"
+    backplane, embed_pcm, metadata = load_acoustic_stack(profile, memory_limit_mib, mapped_lookups=native_floor)
     if variants:
         metadata["speech_worker_variants"] = sorted(variants)
     if harness_settings is not None:
@@ -450,17 +451,14 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
             metadata["tool_result_bindings"] = len(result_bindings)
 
     assess_turn = None
-    if os.environ.get("PHOSPHOR_TEST_MODEL_FLOOR") == "prism":
+    if native_floor:
         from threading import Event
         from training_suite.sophon_model_floor import ModelTurnPolicy
 
         if not harness_settings or not getattr(backplane, "direct_acoustic_streaming", False):
             raise ValueError("native Prism floor requires the direct acoustic backplane")
 
-        from training_suite.models.qwen4_mapped_lookup import map_frozen_lookups
-
         backplane.native_duplex = True
-        metadata["mapped_lookup_bytes"] = map_frozen_lookups(backplane.model, profile["model"])
         floor_embed = getattr(embed_pcm, "floor_embed", embed_pcm)
 
         def assess_turn(pcm, *, previous_reply=""):
@@ -611,7 +609,7 @@ def _place_qwen4_experts(model, host_tables, settings):
     return metadata
 
 
-def _load_backplane(profile: dict, load_default):
+def _load_backplane(profile: dict, load_default, *, mapped_lookups=False):
     model_path = profile["model"]
     if "qwen4" not in profile:
         backplane, attention = load_default(model_path)
@@ -641,7 +639,17 @@ def _load_backplane(profile: dict, load_default):
     else:
         composite = load_qwen4_conditional_checkpoint(model_path, attention=attention)
         model, host_tables = qwen4_text_trunk(composite)
+    # Release the concatenated CPU table before touching the expert banks.
+    # Otherwise the two resident copies compete for host memory at startup.
+    mapped_bytes = 0
+    if mapped_lookups:
+        from training_suite.models.qwen4_mapped_lookup import map_frozen_lookups
+
+        mapped_bytes = map_frozen_lookups(model, model_path)
+        host_tables = set()
     metadata = _place_qwen4_experts(model, host_tables, settings)
+    if mapped_lookups:
+        metadata["mapped_lookup_bytes"] = mapped_bytes
     if settings.get("reference_recurrent_kernels"):
         metadata["native_recurrent_kernels"] = "pytorch-reference"
     options = (model, tokenizer, codec.Qwen4ChatEncoder(tokenizer), codec.parse_assistant_response_ids)
@@ -650,7 +658,7 @@ def _load_backplane(profile: dict, load_default):
     decoding = {key: settings[key] for key in ("sampling", "thinking_budget", "incremental_speech",
                                                "native_direct_stream", "stable_native_prefix") if key in settings}
     host_bytes = sum(tensor.nbytes for name, tensor in model.named_parameters() if name in host_tables)
-    metadata.update(attention=attention, native_host_ngram_lookup_bytes=host_bytes)
+    metadata.update(attention=attention, native_host_ngram_lookup_bytes=host_bytes + mapped_bytes)
     if reasoning_effort is not None:
         metadata["native_reasoning_effort"] = reasoning_effort
     if defer_eos:

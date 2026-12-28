@@ -131,7 +131,8 @@ class SophonVoiceBoundaries:
         self._speaking = False
         self._draft_boundary = None
         self._preview_ms = getattr(getattr(learned_turn_gate, "scorer", None), "preview_ms", None)
-        self._preview_sent = False
+        self._next_preview_ms = self._preview_ms
+        self._preview_active = False
         self._last_speech_sample = None
 
     @classmethod
@@ -196,7 +197,8 @@ class SophonVoiceBoundaries:
                     self._utterance_voiced_ms += self._frame_ms
                 if not self._speaking and self._voiced_ms >= self._start_ms:
                     self._speaking = True
-                    self._preview_sent = False
+                    self._next_preview_ms = self._preview_ms
+                    self._preview_active = False
                     self._utterance_voiced_ms = self._voiced_ms
                     if self._turn_gate is not None:
                         self._turn_gate.begin(seq)
@@ -206,16 +208,19 @@ class SophonVoiceBoundaries:
                     events.append(SpeechBoundary("interruption_pending" if self.interruption_pending else "speech_started", seq))
                 elif self._draft_boundary is not None:
                     self._draft_boundary = None
-                    self._preview_sent = False
+                    self._preview_active = False
                     events.append(SpeechBoundary("speech_resumed", seq))
                 if self.interruption_pending and self._utterance_voiced_ms >= 1500:
                     self.interruption_pending = False
                     events.append(SpeechBoundary("speech_started", seq))
                 if self._speaking and self._turn_gate is not None:
                     self._turn_gate.observe(seq, 0, self._utterance_voiced_ms)
-                    if (self._preview_ms and not self._preview_sent and not self.interruption_pending
-                            and self._utterance_voiced_ms >= self._preview_ms):
-                        self._preview_sent = True
+                    if (self._next_preview_ms and not self.interruption_pending and not self._preview_active
+                            and self._utterance_voiced_ms >= self._next_preview_ms):
+                        # A short pause may revise a draft. It must not reset
+                        # the budget for extra prefill on every voiced frame.
+                        self._next_preview_ms = self._utterance_voiced_ms + self._preview_ms
+                        self._preview_active = True
                         events.append(SpeechBoundary("preview", seq, seq))
             elif probability < 0.35 or not self._speaking:
                 self._voiced_ms = 0

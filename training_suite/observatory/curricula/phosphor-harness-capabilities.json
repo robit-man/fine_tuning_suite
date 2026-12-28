@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 112,
+  "revision": 113,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -728,7 +728,15 @@
       "status": "failed",
       "estimate_minutes": 30,
       "workflows": ["phosphor-duplex-episode-intake"],
-      "note": "WO-02 intake preserved 3020 floor windows, 508 native responses and 366 media examples, with zero exact PCM matches across the checked partitions and reserved panels. 174 dual-channel prefixes supplied 522 independent review clips. The intake gate requires 1000 approved targets and 1000 reviewed preference pairs. Both counts remain zero. Pending reviews and broader speaker and derivative audit. /eval/fine-tuning-suite/phosphor-prism/receipts/duplex-orders-20261227.Dvtygh"
+      "note": "Materialize source-pinned, time-aligned dual-channel episodes and causal floor labels. Preserve future replies outside inputs and track independent review coverage."
+    },
+    {
+      "id": "phosphor-grafts-publication",
+      "title": "Verify and distribute the measured duplex grafts",
+      "status": "running",
+      "estimate_minutes": 100,
+      "workflows": ["phosphor-grafts-distribution"],
+      "note": "Reproduce the selected artifacts and document exact weights, runtime controls and open gates. Verify the three model repositories, harness updater, workstation and both Eggs."
     }
   ]
 }

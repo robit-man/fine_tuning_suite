@@ -33,7 +33,13 @@ def command(args):
         revision = subprocess.check_output(["git", "-C", str(args.harness), "rev-parse", "HEAD"], text=True).strip()
         if revision != "d60337f137b97be5f0002c1888ee4b503e7b764b":
             raise ValueError("unregistered private harness")
-    if digest(identity) != IDENTITY[args.arm] or digest(args.panel) != PANEL:
+    if getattr(args, "portable", False):
+        from reproduce_duplex import check_bundle, check_panel
+        if args.arm != "private-35b" or identity.name != "profile.json":
+            raise ValueError("Portable replay requires the published Prism profile")
+        check_bundle(identity.parent, "Phosphor-Prism")
+        check_panel(args.panel)
+    elif digest(identity) != IDENTITY[args.arm] or digest(args.panel) != PANEL:
         raise ValueError("registered control or panel changed")
     variant = "Phosphor-Prism" if prism else "Phosphor"
     if digest(root / "weights/voice-components" / variant / "speech/voices/chelsie.safetensors") != VOICE:
@@ -50,6 +56,8 @@ def command(args):
         if not parent:
             cmd.extend(["--native-direct-stream", "--stable-native-prefix", "--reference-recurrent-kernels",
                         "--fused-bf16-experts", "--model-floor", "--resident-experts"])
+            if getattr(args, "portable", False):
+                cmd.append("--portable")
             for path in args.decoder_kernel_path:
                 cmd.extend(["--decoder-kernel-path", str(path.resolve(strict=True))])
     else:
@@ -77,6 +85,7 @@ def main():
         parser.add_argument("--" + name, required=True, type=Path)
     parser.add_argument("--harness", type=Path)
     parser.add_argument("--checkpoint", type=Path)
+    parser.add_argument("--portable", action="store_true", help="Verify a published Prism snapshot by component")
     parser.add_argument("--decoder-kernel-path", type=Path, action="append", default=[])
     args = parser.parse_args()
     cmd = command(args)

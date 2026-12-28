@@ -142,6 +142,7 @@ def main():
         parser.add_argument('--' + name, type=Path, required=True)
     parser.add_argument('--gpu', required=True)
     parser.add_argument('--scope-mib', type=int, required=True)
+    parser.add_argument('--portable', action='store_true')
     parser.add_argument('--resident-experts', action='store_true',
                         help='Use resident expert banks with the minimum group-128 int8 storage needed to fit')
     floor = parser.add_mutually_exclusive_group()
@@ -170,6 +171,12 @@ def main():
     workspace = state / 'workspace'
     workspace.mkdir(mode=0o700)
     profile = json.loads(args.profile.read_text())
+    if args.portable:
+        base = args.profile.resolve().parent
+        for key in ("model", "connector", "donor_config"):
+            profile[key] = str((base / profile[key]).resolve(strict=True))
+        for values, key in ((profile["qwen4"]["adapter"], "path"), (profile["prism_video"], "processor")):
+            values[key] = str((base / values[key]).resolve(strict=True))
     if args.model_floor:
         profile["qwen4"].update(native_direct_stream=True, incremental_speech=True, stable_native_prefix=True)
         # Replan native placement for the selected model and its Talker.

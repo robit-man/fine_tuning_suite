@@ -1,0 +1,218 @@
+{
+  "schema": "phosphor.duplex-graft-lock.v1",
+  "parents": {
+    "Phosphor": "855bddee8638207b4e7805592d2f6742f54a8790",
+    "Phosphor-Prism": "cb9f26d60cfe78211d2ca7c6b467f52a2d50c781",
+    "phosphor-voice": "a39c9b97d3968c645030f2d00907c4e2a622f681"
+  },
+  "evaluation": {
+    "suite_commit": "d14d2016d17c665427113e40b3ab92d8f43c37fe",
+    "harness_commit": "d60337f137b97be5f0002c1888ee4b503e7b764b",
+    "parent_harness": "0.4.129",
+    "source": "2eddefbdee84fe32e4b27b8c1b67b5e3af0e68b6",
+    "panel_sha256": "553ec41969683addc857c87ad0f0db5153466aee4de584b14ee94f8cd7c2c97a",
+    "paired_sha256": "5554336e58b57770f979327ea23ebdfcfca6c5478e412dd2eda78814271d5388",
+    "cases": 18,
+    "speaker": "A100 GPU1, paced 16 kHz PCM to virtual speaker monitor, last voiced input to first non-silent output",
+    "arms": {
+      "stock-4b": {
+        "valid": 16,
+        "speaker_median_ms": 636.95,
+        "under_3000_ms": 15
+      },
+      "stock-32b": {
+        "valid": 15,
+        "speaker_median_ms": 688.442,
+        "under_3000_ms": 14
+      },
+      "parent-9b": {
+        "valid": 15,
+        "speaker_median_ms": 10274.586,
+        "under_3000_ms": 0
+      },
+      "private-9b": {
+        "valid": 17,
+        "speaker_median_ms": 2231.939,
+        "under_3000_ms": 15
+      },
+      "parent-35b": {
+        "valid": 13,
+        "speaker_median_ms": 52445.455,
+        "under_3000_ms": 0
+      },
+      "private-35b": {
+        "valid": 17,
+        "speaker_median_ms": 3715.659,
+        "under_3000_ms": 8
+      }
+    }
+  },
+  "training": {
+    "manifest_sha256": "f48832c2d1d319325bf33b8e685cd6335a72c6ff490a19c1416883c08491d6b3",
+    "train": 3423,
+    "validation": 471,
+    "held_out": 120,
+    "cycle": [
+      "native_floor_decision",
+      "task",
+      "reply",
+      "native_floor_teacher_only",
+      "media_perception",
+      "native_floor_decision",
+      "reply",
+      "task",
+      "native_floor_decision",
+      "media_perception",
+      "native_floor_teacher_only",
+      "task",
+      "native_floor_decision",
+      "reply",
+      "media_perception",
+      "native_floor_decision",
+      "task",
+      "reply",
+      "native_floor_decision",
+      "elsewhere"
+    ]
+  },
+  "speech": {
+    "speech/e2/hift.safetensors": "53d028ecf0f6b46da3c006f6a38f6ca3597eab71f32f1f6fcf730f2c9b0e8dc9",
+    "speech/e2/model.safetensors": "4f094c2a1f0190eb3fd33a338a9c559c556d13e52c714149f8806a55223fe5e3",
+    "speech/talker220/embed.safetensors": "d902bd8cdcfc739af06809ac557b6bef25102c319ff7676d74f00331b81aa8be",
+    "speech/talker220/model.safetensors": "2c852d43e7fdf216b8328ab1f62906941d5fbc97f803cdcfa4da2ee8361ce8c2",
+    "speech/voices/chelsie.safetensors": "dca0af81d8862fe22b42f110341666bd029079446cbf3a1b76e0bdc9b3d40de1",
+    "speech/e2/config.json": "131f49c60d20891cd98cac166b45be4e4ec5b4806459faac505b9017c25ff62c"
+  },
+  "Phosphor": {
+    "fit": {
+      "suite_commit": "d2f7d194819dbcc83eae6a6e0532758a580dddf7",
+      "suite_dirty": false,
+      "harness_commit": "30dbedb329b2ac7d6c7406885492be89bfd57778",
+      "harness_dirty": false
+    },
+    "target": "ornith-ai/Ornith-1.5-9B@489cb97981b8654bcfcf30ce1f94ed1b62e07b53",
+    "trunk_sha256": "852922174ee4f76621df26105333f1dfe2171cdfb60ebe5a4b013836681a8a77",
+    "initial": {
+      "bridge.safetensors": "d95581a2e20bb6f6a6b507b01831eb12afefa49d90afb89a7efde0457afac150",
+      "bridge_config.json": "209cd07ded1e59539537f5804ce701852dff84ee4e5307a8a67063db1d2e8da9"
+    },
+    "vision_sha256": "2635637dd72b4d39a97331373a73366b69a0a6a14151b2a1da0a97b311e2461f",
+    "donor_sha256": "1104376db833f1e89c84834144ac3863340c2cd1ddaeddb39cb0247fb5c20c8d",
+    "export_name": "phosphor-native-duplex-9b",
+    "step": 90,
+    "grouped_loss_ratio": 0.817471676971062,
+    "files": {
+      "backplane/mmproj-bf16.gguf": "8f9f48787e777265aa2b5a7ccdd4debd01613a8f3517da1a1bce9630ec0dc568",
+      "training/duplex/bridge_config.json": "99c3d229c6098e1b654fb32623be90f7367fb3b0307882c860cfd69649a8798c",
+      "training/duplex/bridge.safetensors": "1fc8b8eabf6d49f2a9ca8e38b77dc5941cc49eab52da2e9869279bf2a9a2afe3"
+    }
+  },
+  "Phosphor-Prism": {
+    "fit": {
+      "suite_commit": "7c4c0e2a6baa9b1f86475602e32d519d955265d0",
+      "suite_dirty": true,
+      "harness_commit": "1d8e96327c01cb1d8873ee875172664ea8a4adb7",
+      "harness_dirty": false
+    },
+    "target": "OBLITERATUS/Qwen4-35B-A3B-OBLITERATED@1db0dcad57bcdd6d865ef0794ff42b6ba4dc3f12",
+    "initial": {
+      "connector": "7905280a11d434e510404f6551e74895af5dca58439d4a3ad5a8691db973a06d",
+      "adapter": "7fe5774d0c4abd1c5d5a6f4f4e7a8a017a7d2162e7e3be988fe451a19c28efd9"
+    },
+    "step": 120,
+    "grouped_loss_ratio": 0.9517402317722644,
+    "model_index_sha256": "f7d6fce8d439bbb55a27945f527e941a44c546fbb5f6b6fef6dbd97ecd3da334",
+    "model_shards": {
+      "model-00001-of-00003.safetensors": "31a18b17562e0f8d0ff0848565982cff246e7fa599ec42337a88d17856f169a2",
+      "model-00002-of-00003.safetensors": "707000611f1502cd9ae15306bc1cdfeba84003d8ac986d29c91df961dbd1ab14",
+      "model-00003-of-00003.safetensors": "45728fa3524d2878c6c67377551d88ba09f56ba6ca88664dd3f0933a7a708849"
+    },
+    "donor": "Qwen/Qwen3-Omni-30B-A3B-Instruct@26291f793822fb6be9555850f06dfe95f2d7e695",
+    "donor_sha256": "f95d142b727fbd0698f0ed9478e222d4f29467df855e21862e46bd1401049065",
+    "files": {
+      "connector/bridge.safetensors": "f44701d191830fb726dae4aa6eef4acd6d07c119989ecbe64c7b2679011a3ad6",
+      "connector/bridge_config.json": "de2c4b306208f98c2abf215f2b00485292e428cf2881e35ae68ac8dbeed61f81",
+      "adapters/duplex-attention.safetensors": "7d1610a70c449b8dcd9625450f3a5bae6e85b49295e62dd991066ebccd405568"
+    },
+    "scope": {
+      "model_index_sha256": "f7d6fce8d439bbb55a27945f527e941a44c546fbb5f6b6fef6dbd97ecd3da334",
+      "decoder_budget_mib": 66000,
+      "runtime_reserve_mib": 6500,
+      "host_expert_layers": 0,
+      "host_expert_mib": 0,
+      "int8_expert_layers": [
+        29,
+        30,
+        31,
+        32,
+        33,
+        34,
+        35,
+        36,
+        37,
+        38,
+        39
+      ],
+      "resident_tensor_mib": 59496.7,
+      "host_lookup_mib": 39063.4,
+      "expert_cache_mib": 0,
+      "scope": "Resident native BF16 with group-128 int8 on selected expert banks only"
+    },
+    "profile": {
+      "connector": "connector",
+      "donor_config": "omni",
+      "max_new_tokens": 512,
+      "model": "qwen4",
+      "schema": "robit.sophon-native-server.v1",
+      "speech_worker_url": "ws://127.0.0.1:19694/tts",
+      "system_prompt": "You are Phosphor Prism. The current user message contains the user\u2019s spoken words as native audio. Use your tools to verify requested actions. Use tool_search for typed discovery of file, shell, terminal, memory, and other tools. Use actual receipts to correct retryable failures. Use get_current_time for the local date and time and get_user_location for the session location. A native tool call is the action. Keep internal reasoning and tool syntax out of spoken replies. Call only tools needed to satisfy the user\u2019s actual request. When a workspace file is named, keep subsequent inspection inside the workspace. Clarify ambiguous names after inspecting the workspace. Avoid broad searches outside the requested scope. To operate this computer's screen, use computer: read each returned screenshot, act on what you see, and keep going turn after turn until the task is done. Use find_text to click visible text such as headings and links, grid to zoom into small targets, keys such as Page_Down, End and ctrl+f to move through long pages, and steps to chain actions in one call. For long tasks, keep a short progress note in a workspace file and continue from it.\n\nDecide the delivery of every final spoken reply from the speaker's intent and the emotional context. When the speaker requests a supported vocal style, fulfill it by beginning your final reply with the matching [affect=STYLE:GRADE] control followed by the requested words. When the circumstances naturally call for an expressive response, choose the appropriate style and intensity without being asked. Omit the control for an ordinary neutral reply. Use native sound events when the actual sound is wanted. Preserve requested wording, and treat the delivery control as silent speech metadata.",
+      "qwen4": {
+        "tokenizer_sha256": "ce4252e2cbc736892abbb28b20270c3aa72246c42699367d926de1128e6eaa18",
+        "encoder_sha256": "65b904c1196040fce39387469b9c94a80d005a031eef441fdcdc282f2ee50ad7",
+        "host_expert_layers": 28,
+        "reasoning_effort": "low",
+        "attention": "sdpa",
+        "adapter": {
+          "path": "adapters/duplex-attention.safetensors",
+          "sha256": "7d1610a70c449b8dcd9625450f3a5bae6e85b49295e62dd991066ebccd405568"
+        },
+        "sampling": {
+          "temperature": 0.6,
+          "top_p": 0.95,
+          "top_k": 20,
+          "repetition_penalty": 1.05
+        },
+        "thinking_budget": 192,
+        "defer_eos_in_native_blocks": true,
+        "native_direct_stream": true,
+        "stable_native_prefix": true,
+        "incremental_speech": true,
+        "reference_recurrent_kernels": true,
+        "fused_bf16_decode": true,
+        "fused_bf16_prefill": true
+      },
+      "donor_safetensors": {
+        "index_sha256": "03ffe9a54efe9007ceb788c2b036f5c589094918c4582add4e92bc17e1cba838",
+        "config_sha256": "eab5093d47807aaf894119506b238b2b1cee70d08456e894fee9a012d88f2e0d",
+        "preprocessor_sha256": "b10e27fd4542cf89ec7145942b87f3e65408d4e9f9d031a29acdd293c15fb3fc",
+        "shards": {
+          "model-00001-of-00015.safetensors": "f95d142b727fbd0698f0ed9478e222d4f29467df855e21862e46bd1401049065"
+        }
+      },
+      "speech_expression": 2,
+      "phosphor_harness": {
+        "url": "http://127.0.0.1:19693",
+        "token_file": "portal.token"
+      },
+      "prism_video": {
+        "processor": "qwen4-processor",
+        "processor_sha256": "8dc71255f89c3011b1b5ff58fc273b924c758a7cc08b80655a319d41b582bef8",
+        "preprocessor_sha256": "c84e9c5e79d3d05b7cdd19362a03d9b41cc1cc1af4c41b7ddabe399c1628a85a",
+        "image_preprocessor_sha256": "87f21cf5bc2c54d3932ae6f9c1a7a7bae4fa08f622a78b92242ff291f1aaad3b",
+        "source": "qwen4_original",
+        "frame_size": 256
+      },
+      "speech_affect": true
+    }
+  }
+}

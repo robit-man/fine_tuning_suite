@@ -162,7 +162,7 @@ class AcousticTurnSession:
     def max_input_frames(self) -> int:
         return self._max_input_bytes // INPUT_FRAME_BYTES
 
-    def append_audio(self, seq: int, pcm: bytes) -> None:
+    def append_audio(self, seq: int, pcm: bytes, *, rolling: bool = False) -> None:
         if type(seq) is not int or seq < 0 or not isinstance(pcm, bytes) or len(pcm) != INPUT_FRAME_BYTES:
             raise ValueError("audio requires a nonnegative sequence and one 20 ms PCM16LE frame")
         with self._changed:
@@ -170,7 +170,15 @@ class AcousticTurnSession:
             if self._next_seq is not None and seq != self._next_seq:
                 raise ValueError("audio sequence is not contiguous")
             if len(self._pcm) >= self._max_input_bytes:
-                raise BufferError("native audio input buffer is full")
+                if not rolling:
+                    raise BufferError("native audio input buffer is full")
+                # A staged turn owns an immutable snapshot. Only its remaining
+                # prefix in the live ring can be consumed when it commits.
+                del self._pcm[:INPUT_FRAME_BYTES]
+                turn = self._active
+                if turn is not None and not turn.committed:
+                    remaining = len(turn.pcm) if turn.consume_bytes is None else turn.consume_bytes
+                    turn.consume_bytes = max(0, remaining - INPUT_FRAME_BYTES)
             self._pcm.extend(pcm)
             self._next_seq = seq + 1
 

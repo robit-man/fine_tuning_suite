@@ -148,6 +148,22 @@ def test_acoustic_buffer_can_retry_ingress_after_a_bounded_commit():
         session.append_audio(10, frame)
 
 
+def test_rolling_capture_keeps_frames_after_the_staged_boundary():
+    messages = [{"role": "user", "content": ""}]
+    frames = [bytes([n]) * INPUT_FRAME_BYTES for n in range(7)]
+    with AcousticTurnSession(lambda *_a, **_k: iter(()), lambda *_: object(), max_input_frames=3) as session:
+        for seq in range(4):
+            session.append_audio(seq, frames[seq], rolling=True)
+        assert session.input_span(1, 3) == b"".join(frames[1:4])
+        generation = session.speech_stopped(messages, through_seq=2)
+        session.append_audio(4, frames[4], rolling=True)
+        assert session.commit(generation)
+        assert session.input_span(3, 4) == b"".join(frames[3:5])
+        session.append_audio(5, frames[5], rolling=True)
+        session.append_audio(6, frames[6], rolling=True)
+        assert session.input_span(4, 6) == b"".join(frames[4:7])
+
+
 def test_trace_digests_only_the_committed_audio_snapshot(caplog):
     caplog.set_level(logging.INFO, logger="training_suite.sophon_acoustic_session.input_digest")
     messages = [{"role": "user", "content": ""}]

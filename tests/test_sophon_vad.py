@@ -88,6 +88,41 @@ def test_native_timing_stages_during_a_short_pause_and_fences_resumed_speech():
         SophonVoiceBoundaries.native_timing(None)
 
 
+def test_native_activity_ignores_noise_spikes_without_losing_the_capture_clock():
+    class Gate:
+        def append(self, *_):
+            pass
+
+        def begin(self, *_):
+            pass
+
+        def resume(self):
+            pass
+
+        def observe(self, seq, silence, voiced):
+            self.ready_now = silence >= 200
+
+        def ready(self, *_):
+            return self.ready_now
+
+    # The 32 ms detector returns no new observation on some 20 ms frames.
+    scores = iter([0.01] * 12 + [0.97] * 13 + [0.02] * 12)
+    buffered = 0
+
+    def activity(pcm):
+        nonlocal buffered
+        count, buffered = divmod(buffered + len(pcm) // 2, 512)
+        return [next(scores) for _ in range(count)]
+
+    detector = SophonVoiceBoundaries.native_timing(Gate(), speech_activity=activity)
+    spike = (1600).to_bytes(2, "little") * 320
+    events = [event for seq in range(56) for event in detector.feed(seq, spike)]
+    assert [event.kind for event in events] == ["speech_started", "draft", "commit"]
+    assert events[0].detected_at_seq == 24
+    assert events[-1].through_seq == events[-2].through_seq == 40
+    assert not detector.has_pending_speech
+
+
 def test_native_question_uses_only_the_recent_delivered_reply():
     from training_suite.sophon_original_turn import original_question
 

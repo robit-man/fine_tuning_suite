@@ -103,6 +103,8 @@ class SophonVoiceBoundaries:
         if hold_decision is not None and (type(hold_silence_ms) is not int or hold_silence_ms <= commit_silence_ms):
             raise ValueError("the adaptive hold must extend the normal commit delay")
         self._probabilities = probabilities
+        self._native_activity = None
+        self._last_activity = 0.0
         if probabilities is None and learned_turn_gate is None:
             raise ValueError("Native duplex timing requires a learned turn gate")
         self._frame_ms = 20 if probabilities is None else _VAD_FRAME_MS
@@ -136,10 +138,12 @@ class SophonVoiceBoundaries:
         self._last_speech_sample = None
 
     @classmethod
-    def native_timing(cls, learned_turn_gate, *, on_speech_state=None):
-        """Use Sophon's 20 ms energy clock to stage drafts, with learned release."""
-        return cls(None, start_ms=100, draft_silence_ms=50, min_draft_speech_ms=300,
-                   learned_turn_gate=learned_turn_gate, on_speech_state=on_speech_state)
+    def native_timing(cls, learned_turn_gate, *, on_speech_state=None, speech_activity=None):
+        """Use the native 20 ms capture clock with an optional streaming speech detector."""
+        detector = cls(None, start_ms=100, draft_silence_ms=50, min_draft_speech_ms=300,
+                       learned_turn_gate=learned_turn_gate, on_speech_state=on_speech_state)
+        detector._native_activity = speech_activity
+        return detector
 
     @property
     def remote_turn_policy(self):
@@ -165,6 +169,17 @@ class SophonVoiceBoundaries:
             self._noise = 0.98 * self._noise + 0.02 * min(rms, 0.05)
         return [float(active)]
 
+    def _native_observation(self, pcm):
+        if self._native_activity is None:
+            return self._energy(pcm)
+        # Silero consumes 32 ms windows. Hold the last available observation
+        # between windows without delaying or changing the native PCM clock.
+        for probability in self._native_activity(pcm):
+            if not 0 <= probability <= 1:
+                raise ValueError("speech probability outside the model range")
+            self._last_activity = probability
+        return [self._last_activity]
+
     @property
     def has_pending_speech(self) -> bool:
         return self._speaking or self._voiced_ms > 0
@@ -177,7 +192,7 @@ class SophonVoiceBoundaries:
         if self._turn_gate is not None:
             self._turn_gate.append(seq, pcm)
         self._next_seq += 1
-        observations = self._energy(pcm) if self._probabilities is None else self._probabilities(pcm)
+        observations = self._native_observation(pcm) if self._probabilities is None else self._probabilities(pcm)
         for probability in observations:
             self._scored_samples += self._frame_samples
             if not 0 <= probability <= 1 or self._scored_samples > self._next_seq * _INPUT_SAMPLES:

@@ -62,3 +62,36 @@ The first 0.4.135 invocation repeatedly revised the same draft as microphone act
 The [0.4.136 desktop build](https://github.com/robit-man/phosphor-harness/commit/f84aeae4e49fa0efae59db520eaddc3609e4eb6e) stayed up past that buffer limit. The laptop still detected other audio from the speakers. The selected speaker monitor and raw microphone had a 0.62 correlation between their 20 ms energy levels. The [0.4.137 desktop build](https://github.com/robit-man/phosphor-harness/commit/626685b9c663a4369257e2976aa3e0cc48ef728b) uses [PipeWire monitor mode](https://docs.pipewire.org/page_module_echo_cancel.html) to include the entire selected speaker mix in the echo reference. The new route produced no speech or draft events over a 17-second check while another application was playing. The new process and microphone mapping were scoped to the live session. The recorded-input validation route retains the dedicated playback monitor.
 
 The [npm release](https://www.npmjs.com/package/phosphor-harness/v/0.4.137) matched the local archive and the laptop's 94 packaged files matched the release build. The native suite passed 58 tests. The harness passed 430 tests and 19 subtests. On the physical microphone the first turn committed and sent non-silent PCM to the speaker stream 5.035 s after commit. Playback requested nine refills before an interruption. The next turn was ignored and the service returned to listening. A later turn ran response review, acoustic addressee classification, intent assessment and multimodal inference. One interruption assessment hit its 35 s timeout. At 23:54:16 systemd received a stop request during model review. The service stopped cleanly without a restart. These observations establish capture behavior and a speaker-stream event. They leave uninterrupted reply completion and physical first-speech latency open.
+
+## December 29, 2026 · Tool handoff and speech continuity on the Eggs
+
+The [local 9B harness](https://github.com/robit-man/phosphor-harness/tree/655765e2f1ef7f654a1947b0a1f4cc2e363507a3) uses the existing Sophon acoustic decision and an initial menu containing Bash, delegate and conversation disposition. The same native decoder produces the opening and chooses the capability family. Only the selected schemas are brought forward. A committed call must pass validation before dispatch. The original audio, calls and returned data stay with the task. The tray exposes the local system message and the option to restore the profile default. The 35B remote backend has its own tool execution. The three Hub updates cover runtime configuration, architecture and component hashes. The weight files retain their prior hashes.
+
+A separate one-token selector took 10.454 seconds of prefill on the hybrid-4 placement. The 0.4.139 synthetic clock test issued a silent Bash call and timed out after 90 seconds. The 0.4.140 synthetic clock answer lacked a tool result and was wrong. In a live turn on Egg 1, the model spoke a short opening and dispatched delegate at 30.676 seconds after commit. It reached get_current_time after 114.8 seconds. The speed and grounding gates remain open.
+
+### Playback diagnosis
+
+Both devices used the pinned Talker and original speech profile. Egg 1 had 23 backplane layers on CUDA, a saved context limit of 4,096 tokens per slot and memory recovery active. Egg 2 ran all layers on CUDA. The matched segment was 7.24 seconds of 24 kHz mono PCM on both devices.
+
+| Path | Synthesis time | PCM per second of wall time |
+| --- | ---: | ---: |
+| Egg 1 · 0.4.140, recovery | 9.514 s | 0.761 s |
+| Egg 2 · 0.4.138 | 3.608 s | 2.007 s |
+| Egg 1 · 0.4.141, single-slot Talker graphs | 3.900 s | 1.857 s |
+| Egg 1 · 0.4.141, repeated segment | 3.534 s | 2.048 s |
+
+These are renderer timings. Version 0.4.141 retains the measured context cap and rechecks headroom on a fresh start. It restored the Talker graphs even with the hybrid backplane. The device still reported 10,706 MiB available after Talker startup and chose 23 GPU layers.
+
+The live service took 55.66 seconds to submit and drain 28.96 seconds of already buffered PCM. The matched 7.24-second segment took 22.575 seconds through the selected USB speaker using pacat. A repeat with a 100 ms PulseAudio buffer took 28.112 seconds. The ALSA device repeatedly reported XRUN while PipeWire owned the playback stream. A separate 2.48-second sample took 5.15 seconds on that path and 2.525 seconds through direct ALSA. A 7.88-second speech sample completed in 7.963 seconds on the same ALSA output at the existing volume. The listener confirmed continuous speech. That standalone test bypassed the echo reference and triggered a microphone turn.
+
+The setting introduced in [Phosphor Harness 0.4.142](https://www.npmjs.com/package/phosphor-harness/v/0.4.142) resolves the selected USB speaker to its ALSA card and device. It uses 200 ms of hardware buffering and 20 ms periods. The same PCM goes to a private echo reference when cancellation is enabled. The setting is saved in the installation preferences. Egg 2 retains its working PulseAudio route.
+
+### Stable package and automatic updates
+
+The [0.4.142 USB player](https://github.com/robit-man/phosphor-harness/commit/655765e2f1ef7f654a1947b0a1f4cc2e363507a3) opened the selected USB device with aplay during live speech. A tool turn still had underruns and ended in generation_failed after 1,309,440 PCM bytes were submitted. The echo input pointed at the default desktop monitor. Version 0.4.143 drained completed segments and bound echo cancellation to a private sink. The initial echo writer still blocked the hardware. Two complete 2.48-second clips took 4.022 and 3.670 seconds with underruns.
+
+[0.4.144](https://www.npmjs.com/package/phosphor-harness/v/0.4.144) uses a nonblocking echo copy. The same two clips took 2.611 and 2.599 seconds on the selected USB device without a reported hardware underrun. The reference lost eight and fifteen blocks respectively. The tests exercised an isolated player while the installed service was listening. They establish device delivery time and leave echo rejection and live response speed open.
+
+The [stable source](https://github.com/robit-man/phosphor-harness/tree/91ecb08c97f6bc94e93a20153145ab844929f495) uses the pinned Silero detector for speech activity on both native clients. Native Prism retains its four-way acoustic decision, private preview and commit fence. When the client stops consuming microphone frames for ten seconds, it reconnects. This addresses the workstation's stale hearing state, observed with no active recording process. The client fix uses the existing 35B graft. The measured 9B results apply to the named Egg configuration.
+
+The public release uses npm's `latest` tag. The installer checks SHA-512 integrity and preserves the user's model selection, settings and pause state. The source test suite passed 448 tests and 23 subtests. The package SHA-256 is `722db6542346ebbe09db83aed56d8f90bbf45814cf7f1d12bbe5d0170bac6ceb`.

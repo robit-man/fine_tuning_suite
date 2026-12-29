@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 145,
+  "revision": 152,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -865,6 +865,38 @@
       "estimate_minutes": 20,
       "workflows": ["phosphor-resource-rollout"],
       "note": "Install the verified 0.4.138 resources package with the existing per-device settings. Verify the GTK tray, command-line settings and current runtime files. Preserve the paused laptop and check the live resource limits and voice service readiness on both Eggs. The public package matched all 78 runtime files per device. Egg 1 and Egg 2 each started the 0.4.138 supervisor, passed health checks on ports 18213 and 18215 and reached listening with zero restarts. Both llama servers used 6 generation and batch threads, a 128-token GPU microbatch and zero host cache. Both used two slots, with 4096 tokens each on Egg 1 and 8192 each on Egg 2. The shared reserve was 3584 MiB. The optional Neural Commits checkout on Egg 1 remains unavailable because Git authentication was required. The paused laptop saved and reread 2048 MiB VRAM, four threads, a 512 MiB cache and a 128-token microbatch, then returned to automatic mode with no voice starts. The npm CLI worked on all three. These checks qualified resource controls and startup, with no new timing trials."
+    },
+    {
+      "id": "phosphor-egg-native-tool-openings-20261229",
+      "title": "Qualify spoken tool openings and tray system messages",
+      "status": "failed",
+      "estimate_minutes": 32,
+      "workflows": ["phosphor-egg-tool-openings-20261229"],
+      "note": "Diagnose live Egg 1 tool visibility, retain the native commit fence, and fit a small typed menu for direct speech and follow-up work. Give the tray an editable local system message and a reset to profile defaults. Verify the service, native tool evidence, spoken progress and full reply separately. npm 0.4.139 from 127c500 used an initial voice menu of shell, delegate and conversation_disposition. A separate one-token choice was rejected for live use after 10.454 seconds of prefill on the hybrid-4 placement. The final handoff includes the family in the first voice decode. The synthetic clock diagnostic on hybrid-7 issued a silent shell call after 26.211 seconds of decode, returned success in 0.489 seconds and reached its 90-second limit without public audio. The live service selected session and successfully called session_search. First PCM arrived 133.785 seconds after commit and the turn completed. Two later turns took 16.598 and 14.955 seconds. The GTK editor passed save, cancel and reset. The three Hub cards and runtime notes were verified against the existing model files."
+    },
+    {
+      "id": "phosphor-egg-first-tool-ack-20261229",
+      "title": "Verify the spoken opening on the recovered Egg",
+      "status": "failed",
+      "estimate_minutes": 18,
+      "workflows": ["phosphor-egg1-voice-ack"],
+      "note": "Qualify a model-written first-call acknowledgment and compact Talker allocation during recovery. The 0.4.139 synthetic test used the installed model on Egg 1 and an actual portal call. Bash returned success but the model omitted the spoken opening. The diagnostic timed out during final review at 90 seconds. Measure the revised path independently and retain the miss. On 0.4.140 an artificial clock prompt received an ungrounded answer. Live generation 16 did open with model-authored speech and delegate at 30.676 s after commit, then get_current_time after 114.8 s. The response time and grounding gates missed."
+    },
+    {
+      "id": "phosphor-eggs-playback-cadence-20261229",
+      "title": "Compare fragmented playback and memory pressure on both Eggs",
+      "status": "running",
+      "estimate_minutes": 20,
+      "workflows": ["phosphor-eggs-pcm-cadence"],
+      "note": "Compare the two Eggs on their active service, CUDA placement, recovery flag, actual PulseAudio routes, speech renderer and PCM timing. Use a matched spoken segment to measure the production Talker path independently of the full live speaker path. Diagnose observed gaps and avoid changing the working device."
+    },
+    {
+      "id": "phosphor-workstation-prism-20261229",
+      "title": "Restore the workstation Prism client and verify automatic updates and rapid replies",
+      "status": "running",
+      "estimate_minutes": 35,
+      "workflows": ["phosphor-workstation-prism-voice"],
+      "note": "Check the active workstation Prism client's microphone, stale hearing state, native floor, overlapping reply preparation and managed updates. Verify the selected GPU lease and keep other work isolated. Check actual 35B model behavior separately from the 9B client."
     }
   ]
 }

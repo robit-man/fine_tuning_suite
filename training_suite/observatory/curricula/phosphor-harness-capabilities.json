@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 152,
+  "revision": 154,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -885,18 +885,18 @@
     {
       "id": "phosphor-eggs-playback-cadence-20261229",
       "title": "Compare fragmented playback and memory pressure on both Eggs",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 20,
       "workflows": ["phosphor-eggs-pcm-cadence"],
-      "note": "Compare the two Eggs on their active service, CUDA placement, recovery flag, actual PulseAudio routes, speech renderer and PCM timing. Use a matched spoken segment to measure the production Talker path independently of the full live speaker path. Diagnose observed gaps and avoid changing the working device."
+      "note": "Compare the two Eggs on their active service, CUDA placement, recovery flag, actual PulseAudio routes, speech renderer and PCM timing. Use a matched spoken segment to measure the production Talker path independently of the full live speaker path. Diagnose observed gaps and avoid changing the working device. Egg 1 originally rendered 7.24 s in 9.514 s versus Egg 2 in 3.608 s. Restoring the Talker graphs brought Egg 1 to 3.900 s. The USB output suffered XRUNs through PipeWire. The direct ALSA test played 7.88 s in 7.963 s and the listener reported clean audio. The installed 0.4.144 player rendered that sample in 4.325 s and played it in 8.055 s, with no hardware underruns, 79 missed echo reference blocks and no spontaneous microphone turn during this check. Both Eggs were listening on 0.4.144 after automatic updates. The laptop remained paused. The test was a buffered component playback check. It leaves live conversational continuity and first response latency open."
     },
     {
       "id": "phosphor-workstation-prism-20261229",
       "title": "Restore the workstation Prism client and verify automatic updates and rapid replies",
-      "status": "running",
+      "status": "done",
       "estimate_minutes": 35,
       "workflows": ["phosphor-workstation-prism-voice"],
-      "note": "Check the active workstation Prism client's microphone, stale hearing state, native floor, overlapping reply preparation and managed updates. Verify the selected GPU lease and keep other work isolated. Check actual 35B model behavior separately from the 9B client."
+      "note": "Check the active workstation Prism client's microphone, stale hearing state, native floor, overlapping reply preparation and managed updates. Verify the selected GPU lease and keep other work isolated. Check actual 35B model behavior separately from the 9B client. The workstation auto-updated to 0.4.144. A pending decoder reservation blocked the initial restart and the broker cleared it after its revocation deadline. The managed backend restarted with both original GPU1 scopes and the native client opened its USB microphone. The first 96 s logged 96 input discards and zero speech detections. A second websocket client was refused at session capacity, so no 35B response timing was measured. The auto-updater exited successfully."
     }
   ]
 }

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 154,
+  "revision": 156,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -897,6 +897,14 @@
       "estimate_minutes": 35,
       "workflows": ["phosphor-workstation-prism-voice"],
       "note": "Check the active workstation Prism client's microphone, stale hearing state, native floor, overlapping reply preparation and managed updates. Verify the selected GPU lease and keep other work isolated. Check actual 35B model behavior separately from the 9B client. The workstation auto-updated to 0.4.144. A pending decoder reservation blocked the initial restart and the broker cleared it after its revocation deadline. The managed backend restarted with both original GPU1 scopes and the native client opened its USB microphone. The first 96 s logged 96 input discards and zero speech detections. A second websocket client was refused at session capacity, so no 35B response timing was measured. The auto-updater exited successfully."
+    },
+    {
+      "id": "phosphor-egg1-native-speech-continuity-20261229",
+      "title": "Restore continuous speech and tool use on Egg 1",
+      "status": "failed",
+      "estimate_minutes": 22,
+      "workflows": ["phosphor-egg1-native-continuity"],
+      "note": "Reproduce live Egg 1 refusals and fragmented speech after 0.4.144. Compare the microphone, native recognition, model handoff, original Talker PCM and physical output clocks. Verify the selected USB route and preserve the working peer device. Egg 1 runs 0.4.148 with direct ALSA capture and playback. Verified 128003 samples in eight seconds, complete standalone speaker drain without a self-trigger and an independent real clock call at 4.223 s to first PCM. Live turns on 0.4.147 missed the five-second target. No new spoken user turn arrived after the update. Live latency and tool use remain unqualified."
     }
   ]
 }

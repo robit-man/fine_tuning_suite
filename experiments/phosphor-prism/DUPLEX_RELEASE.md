@@ -101,3 +101,67 @@ The published archive matched all 96 files on GitHub main. The installed systemd
 ### Workstation Prism
 
 The 0.4.131 client had a stale hearing event from December 27 and no capture process. During the stable update a second backend start encountered a pending decoder reservation. The incomplete backend stopped. The broker cleared the abandoned reservation at 12:00:24 Pacific. The GPU1 fit check returned 75,000 MiB and the managed service reacquired its original 66,500 MiB and 8,500 MiB scopes. The 35B model loaded its existing duplex adapter and completed the native warmup. The client reconnected to the production backend and opened the USB microphone with Bluetooth playback. The updater finished successfully. Over the first 96 seconds of listening the client recorded 96 idle input discards and zero speech detections. A separate recorded-input client received WebSocket close code 1013 because the live session held the available connection. That attempt produced no first-speech measurement.
+
+### Egg 1 · live speech and tool follow-up
+
+The three live replies after the 0.4.144 update logged no retained turns and no tool calls. The most recent had 38 characters, 9.72 seconds of PCM and first speaker submission 3.753 seconds after turn commit. The echo copy missed 96 blocks. These logs did not contain the speaker's words.
+
+A separate recorded-input diagnostic used the original 1.88-second spoken clock request, SHA-256 `fa7fd47ec17e48491f705634ae58456346342c5ee91be5d6df3a6cdcab3300bc`, with the resident 9B server, the selected Omni Male preset and the local tool portal. The independent recognizer recovered the request. The original first-turn menu produced two incorrect time answers with no tool call, even when the transcript was available. A separate candidate asked the speaker to repeat the correctly recognized request. These misses are distinct from the live complaint.
+
+The same spoken introduction rendered in 6.88 seconds of PCM when issued as partial word updates. A single finalized submission produced 3.72 seconds of PCM on Omni Male and on the default voice. Independent recognition of the complete render recovered the full sentence. The new release keeps tentative speech private until the model proposes a complete sentence or a validated opening. It exposes a small set of direct read capabilities in addition to local Bash and delegated discovery. An actual tool call still requires a committed turn and passes through the existing permission and argument checks.
+
+The [0.4.145 source](https://github.com/robit-man/phosphor-harness/tree/8c32522ec75b55ad1a5e2e3894db8162d8ccdf3a) warmed the native prompt, then issued a spoken acknowledgment with a real clock call. The tool returned in 0.005 seconds. The opening yielded 1.71 seconds of PCM. The final answer included the verified local time. The first PCM arrived in 7.422 seconds and the entire turn took 25.613 seconds, including 8.914 seconds of task review. Timing starts at entry to the diagnostic with the original input already available. These results qualify the selected model, tool dispatch and renderer with recorded input. The playback and physical microphone path require their own checks.
+
+Egg 1 entered memory recovery after an idle context expansion at 12:21 Pacific. The new worker retained a 4,096-token window and the hybrid-23 placement but lost Talker graph capture. [0.4.146](https://github.com/robit-man/phosphor-harness/tree/dbb88267c40ac46de8c0a64e7fc2e92f0857567c) retains normal acceleration on a planned idle expansion. It limits automatic expansion to GPU-resident placements. A pressure retry still returns to the conservative profile. The GitHub source archive matched all 96 local package files. The installer used the verified source while the npm registry was propagating the new version.
+
+On the installed 0.4.146 service, the first physical test played the 1.88-second clock recording through the USB speaker at unity. The array microphone recorded a 25-character transcript. The 9B model chose `get_current_time` and the tool completed in 0.008 seconds. The first non-silent submission came 4.420 seconds after turn commit and 6.24 seconds after the stimulus finished. The acknowledgment produced 3.72 seconds of audio. After about seven seconds of silence, the final answer produced 6.48 seconds. All 489,600 bytes reached the player. ALSA reported no XRUN in the monitored interval. The review step alone took 6.87 seconds. The first-speech clock stops at submission, before any hardware playback delay.
+
+The second test played a 3.56-second question about available memory using the selected Talker voice. The original 16 kHz recording had SHA-256 `4ab51aeeb44479148acad1aba21a2e2b78728348a53812b9124a1de927d46d3d`. Independent recognition recovered the request. The live input contained 27,520 bytes including the 200 ms silence window. Recognition returned an empty transcript and the reply used no tool. The first non-silent submission took 2.722 seconds after commit and 4.09 seconds after the end of the recording. All 266,880 bytes reached the player. The faster turn missed the request. Two further plays during microphone diagnostics yielded no speech onset.
+
+### Egg 1 · USB capture clock and device ownership
+
+| Path | Raw PCM duration | Cancelled PCM duration | Wall time |
+| --- | ---: | ---: | ---: |
+| Egg 1 · PipeWire, original route | 3.16 s | 3.34 s | 8 s |
+| Egg 2 · PulseAudio, same array type | 8.00 s | 7.98 s | 8 s |
+| Egg 1 · after 8,192-token expansion | 2.88 s | 3.34 s | 8 s |
+| Egg 1 · after USB profile reset | 3.10 s | 3.72 s | 8 s |
+| Egg 1 · after isolating onboard audio | 7.92 s | 7.96 s | 8 s |
+
+The Egg 1 idle rate checks used simultaneous 16 kHz capture on the physical source and on the service's echo route. A direct PipeWire recorder independently showed the slowdown. A scoped clock adjustment also missed real time. Direct ALSA captured five seconds in 5.027 seconds. Restoring the desktop profile left the server unresponsive. After an audio restart, the PipeWire thread again stalled while holding only the Jetson's onboard APE capture and playback devices. A per-user WirePlumber rule at `~/.config/wireplumber/main.lua.d/51-phosphor-platform-audio.lua` disabled `alsa_card.platform-sound` on Egg 1. That host change affects onboard audio. The USB profile returned to `output:iec958-stereo+input:analog-surround-51` and Phosphor reconnected.
+
+The desktop peak meter then held the USB speaker. Three genuine replies failed on `aplay` with `Device or resource busy`, followed by further failures after the diagnostic captures. A first-PCM event from a write into a pipe can precede a failed hardware open. Require actual device ownership and a completed drain when evaluating these failures.
+
+Direct ALSA captured 300 consecutive 20 ms frames in six seconds while the array's speaker played the original test input. The processed microphone reached 0.97 speech probability. A first SpeexDSP filter on the processed channel still reached 0.81. Using the four raw channels and the synchronized hardware reference reduced the playback interval's peak speech probability to 0.01. A later window after playback reached 0.61. The test measured playback leakage with no controlled simultaneous speaker. It leaves interruption accuracy open.
+
+### Egg 1 · automatic ALSA duplex
+
+[Phosphor Harness 0.4.147](https://github.com/robit-man/phosphor-harness/tree/b69b284f790748b05ca99d7ba7bf1010a30b4880) selects the paired six-channel array when the user has enabled direct USB playback and echo cancellation. The service saves the USB profile, releases its desktop PCM handles, and restores the profile at shutdown or recovery. The tray reads the microphone level from the listener. The selected 9B weights, original Talker and voice preset remained in use. The installer reported that the optional Neural Commits source required Git authentication. Standard episodic memory remained available.
+
+The package passed 450 tests and 23 subtests. The source archive matched the 98-file npm payload after normalizing the package prefix. The installed service matched all 81 runtime files. The [published archive](https://www.npmjs.com/package/phosphor-harness/v/0.4.147) had SHA-256 `c39878ae9a5c852bac0a842050ebbf36f8ce6b39dee2151140600ea6a3eb4f09`. Both the capture and playback processes held the USB hardware while the response played.
+
+| Input | Transcript characters | Commit to first speaker submission | PCM submitted | Outcome |
+| --- | ---: | ---: | ---: | --- |
+| Live turn 1 | 21 | 5.696 s | 21.08 s | Returned to listening |
+| Standalone speaker test followed by turn 2 | 0 | 8.099 s | 14.16 s | Unwanted turn |
+| Live turn 5 after the user resumed speaking | 32 | 32.000 s | 8.64 s | Returned to listening |
+
+The second turn followed a 1.88-second playback check that drained in 1.99 seconds without an ALSA underrun. The listener detected speech during the check. Two earlier drafts on the third interaction were superseded before commit. After the first native proposal the model ran separate addressee, admission, public reply, verification, speech and conversation checks. The log contains character counts and tool events. It cannot establish whether the response answered the request. All three completed turns submitted their full PCM without a reported XRUN. No completed tool calls appeared in those turns. The latency goal was missed.
+
+Two further turns on 0.4.147 submitted 783,360 and 1,322,880 bytes. The first had an empty transcript. The next retained 29 characters. The recorded first submissions came 8.036 and 8.273 seconds after commit. The microphone reported an overrun of at least 221 ms between those turns.
+
+An initial update attempt stopped before installation because the reserved card was absent from the desktop device list. A later restart of the older service encountered a four-second timeout in `arecord` shutdown. The supervisor restored the desktop profile and the service recovered automatically.
+
+### Egg 1 · live upgrade with the array reserved
+
+[Phosphor Harness 0.4.148](https://github.com/robit-man/phosphor-harness/tree/7baa8cd5cb41ee2d5999425f35f720a4e76ccbd8) checks the active USB route and readiness marker during an upgrade. The recorder reads at the same 20 ms cadence with a one-second hardware buffer. It closes its output pipe before waiting on shutdown and bounds recovery time. An empty transcript on the hardware reference route now prompts an acoustic recheck against the original PCM. When both recognizers find no intelligible speech, the turn ends without public speech or tool dispatch. A rejected opening with recognized words gets one native retry with the same tools and dialogue before the general recovery path.
+
+The build passed 453 tests and 23 subtests. Its local package SHA-256 was `e923c79d16931ad2122346087128ce5b5ebaac3c8a9be9c778f7ddaf53f93b45`. The in-place installer found the reserved card while 0.4.147 was listening and verified the 98-file source archive.
+
+The [published archive](https://www.npmjs.com/package/phosphor-harness/v/0.4.148) matched the local build byte for byte. The installer verified all 81 runtime files and returned to listening with the accelerated 9B decoder and original Talker. The USB input was owned by `arecord`. Its ALSA application pointer advanced by 128,003 samples in 8.0 seconds. The hardware reported 320-sample periods and a 16,000-sample buffer at 16 kHz. A standalone speaker check submitted 90,238 bytes for 1.880 seconds of speech. The device entered running and draining states, returned success in 1.986 seconds and closed without an XRUN. The listener remained idle.
+
+A separate run used the original 1.88-second recorded clock request, the loaded 9B model and the active local tool portal with the original voice. Recognition recovered the full request. The first native decode selected `get_current_time` with a spoken acknowledgment. Dispatch succeeded in 0.005 seconds. The first PCM arrived 4.223 seconds from diagnostic entry, with the entire recording already available. The final answer included the local date and time. The native follow-up took 3.338 seconds and task review took 5.122 seconds. The complete run produced 547,200 bytes in 15.659 seconds. No physical playback occurred in this diagnostic.
+
+The [Phosphor](https://huggingface.co/cudabenchmarktest/Phosphor/tree/9e450e64c82697fbd7ee6a6e6a8b27ec67b5a071), [Phosphor-Prism](https://huggingface.co/cudabenchmarktest/Phosphor-Prism/tree/92e5546d8c3d609cb1a83e4ec228520efbf34d48) and [phosphor-voice](https://huggingface.co/cudabenchmarktest/phosphor-voice/tree/e2c9f59d2cbaf86a9057b902d1538dfd4941f604) repositories have verified release documentation. The remaining files in each repository matched their prior object IDs.
+
+Egg 1 runs the candidate from the `duplex` tag. The stable `latest` tag remains at 0.4.144. The live five-second gate remains open. The final release needs a fresh spoken request on the installed microphone, an observable native action and a completed reply on the USB output. The recorded trial and standalone playback check establish separate component results.

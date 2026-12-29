@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 157,
+  "revision": 159,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -905,6 +905,14 @@
       "estimate_minutes": 22,
       "workflows": ["phosphor-egg1-native-continuity"],
       "note": "Reproduce live Egg 1 refusals and fragmented speech after 0.4.144. Compare the microphone, native recognition, model handoff, original Talker PCM and physical output clocks. Verify the selected USB route and preserve the working peer device. Egg 1 runs 0.4.148 with direct ALSA capture and playback. Verified 128003 samples in eight seconds, complete standalone speaker drain without a self-trigger and an independent real clock call at 4.223 s to first PCM. Live turns on 0.4.147 missed the five-second target. The first post-upgrade detection produced no intelligible transcript after both acoustic checks. The listener ignored it and returned to listening. Live latency and tool use remain unqualified."
+    },
+    {
+      "id": "phosphor-egg1-eager-stream-20261229",
+      "title": "Stream approved native speech on Egg 1",
+      "status": "failed",
+      "estimate_minutes": 25,
+      "workflows": ["phosphor-egg1-eager-stream"],
+      "note": "Compare the two Jetson audio paths, time native generation, measure the first approved PCM and playback buffering, and check complete delivery on direct ALSA. Retain native tools and the acoustic commit fence. The 0.4.150 timers verified all 81 runtime files on four devices. The laptop stayed paused. Both Eggs and Prism resumed listening. Egg 1 automatically recovered 99 CUDA layers and reduced recorded-input first PCM from 7.109 to 4.277 seconds on the same clock request. Neither Egg produced a live turn in this window. The five-second microphone-to-speaker and sustained playback gates remain open. Egg 2 repeated idle memory encoding errors."
     }
   ]
 }

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 140,
+  "revision": 145,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -849,6 +849,22 @@
       "estimate_minutes": 38,
       "workflows": ["phosphor-laptop-135-rollout"],
       "note": "The laptop update timer was enabled and last checked npm latest at 23:15 Pacific. It reported 0.4.131 current. The 0.4.135 package is on the jetson tag. The voice service was inactive and disabled. Use the native update logic for a single verified target on the laptop and check its actual microphone and CUDA path. The 0.4.135 installation completed and all six measured weight files match the current published hashes. The service selected two 8192-token slots on CUDA. Live capture logged sustained draft revisions and terminated with BufferError at the 1500-frame limit. The second startup produced the same held-open turn before an explicit stop at 23:31. Testing Silero speech activity on the native capture clock and bounded rolling input. The 0.4.136 detector passed all three recorded speech cases with one draft each and zero revisions. It stayed active across repeated long inputs on the laptop, but other playback reached the microphone. A physical speaker monitor comparison showed acoustic feedback with the existing dedicated Phosphor reference. A PipeWire full-mix test had no speech events over 17 seconds. The 0.4.137 desktop build adds this route. Its deployment uses the same verified 9B weights, projector and voice. The desktop build 0.4.137 from 626685b pins runtime 25e7d5b. Its 94 package files match the public release. The 9B and projector, the two voice files and both cached Prism weights independently match the Hub digests. The service reported speaker_mix, closed turns, sent speech to the live speaker 5.035 s after commit and returned to listening after an interruption. A later reply encountered multi-stage review and 35 s interruption timeouts. A systemd stop request at 23:54:16 ended the test with a clean shutdown and zero restarts. The update timer is enabled. The service remains paused pending confirmation of the stop. A full uninterrupted physical reply and laptop first-speech qualification remain open."
+    },
+    {
+      "id": "phosphor-harness-resource-limits-20261229",
+      "title": "Configure Phosphor compute and memory headroom",
+      "status": "done",
+      "estimate_minutes": 25,
+      "workflows": ["phosphor-harness-resource-controls"],
+      "note": "Implement automatic and manual resource controls for local Phosphor. Test persistent CLI and tray settings, CPU thread and GPU microbatch limits, host prompt cache, and the reserve on discrete and shared-memory planners. Keep native model placement, turn admission, pressure recovery and idle growth consistent. The full harness suite passed 437 tests and 21 subtests. GTK dialogs saved and reset both profiles. GitHub be954b9 and the public 0.4.138 resources tarball were verified. Package SHA-256 b7e7254f2e6964245101b60c3e42751ebaf22d694ae1bfcd673d56037559d218."
+    },
+    {
+      "id": "phosphor-resource-rollout-20261229",
+      "title": "Roll out device resource controls",
+      "status": "done",
+      "estimate_minutes": 20,
+      "workflows": ["phosphor-resource-rollout"],
+      "note": "Install the verified 0.4.138 resources package with the existing per-device settings. Verify the GTK tray, command-line settings and current runtime files. Preserve the paused laptop and check the live resource limits and voice service readiness on both Eggs. The public package matched all 78 runtime files per device. Egg 1 and Egg 2 each started the 0.4.138 supervisor, passed health checks on ports 18213 and 18215 and reached listening with zero restarts. Both llama servers used 6 generation and batch threads, a 128-token GPU microbatch and zero host cache. Both used two slots, with 4096 tokens each on Egg 1 and 8192 each on Egg 2. The shared reserve was 3584 MiB. The optional Neural Commits checkout on Egg 1 remains unavailable because Git authentication was required. The paused laptop saved and reread 2048 MiB VRAM, four threads, a 512 MiB cache and a 128-token microbatch, then returned to automatic mode with no voice starts. The npm CLI worked on all three. These checks qualified resource controls and startup, with no new timing trials."
     }
   ]
 }

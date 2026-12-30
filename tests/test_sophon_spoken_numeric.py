@@ -48,3 +48,6 @@ def test_renderer_spells_standalone_large_counts_and_keeps_structured_numbers():
     technical = " Version 123456.7, asset ID-123456, path /123456, decimal 1,234.5."
     assert worker._prepare_text(sentence + technical, "en") == (expected + technical, "en")
     assert worker._prepare_text(sentence, "ja") == (sentence, "ja")
+    assert worker._prepare_text("Multiplying 845 by 6200.", "en") == (
+        "Multiplying eight hundred forty-five by six thousand two hundred.", "en",
+    )

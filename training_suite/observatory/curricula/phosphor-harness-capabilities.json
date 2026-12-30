@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 163,
+  "revision": 164,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -925,10 +925,10 @@
     {
       "id": "phosphor-live-speech-integrity-20261229",
       "title": "Repair native turn attribution and speech delivery",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 35,
       "workflows": ["phosphor-live-speech-integrity"],
-      "note": "Retain independent current-turn evidence, require confirmation for intentional repetition, stream complete speech units, and expand unambiguous cardinals before the original Talker. Test the Git candidate, let the device timers deploy, and check installed service and live response evidence."
+      "note": "0.4.156 passed the release suite and installed automatically on all four devices. On the deployed resident path both Eggs spoke the exact operands and result, and the workstation perspective replay passed. Egg 1 still used operational language on a simple social turn. The workstation plain math replay substituted operands, and the numeric Bluetooth readbacks distorted some words. First PCM exceeded five seconds in five of six Egg diagnostic cases. Physical microphone-to-speaker qualification remains open."
     }
   ]
 }

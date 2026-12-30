@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 170,
+  "revision": 171,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -962,7 +962,7 @@
       "id": "phosphor-natural-live-desktop-convergence",
       "title": "Qualify natural speech and autonomous desktop workflows",
       "status": "pending",
-      "note": "Qualify ordinary social and task follow-up turns and independently verify model-owned effects across four desktop app families. Observe the active app, use the installed application, and verify the resulting window, document, or device state. Retain every miss and score operator-driven checks separately. See WO-07."
+      "note": "Qualify natural social and follow-up turns. Give short requests that specify an outcome and leave the steps to the model. Independently verify effects in at least two installed browsers, a file manager, an editor and another application. Retain every miss and score operator-driven checks separately. See WO-07."
     },
     {
       "id": "phosphor-held-pronunciation",

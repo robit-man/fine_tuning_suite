@@ -171,7 +171,7 @@ Use the Sophon controls to measure verbal output timing. Count request start, fi
 
 ### Live conversation and desktop qualification
 
-On the deployed laptop, give the model ordinary spoken requests covering an installed browser, a file manager, an editor, and a native application such as Calculator or Settings. Freeze several variations in each family. Include open and already-running apps, ambiguous windows, normal navigation, text entry, and a visible change to verify. Set up the starting state, give the request once, and let the model observe, select, act, and verify. Record tool choice and the final native window, document, or device state.
+On the deployed laptop, give the model short, ordinary requests covering at least two installed browsers, a file manager, an editor, and a native application such as Calculator or Settings. Freeze several variations in each family. Include launching or bringing an app forward, using the current tab or opening a new one, navigating folders, and entering text. State the desired outcome in ordinary language and let the model infer the steps using the available desktop capabilities. Set up the starting state, give the request once, and independently verify the final native window, document, or device state. Accept any authorized action sequence that achieves the requested outcome.
 
 Review the audible replies for realistic conversation, correct speaker perspective, and disclosure of internal recognition notes, prompts, or implementation details. When something was unclear, score whether the model asked a specific, conversational question. Run follow-ups after tool calls because the model must keep the same conversational voice while acting.
 

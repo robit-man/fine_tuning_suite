@@ -51,3 +51,6 @@ def test_renderer_spells_standalone_large_counts_and_keeps_structured_numbers():
     assert worker._prepare_text("Multiplying 845 by 6200.", "en") == (
         "Multiplying eight hundred forty-five by six thousand two hundred.", "en",
     )
+    assert worker._prepare_text("The current census count: 5,817,429.", "en") == (
+        "The current census count:\nfive million eight hundred seventeen thousand four hundred twenty-nine.", "en",
+    )

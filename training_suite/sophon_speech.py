@@ -129,12 +129,16 @@ def _spell_english_multiplication(text: str) -> str:
     from num2words import num2words
 
     def expand(match: re.Match) -> str:
+        values = match.groups()
+        integers = [int(value.replace("−", "-").replace(",", "")) for value in values]
         words = []
-        for value in match.groups():
-            integer = int(value.replace("−", "-").replace(",", ""))
+        for value, integer in zip(values, integers):
             number = num2words(integer, lang="en").replace(",", "").replace(" and ", " ")
             words.append(f"plus {number}" if value.startswith("+") else number)
-        expression = f"{words[0]} times {words[1]} equals {words[2]}"
+        operands = f"{words[0]} times {words[1]}"
+        # Keep the longer result in its own Talker sentence.
+        expression = (f"{operands}. The result is {words[2]}" if abs(integers[2]) >= 1000
+                      else f"{operands} equals {words[2]}")
         prefix = text[:match.start()].rstrip()
         if not prefix or prefix.endswith((".", "!", "?")):
             return expression[0].upper() + expression[1:]

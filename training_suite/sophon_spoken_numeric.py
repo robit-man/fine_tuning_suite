@@ -25,7 +25,7 @@ _DOLLARS = re.compile(
     r"(?![\w/%]|[.,][0-9])", re.IGNORECASE,
 )
 _LARGE_CARDINAL = re.compile(
-    r"(?<![\w.,/:=$#%+−-])(?P<sign>[-−+]?)"
+    r"(?:(?P<separator>:[ \t]+)|(?<![\w.,/:=$#%+−-]))(?P<sign>[-−+]?)"
     r"(?P<value>[1-9][0-9]{0,2}(?:,[0-9]{3}){1,4}|[1-9][0-9]{2,14})"
     r"(?![\w/:=%−-]|[.,][0-9])"
 )
@@ -40,7 +40,8 @@ def spell_english_large_cardinals(text: str) -> str:
     def cardinal(match: re.Match) -> str:
         value = int(match["value"].replace(",", ""))
         sign = {"-": "minus ", "−": "minus ", "+": "plus ", "": ""}[match["sign"]]
-        return sign + num2words(value, lang="en").replace(",", "").replace(" and ", " ")
+        boundary = ":\n" if match["separator"] else ""
+        return boundary + sign + num2words(value, lang="en").replace(",", "").replace(" and ", " ")
 
     return _LARGE_CARDINAL.sub(cardinal, text)
 

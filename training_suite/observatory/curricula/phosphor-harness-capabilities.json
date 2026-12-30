@@ -961,9 +961,9 @@
     {
       "id": "phosphor-natural-live-desktop-convergence",
       "title": "Qualify natural speech and autonomous desktop workflows",
-      "status": "running",
-      "workflows": ["phosphor-laptop-light-163", "phosphor-live-tool-review-handoff", "phosphor-native-text-interface"],
-      "note": "0.4.165 returned to listening on all four devices and the laptop started Gedit through a model-owned turn. 0.4.167 is published for the accessibility and desktop default handler fixes. Verify exact scheduled installs, natural conversation, and short model-owned effects across browsers and native apps. Retain every miss and score operator-driven checks separately. See WO-07."
+      "status": "failed",
+      "workflows": ["phosphor-laptop-light-163", "phosphor-live-tool-review-handoff", "phosphor-native-text-interface", "phosphor-spoken-website-endpoint", "phosphor-native-admission-diagnostic"],
+      "note": "All four auto-installed 0.4.168 and returned to listening. Exact desktop effects include Downloads, native Gedit startup, and creating the requested document. The latest Firefox and new-tab requests received commitments without actions. The typed intent classifier also treated the named app request as a reply. Spoken endpoint grounding failed on a comma-separated digit readback. See the December 30 handoff and WO-07."
     },
     {
       "id": "phosphor-held-pronunciation",

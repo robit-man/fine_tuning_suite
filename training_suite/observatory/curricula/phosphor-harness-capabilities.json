@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 164,
+  "revision": 167,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -929,6 +929,26 @@
       "estimate_minutes": 35,
       "workflows": ["phosphor-live-speech-integrity"],
       "note": "0.4.156 passed the release suite and installed automatically on all four devices. On the deployed resident path both Eggs spoke the exact operands and result, and the workstation perspective replay passed. Egg 1 still used operational language on a simple social turn. The workstation plain math replay substituted operands, and the numeric Bluetooth readbacks distorted some words. First PCM exceeded five seconds in five of six Egg diagnostic cases. Physical microphone-to-speaker qualification remains open."
+    },
+    {
+      "id": "phosphor-spoken-large-number-qualification",
+      "title": "Qualify exact spoken large numbers",
+      "status": "running",
+      "estimate_minutes": 40,
+      "workflows": [
+        "phosphor-spoken-large-number-qualification"
+      ],
+      "note": "Compare synthesis input, native PCM, and independent recognition. Select on a development set, then qualify on sealed numbers and measure production playback."
+    },
+    {
+      "id": "phosphor-personality-spectra",
+      "title": "Deliver independent tray demeanor and mood",
+      "status": "done",
+      "estimate_minutes": 15,
+      "workflows": [
+        "phosphor-personality-spectra"
+      ],
+      "note": "0.4.157 passed 464 tests and 23 subtests, and published to npm and GitHub. The four scheduled installers matched all 81 runtime files. Both Eggs and Prism resumed listening. The laptop stayed paused. The installed workstation dialog saved independent Sardonic and Excited settings and applied both to a temporary native voice profile."
     }
   ]
 }

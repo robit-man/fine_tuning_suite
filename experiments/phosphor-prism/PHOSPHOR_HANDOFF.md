@@ -8,7 +8,7 @@ Package 0.4.163 installed through the existing update timers on the workstation,
 | --- | --- | ---: |
 | Open Google Chrome | The native Chrome Canary process started. The screen check could not establish foreground visibility. | 8.752 s |
 | Show Downloads | The model recovered from a failed call. The exact folder appeared in the native file manager's open locations. | 8.383 s |
-| Open the text editor | The model echoed the instruction and issued no native call. The editor was absent. | 4.635 s |
+| Open the text editor | The retained model reply said “Opening the text editor now.” It issued no native call. The editor was absent. | 4.635 s |
 | Show fifteen plus seven in Calculator | The native app started. The display result stayed unverified across 13 calls. A spoken interruption cancelled the test turn and ordinary listening resumed. | 7.871 s |
 
 The laptop reported discrete GPU software thermal slowdown during the longer trials. The Chrome recording delivered all 990,720 submitted PCM bytes. The timing and desktop gates remain open. Retain the input readbacks and every missed attempt in `/eval/fine-tuning-suite/storage-cleanup-20261229.jhSLJD/desktop-fixture/laptop-autonomous-0.4.163.json` and its `convergence-fixtures` directory.

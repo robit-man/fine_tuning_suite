@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 167,
+  "revision": 168,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -933,12 +933,12 @@
     {
       "id": "phosphor-spoken-large-number-qualification",
       "title": "Qualify exact spoken large numbers",
-      "status": "running",
+      "status": "failed",
       "estimate_minutes": 40,
       "workflows": [
         "phosphor-spoken-large-number-qualification"
       ],
-      "note": "Compare synthesis input, native PCM, and independent recognition. Select on a development set, then qualify on sealed numbers and measure production playback."
+      "note": "The marked-run renderer recovered 30/31 values on a fresh dry panel in both Whisper small and Parakeet. The acoustic speaker-to-USB-microphone test recovered one of three after accepting a general run-marker variant. Broader CPU supervision improved the terminal probe from 0/31 to 10/31 on excluded-context strings. No numeric renderer or new weights were promoted. The reproducible evaluator and receipts record the remaining errors."
     },
     {
       "id": "phosphor-personality-spectra",

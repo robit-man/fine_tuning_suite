@@ -4,7 +4,7 @@
 
 **Scope.** Start with Phosphor Ornith 1.5 9B. Apply the same interaction contract to Phosphor Prism Qwen4 35B-A3B and qualify each independently. Each deployed model owns its turn decision, response and native calls. Use Sophon 4B and 32B E2E for offline supervision and matched comparisons. Keep the original Sophon Talker and pinned conditioning voice. Both models use the same evaluation code and turn rules. Each has its own trained weights and runtime evidence.
 
-**Status.** All eight orders are open. The [handoff](PHOSPHOR_HANDOFF.md) records failed candidates. The [registered gates](CONVERSATION_GATES.json), [duplex SOP](DUPLEX_GRAFT_SOP.md) and [upstream qualification plan](../sophon-omni-native/PLAN.md) govern promotion. The new overlap and parity tests below are proposed acceptance criteria for this work. Freeze them before training. A passing component advances the experiment. Only a complete candidate can qualify for release.
+**Status.** The original eight orders remain open. The [handoff](PHOSPHOR_HANDOFF.md) records failed candidates. The [registered gates](CONVERSATION_GATES.json), [duplex SOP](DUPLEX_GRAFT_SOP.md) and [upstream qualification plan](../sophon-omni-native/PLAN.md) govern promotion. Freeze any new acceptance tests before training. A passing component advances the experiment. Only a complete candidate can qualify for release.
 
 ## Execution order
 
@@ -18,6 +18,7 @@
 | [WO-06](#wo-06-qualify-overlap-and-interruption) | Voice evaluation | WO-01, WO-05 | Paired latency, overlap and interruption results |
 | [WO-07](#wo-07-verify-capabilities-and-tool-effects) | Independent evaluation | Same frozen build as WO-06 | Capability and benchmark receipts |
 | [WO-08](#wo-08-verify-physical-playback-and-release) | Device and release engineering | WO-06, WO-07 | Physical measurements and a release decision |
+| [WO-09](#wo-09-qualify-pronunciation-across-ordinary-words-and-names) | Speech modeling and listening review | WO-07 conversation and autonomous desktop gates | Held pronunciation evidence with the first failing stage identified |
 
 Implement the input and output interfaces while training proceeds. Run WO-06 and WO-07 against the same immutable candidate. If a gate fails, preserve the result, identify the first failing stage and return to that order using development data. A missing reference, unmeasured required route or incomplete review leaves the affected gate pending.
 
@@ -168,6 +169,14 @@ Use the Sophon controls to measure verbal output timing. Count request start, fi
 
 **Completion gate.** All applicable registered gates pass for the exact build from WO-06. Only a verified effect with a grounded spoken result earns tool completion credit. A missing review or unsupported required capability leaves the corresponding gate open.
 
+### Live conversation and desktop qualification
+
+On the deployed laptop, give the model ordinary spoken requests covering an installed browser, a file manager, an editor, and a native application such as Calculator or Settings. Freeze several variations in each family. Include open and already-running apps, ambiguous windows, normal navigation, text entry, and a visible change to verify. Set up the starting state, give the request once, and let the model observe, select, act, and verify. Record tool choice and the final native window, document, or device state.
+
+Review the audible replies for realistic conversation, correct speaker perspective, and disclosure of internal recognition notes, prompts, or implementation details. When something was unclear, score whether the model asked a specific, conversational question. Run follow-ups after tool calls because the model must keep the same conversational voice while acting.
+
+Apply the registered naturalness and action gates. Keep failures by app family visible so success in one browser cannot hide failures in the other desktop tasks. Score setup and operator-driven tool checks separately from model-owned trials. Freeze held variations before making changes to the model or harness.
+
 ## WO-08 Verify physical playback and release
 
 **Question.** Does the exact candidate meet the conversation target on its intended device under normal service conditions?
@@ -185,3 +194,11 @@ Use the Sophon controls to measure verbal output timing. Count request start, fi
 **Completion gate.** For each supported physical route, record at least 100 warm no-tool turns and 80 interruptions. Commit-to-audible p50 must be at most 500 ms and p95 at most 900 ms. Interruption onset to the last audible sample of the old generation must be at most 150 ms at p95. Apply the under-three-second user target from WO-06 on the physical route as well. Use the upper clock bound for a pass. A measurement interval that straddles a limit leaves that trial unresolved. Report cold and tool turns separately, with all misses and timeouts included. [Physical thresholds](CONVERSATION_GATES.json)
 
 Publish only after both bundles pass the applicable gates on their frozen configurations. Verify immutable Hub readback, a clean install and the exact qualified npm package. Record the release and rollback revisions, update the Observatory and use the [voice presentation pipeline](../sophon-voice/presentation/README.md) for review material. If either model fails, retain the current public release and record the failing order.
+
+## WO-09 Qualify pronunciation across ordinary words and names
+
+Start after the WO-07 conversation and autonomous desktop gates pass. Include the reported pronunciation of “Firefox” as “fire X” in development examples. Freeze separate held lists of ordinary words, software names, proper names, abbreviations, and numbers in natural sentences. Preserve each word's intended reading and the intended context.
+
+For each miss, record the model's exact final text, the text submitted to the original Sophon Talker, the resulting PCM, and physical playback. Use independent listening to distinguish a wrong word from an unclear rendering. Keep recognition output as additional evidence. Apply corrections to the first stage that changed or mispronounced the intended word.
+
+**Completion gate.** On a frozen held panel, at least 95% of the target words are correctly understood by two independent listeners, with no tested word family below 90%. Preserve every miss, including names with multiple valid readings. Compare the same source text and voice to the parent and retain the natural-conversation, desktop, and latency gates on the exact candidate.

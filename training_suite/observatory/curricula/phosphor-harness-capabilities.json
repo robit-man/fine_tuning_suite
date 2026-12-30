@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 168,
+  "revision": 170,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -949,6 +949,26 @@
         "phosphor-personality-spectra"
       ],
       "note": "0.4.157 passed 464 tests and 23 subtests, and published to npm and GitHub. The four scheduled installers matched all 81 runtime files. Both Eggs and Prism resumed listening. The laptop stayed paused. The installed workstation dialog saved independent Sardonic and Excited settings and applied both to a temporary native voice profile."
+    },
+    {
+      "id": "phosphor-app-target-and-playback",
+      "title": "Target the actual desktop app and stabilize laptop playback",
+      "status": "running",
+      "estimate_minutes": 20,
+      "workflows": ["phosphor-app-target-release"],
+      "note": "Qualify named desktop application targeting, camera opt-in, and discrete-GPU playback buffering. Verify the release artifact, scheduled installations, and the deployed laptop path separately."
+    },
+    {
+      "id": "phosphor-natural-live-desktop-convergence",
+      "title": "Qualify natural speech and autonomous desktop workflows",
+      "status": "pending",
+      "note": "Qualify ordinary social and task follow-up turns and independently verify model-owned effects across four desktop app families. Observe the active app, use the installed application, and verify the resulting window, document, or device state. Retain every miss and score operator-driven checks separately. See WO-07."
+    },
+    {
+      "id": "phosphor-held-pronunciation",
+      "title": "Qualify pronunciation of words, names, and numbers",
+      "status": "pending",
+      "note": "Start after natural speech and autonomous desktop workflow gates pass. Include the reported Firefox pronunciation in development and preserve a separate held set. Compare model text, Talker input, PCM and playback with independent listening. See WO-09."
     }
   ]
 }

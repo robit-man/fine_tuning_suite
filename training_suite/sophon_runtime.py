@@ -1191,7 +1191,8 @@ class NativeTurnRuntime:
                 elif not turn.text.strip() and not turn.calls:
                     reason = "empty conversational draft"
                 else:
-                    copied = (unconfirmed_repeat or copied_caller_reply(public_text, caller)
+                    echoed_request = copied_caller_reply(public_text, caller)
+                    copied = (unconfirmed_repeat or echoed_request
                               or accumulated_reply(public_text, caller, previous)
                               or repeated_reply_span(public_text)
                               or any(copied_previous_reply(public_text, old_reply) for old_reply in previous_replies))
@@ -1231,7 +1232,8 @@ class NativeTurnRuntime:
                                 pass
                         if review == "accept_verified" and not copied:
                             return turn
-                        accepted = review == "accept" and (not copied or intent == "repeat")
+                        accepted = review == "accept" and (
+                            not echoed_request or continued_task or bool(turn.calls) or intent == "repeat")
                     if accepted:
                         final = finish_speech(turn, intent)
                         if final is not None:

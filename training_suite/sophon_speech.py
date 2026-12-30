@@ -25,7 +25,9 @@ from training_suite.models.native_turn import MAX_ASSISTANT_TEXT_CHARS
 from training_suite.sophon_affect import split_affect
 from training_suite.sophon_acoustic_protocol import OUTPUT_SAMPLE_RATE as SAMPLE_RATE
 from training_suite.sophon_segment_pacing import SegmentPacing
-from training_suite.sophon_spoken_numeric import spell_english_large_cardinals, spell_english_money_and_dates
+from training_suite.sophon_spoken_numeric import (
+    spell_english_ipv4, spell_english_large_cardinals, spell_english_money_and_dates,
+)
 
 MAX_TEXT_CHARS = 512
 MAX_AUDIO_BYTES = SAMPLE_RATE * 2 * 60
@@ -432,7 +434,7 @@ class SophonSpeech:
             raise ValueError("Learned affect controls require an enabled English Sophon worker")
         if language == "en":
             text = _spell_english_multiplication(_spell_english_clock_times(_spell_english_temperatures(text)))
-            text = spell_english_large_cardinals(spell_english_money_and_dates(text))
+            text = spell_english_large_cardinals(spell_english_money_and_dates(spell_english_ipv4(text)))
         return text, language
 
     def _stream_frames(

@@ -1,6 +1,7 @@
 """Pronounce common numeric expressions in English speech."""
 
 from datetime import date
+from ipaddress import AddressValueError, IPv4Address
 import re
 
 
@@ -34,6 +35,35 @@ _TRANSCRIPT_INTEGER = re.compile(
 )
 _WRITTEN_PRODUCT = re.compile(r"(?<=[0-9])[ \t]*[xX×][ \t]*(?=[0-9])")
 _SPOKEN_PRODUCT = re.compile(r"\b(?:multiplied by|times)\b", re.IGNORECASE)
+_IPV4 = re.compile(
+    r"(?<![\w.])(?P<address>(?:[0-9]{1,3}\.){3}[0-9]{1,3})"
+    r"(?::(?P<port>[0-9]{1,5})|/(?P<prefix>[0-9]{1,2}))?"
+    r"(?![\w:]|[./][0-9])"
+)
+_DIGITS = ("zero", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine")
+
+
+def spell_english_ipv4(text: str) -> str:
+    """Speak each dotted address group and preserve an optional port or prefix."""
+    def digits(value: str) -> str:
+        return " ".join(_DIGITS[int(digit)] for digit in value)
+
+    def address(match: re.Match) -> str:
+        literal, port, prefix = match.group("address", "port", "prefix")
+        try:
+            IPv4Address(literal)
+        except AddressValueError:
+            return match[0]
+        if (port is not None and int(port) > 65535) or (prefix is not None and int(prefix) > 32):
+            return match[0]
+        spoken = " dot ".join(digits(octet) for octet in literal.split("."))
+        if port is not None:
+            return f"{spoken} port {digits(port)}"
+        if prefix is not None:
+            return f"{spoken} slash {digits(prefix)}"
+        return spoken
+
+    return _IPV4.sub(address, text)
 
 
 def normalize_product_transcript(text: str) -> str | None:

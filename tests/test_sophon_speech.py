@@ -522,6 +522,22 @@ def test_sophon_expands_english_temperature_before_synthesis():
     assert worker.sockets[1].sent[1]["t"] == "気温は 17°C です。"
 
 
+def test_sophon_speaks_ipv4_addresses_without_changing_other_numeric_notation():
+    worker = LocalWorker()
+    text = (
+        "Use 192.0.2.104:8080. The subnet is 198.51.100.0/24. "
+        "Leave 1.2.3, 2.75, 256.1.2.3 and 192.0.2.1/99."
+    )
+    assert list(worker.frames(text, "en"))
+    assert worker.sockets[0].sent[1]["t"] == (
+        "Use one nine two dot zero dot two dot one zero four port eight zero eight zero. "
+        "The subnet is one nine eight dot five one dot one zero zero dot zero slash two four. "
+        "Leave 1.2.3, 2.75, 256.1.2.3 and 192.0.2.1/99."
+    )
+    assert list(worker.frames("アドレスは 192.0.2.104 です。", "ja"))
+    assert worker.sockets[1].sent[1]["t"] == "アドレスは 192.0.2.104 です。"
+
+
 def test_sophon_expands_numeric_temperatures_with_spelled_units():
     pytest.importorskip("num2words")
     worker = LocalWorker()

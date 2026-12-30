@@ -956,19 +956,20 @@
       "status": "running",
       "estimate_minutes": 20,
       "workflows": ["phosphor-app-target-release"],
-      "note": "Qualify named desktop application targeting, camera opt-in, and discrete-GPU playback buffering. Verify the release artifact, scheduled installations, and the deployed laptop path separately."
+      "note": "0.4.163 installed through scheduled updates on four devices and all 81 runtime files matched. The laptop opened the requested Downloads folder and started the native Chrome and Calculator processes. Mixed desktop results and thermal slowdown keep the live gate open."
     },
     {
       "id": "phosphor-natural-live-desktop-convergence",
       "title": "Qualify natural speech and autonomous desktop workflows",
-      "status": "pending",
-      "note": "Qualify natural social and follow-up turns. Give short requests that specify an outcome and leave the steps to the model. Independently verify effects in at least two installed browsers, a file manager, an editor and another application. Retain every miss and score operator-driven checks separately. See WO-07."
+      "status": "running",
+      "workflows": ["phosphor-laptop-light-163", "phosphor-live-tool-review-handoff"],
+      "note": "0.4.165 is published with live retry feedback and short copied-speech fixes. Check the exact scheduled installations and qualify natural social and follow-up turns. Use short requests that specify an outcome and leave the steps to the model. Verify effects across installed browsers, a file manager, an editor and another app. Retain every miss and score operator-driven checks separately. See WO-07."
     },
     {
       "id": "phosphor-held-pronunciation",
       "title": "Qualify pronunciation of words, names, and numbers",
       "status": "pending",
-      "note": "Start after natural speech and autonomous desktop workflow gates pass. Include the reported Firefox pronunciation in development and preserve a separate held set. Compare model text, Talker input, PCM and playback with independent listening. See WO-09."
+      "note": "Start after natural speech and autonomous desktop workflow gates pass. Build broad hard-word coverage for distillation with separate held speakers and word families. Compare exact model text, Talker input, PCM and playback with full Whisper large-v3 and independent listening. VoxRN and Chatterbox Turbo can help source reference material. See WO-09."
     }
   ]
 }

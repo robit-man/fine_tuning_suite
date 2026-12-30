@@ -1,5 +1,22 @@
 # Phosphor and Phosphor-Prism handoff
 
+## December 30 desktop and voice checks
+
+Package 0.4.163 installed through the existing update timers on the workstation, laptop, and both Eggs. All 81 runtime files on each device matched the public archive. The original Talker and the published 9B model were exercised on the laptop through an isolated virtual microphone and its configured speaker monitor. Keep this clock separate from physical microphone-to-speaker qualification.
+
+| Request | Independently observed result | First non-silent PCM after commit |
+| --- | --- | ---: |
+| Open Google Chrome | The native Chrome Canary process started. The screen check could not establish foreground visibility. | 8.752 s |
+| Show Downloads | The model recovered from a failed call. The exact folder appeared in the native file manager's open locations. | 8.383 s |
+| Open the text editor | The model echoed the instruction and issued no native call. The editor was absent. | 4.635 s |
+| Show fifteen plus seven in Calculator | The native app started. The display result stayed unverified across 13 calls. A spoken interruption cancelled the test turn and ordinary listening resumed. | 7.871 s |
+
+The laptop reported discrete GPU software thermal slowdown during the longer trials. The Chrome recording delivered all 990,720 submitted PCM bytes. The timing and desktop gates remain open. Retain the input readbacks and every missed attempt in `/eval/fine-tuning-suite/storage-cleanup-20261229.jhSLJD/desktop-fixture/laptop-autonomous-0.4.163.json` and its `convergence-fixtures` directory.
+
+Published harness 0.4.165 contains the live review handoff and short copied-speech fixes. The handoff passes actual reviewer feedback to the next model-controlled tool round. The speech change keeps short copied drafts private and retries the original user turn. The tested commit is `082e85630b1a8ca86e228f06bef3405ac795dea4`. The npm archive SHA-256 is `5929a0aa0b2c4769a400c1745d08b233758d33c83b0649d0be2a695028791330`. Check the exact installed revision and readiness before testing. Submit each brief natural request once, allow the model to choose and execute its actions, and verify the requested effect independently. Preserve deferred setup separately from delivered trials. [Published package](https://www.npmjs.com/package/phosphor-harness/v/0.4.165) · [GitHub release tag](https://github.com/robit-man/phosphor-harness/tree/v0.4.165)
+
+Full Whisper large-v3 reproduced an unclear Firefox rendering from exact text submitted directly to the original Talker. The independent readback heard “fire-frux” and fragments. This is a development example for the broad pronunciation corpus and held qualification in [WO-09](DUPLEX_WORK_ORDERS.md#wo-09-qualify-pronunciation-across-ordinary-words-and-names).
+
 **December 27 experimental distribution.** The [deployment record](DUPLEX_RELEASE.md) pins the Hub snapshots, 0.4.131 rollout, the missed physical input and the completed virtual-input diagnostic. The workstation is listening on Prism. Both Eggs use 9B and cache the Prism pair. Use the [grafting guide](DUPLEX_GRAFT_GUIDE.md) and [lock](DUPLEX_GRAFT_LOCK.json) for the selected 9B step 90 projector and the 35B step 120 connector and attention pair. The operator requested deployment of those measured candidates. Keep the qualification hold on the production latency claim. The previous release records below describe their original configurations.
 
 **December 27 matched duplex controls.** The [six-arm reference receipts](DUPLEX_REFERENCE_RESULTS.md) record both Sophon baselines, both installed parents and both private controls on 18 inputs. Private 9B reached the monitor within three seconds on 15 trials, private 35B on eight. Neither supplied linked opening PCM by the last voiced frame. The [work orders](DUPLEX_WORK_ORDERS.md) require a fresh independently registered overlap cohort and reviewed examples before joint fitting. The private candidates remain on hold.

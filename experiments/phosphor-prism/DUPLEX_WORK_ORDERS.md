@@ -177,6 +177,8 @@ Review the audible replies for realistic conversation, correct speaker perspecti
 
 Apply the registered naturalness and action gates. Keep failures by app family visible so success in one browser cannot hide failures in the other desktop tasks. Score setup and operator-driven tool checks separately from model-owned trials. Freeze held variations before making changes to the model or harness.
 
+Include paired examples of a request to act and a question about the same application or device, with several independent speakers and phrasings. Check the action disposition on the same resident model before public speech can be finalized. A model acknowledgment can overlap a proposed native call. Verify the actual call, effect, and grounded completion separately. A speech-only promise earns zero effect credit. Evaluate spoken addresses against their exact authorized hostname, port, and path before navigation, including readbacks that split digits into separate tokens. [December 30 admission and browser diagnostics](PHOSPHOR_HANDOFF.md#december-30-desktop-and-voice-checks)
+
 ## WO-08 Verify physical playback and release
 
 **Question.** Does the exact candidate meet the conversation target on its intended device under normal service conditions?

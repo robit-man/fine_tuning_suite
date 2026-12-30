@@ -864,10 +864,8 @@ class Qwen4AudioBackplane:
             # Preserve the session's selected personality and delivery
             # instructions, including the private device context.
             prompt[0] = {**prompt[0], "content": "\n\n".join(
-                (NATIVE_ACOUSTIC_LIVE_PROMPT, history[0]["content"], LIVE_SPEAKER_GUIDANCE))}
-            current = prompt[audio_index]
-            prompt[audio_index] = {**current, "content": "\n".join(filter(None, (
-                LIVE_AUDIO_INSTRUCTION, current["content"])))}
+                (NATIVE_ACOUSTIC_LIVE_PROMPT, history[0]["content"], LIVE_SPEAKER_GUIDANCE,
+                 LIVE_AUDIO_INSTRUCTION))}
             index = audio_index
         else:
             prompt, index = _with_system_notice(history, audio_index, CONTROL_GUIDANCE)
@@ -875,6 +873,18 @@ class Qwen4AudioBackplane:
         if not control_present(definitions):
             definitions.append(CONTROL_TOOL)
         return prompt, definitions, index
+
+    @property
+    def live_public_delivery_review(self):
+        return self.native_duplex
+
+    def review_live_delivery(self, messages, *, media, heard, cancelled):
+        return self._conversation_assessment(messages, cancelled=cancelled,
+                                             media=None if heard else media, output_tokens=12)
+
+    def review_live_address(self, messages, *, media, heard, cancelled):
+        return self._conversation_assessment(messages, cancelled=cancelled,
+                                             media=None if heard else media, output_tokens=10)
 
     def complete_direct_acoustic_turn(self, history, media, tools, audio_index, max_new_tokens, cancelled, *,
                                       on_speech_prefix=None, on_speech_approved=None, trace_decode=None,

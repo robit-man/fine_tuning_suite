@@ -62,6 +62,73 @@ def test_voiced_preview_only_reuses_pcm_for_a_confirmed_sentence(same_prefix):
     assert rendered == ([first] if same_prefix else [first, changed])
 
 
+@pytest.mark.parametrize("verdict", ["speak", "quiet"])
+@pytest.mark.parametrize("review_first", [False, True])
+def test_native_commit_holds_private_pcm_until_the_whole_reply_is_reviewed(verdict, review_first):
+    from training_suite.models.native_turn import NativeAssistantTurn
+    from training_suite.sophon_runtime import NativeSpeechFrame, NativeTurnRuntime
+
+    first = "The forecast is mild."
+    final = first + " The printer order was approved."
+    synthesized, reviewing, resolved = Event(), Event(), Event()
+
+    class Backplane:
+        direct_acoustic_streaming = True
+        incremental_acoustic_speech = True
+        private_acoustic_prefix_approval = True
+        live_public_delivery_review = True
+
+        def complete_direct_acoustic_turn(self, _history, _media, *_args, on_speech_prefix,
+                                          on_speech_approved, **_options):
+            on_speech_prefix(first)
+            on_speech_approved()
+            assert synthesized.wait(2)
+            on_speech_prefix(final)
+            return NativeAssistantTurn(final, ())
+
+        def review_live_delivery(self, messages, **_options):
+            assert json.loads(messages[-1]["content"])["proposed_speech"] == final
+            reviewing.set()
+            assert resolved.wait(2)
+            return verdict
+
+    class Speech:
+        def continuing_frames(self, text, complete, _language, *, cancelled):
+            assert text == first
+            synthesized.set()
+            yield bytes([1, 0]) * 320
+            while not cancelled.wait(.01):
+                if complete.done():
+                    assert complete.result() == final
+                    yield bytes([2, 0]) * 320
+                    return
+
+    runtime = NativeTurnRuntime(Backplane(), Speech())
+    with AcousticTurnSession(lambda *a, **kw: runtime.run_committed_turn(*a, conversation_disposition=True, **kw),
+                             lambda *_: SimpleNamespace(transcript_evidence="How's the weather?")) as session:
+        session.append_audio(0, bytes(INPUT_FRAME_BYTES))
+        generation = session.speech_stopped([{"role": "user", "content": ""}], through_seq=0)
+        assert reviewing.wait(2) and synthesized.is_set()
+        if review_first:
+            resolved.set()
+        else:
+            assert session.commit(generation)
+        assert session.receive(timeout=.05) is None
+        if review_first:
+            assert session.commit(generation)
+        else:
+            resolved.set()
+        if verdict == "speak":
+            assert session.receive(timeout=2).event == NativeAssistantTurn(final, ())
+            assert session.receive(timeout=2).event == NativeSpeechFrame(bytes([1, 0]) * 320)
+            assert session.receive(timeout=2).event == NativeSpeechFrame(bytes([2, 0]) * 320)
+        else:
+            assert session.receive(timeout=2).event == NativeAssistantTurn("", (), disposition="ignored")
+        done = session.receive(timeout=2).event
+        assert done.status == "ok"
+        assert done.disposition == (None if verdict == "speak" else "ignored")
+
+
 @pytest.mark.parametrize("two_layer", [False, True])
 def test_acoustic_pcm_embedder_uses_the_connectors_expected_donor_tap(two_layer):
     torch = pytest.importorskip("torch")

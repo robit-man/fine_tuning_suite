@@ -201,6 +201,20 @@ def test_qwen4_classifies_a_completed_invalid_native_block_for_recovery():
         backplane.complete_turn([{"role": "user", "content": "Read this aloud."}], max_new_tokens=8, cancelled=Event())
 
 
+def test_direct_acoustic_runtime_instructions_belong_to_the_system_role():
+    pytest.importorskip("sophon_harness")
+    from training_suite.sophon_speculative_response import LIVE_AUDIO_INSTRUCTION
+
+    backplane = object.__new__(Qwen4AudioBackplane)
+    backplane.native_duplex = True
+    heard = {"role": "user", "content": "Is this the right garden?"}
+    prompt, _, index = backplane.direct_acoustic_prompt(
+        [{"role": "system", "content": "Speak naturally."}, heard], [], 1,
+    )
+    assert index == 1 and prompt[index] == heard
+    assert LIVE_AUDIO_INSTRUCTION in prompt[0]["content"]
+
+
 def test_projected_prefill_and_cache_keep_separate_token_and_rotary_positions():
     class RecordingModel:
         config = SimpleNamespace(model_type="qwen4_moe_text", ple_layer_ids=[0], hidden_size=2,

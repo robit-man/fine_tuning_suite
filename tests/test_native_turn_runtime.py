@@ -81,6 +81,71 @@ _USER = [{"role": "user", "content": "What's the weather in Seattle?"}]
 _CALL = '<tool_call>{"name":"weather","arguments":{"city":"Seattle"}}</tool_call><|im_end|>'
 
 
+@pytest.mark.parametrize("verdict", ["act", "quiet", "unaddressed", "defer"])
+def test_tool_opening_is_reviewed_separately_from_its_native_effect(verdict):
+    pytest.importorskip("referencing")
+    call = NativeToolCall("weather-1", "weather", {"city": "Seattle"})
+    opening = "The printer order is approved."
+    final = "It is clear in Seattle."
+    dispatched, synthesized, drafts = [], [], []
+
+    class Backplane:
+        direct_acoustic_streaming = True
+        live_public_delivery_review = True
+
+        def complete_direct_acoustic_turn(self, _history, _media, *_args, on_speech_prefix, **_options):
+            on_speech_prefix(opening)
+            return NativeAssistantTurn(opening, (call,))
+
+        def complete_turn(self, _history, **_options):
+            return NativeAssistantTurn(final, ())
+
+        def review_live_address(self, _messages, **_options):
+            return "quiet" if verdict == "unaddressed" else "addressed"
+
+        def review_live_delivery(self, messages, **_options):
+            import json
+
+            packet = json.loads(messages[-1]["content"])
+            drafts.append(packet)
+            if packet["phase"] == "initial_reply":
+                return "speak" if verdict == "defer" else verdict
+            assert packet["current_tool_results"][0]["name"] == "weather"
+            return "speak"
+
+    class Speech:
+        def continuing_frames(self, text, _complete, _language, *, cancelled):
+            synthesized.append(("private", text))
+            yield b"\1\0"
+
+        def frames(self, text, _language, *, cancelled):
+            synthesized.append(("whole", text))
+            yield b"\2\0" if text == final else b"\1\0"
+
+    def dispatch(proposed, _cancel):
+        dispatched.append(proposed)
+        return NativeToolResult(proposed, "ok", {"forecast": "clear"})
+
+    output = list(NativeTurnRuntime(Backplane(), Speech(), speak_tool_prefaces=verdict != "defer").run_committed_turn(
+        _USER, media=SimpleNamespace(transcript_evidence=_USER[0]["content"]),
+        tools=_DEFINITIONS, dispatch=dispatch, conversation_disposition=True,
+    ))
+    assert NativeSpeechFrame(b"\1\0") not in output
+    if verdict == "unaddressed":
+        assert drafts == []
+    else:
+        assert drafts[0]["proposed_speech"] == ("" if verdict == "defer" else opening)
+        assert drafts[0]["proposed_actions"] == [{"name": "weather", "arguments": {"city": "Seattle"}}]
+    if verdict in {"act", "defer"}:
+        assert dispatched == [call]
+        assert NativeAssistantTurn("", (call,)) in output
+        assert NativeAssistantTurn(final, ()) in output
+        assert NativeSpeechFrame(b"\2\0") in output
+    else:
+        assert dispatched == []
+        assert output == [NativeAssistantTurn("", (), disposition="ignored")]
+
+
 def test_native_format_retry_keeps_the_original_request_and_only_releases_repaired_output():
     attempts, timeline = [], []
     media = object()

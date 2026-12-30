@@ -981,6 +981,29 @@ def test_private_streamed_sentence_continues_approved_full_reply():
                       NativeSpeechFrame(b"\x02\x00" * 320)]
 
 
+def test_review_cannot_release_a_copied_product_in_place_of_an_answer():
+    pytest.importorskip("sophon_harness.conversation_recovery")
+    media = SimpleNamespace(user_text="Could you calculate 6,115 multiplied by 243?")
+    answer = NativeAssistantTurn("The result is 1,485,945.", ())
+    drafts = iter((
+        NativeAssistantTurn("Six thousand one hundred fifteen times two hundred forty-three.", ()),
+        answer,
+    ))
+
+    class Backplane:
+        def classify_conversation(self, _messages, choices, **_options):
+            return "accept" if "accept" in choices else "respond"
+
+        def complete_turn(self, *_args, **_options):
+            return next(drafts)
+
+    runtime = NativeTurnRuntime(Backplane(), None)
+    turns = list(runtime.run_committed_turn(
+        [{"role": "user", "content": media.user_text}],
+        media=media, speak=False, conversation_disposition=True))
+    assert turns == [answer]
+
+
 def test_model_selected_acoustic_clarification_is_a_completed_response():
     pytest.importorskip("sophon_harness.conversation_recovery")
     question = "Which connection did you mean?"

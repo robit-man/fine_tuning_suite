@@ -1231,7 +1231,7 @@ class NativeTurnRuntime:
                                 pass
                         if review == "accept_verified" and not copied:
                             return turn
-                        accepted = review == "accept"
+                        accepted = review == "accept" and (not copied or intent == "repeat")
                     if accepted:
                         final = finish_speech(turn, intent)
                         if final is not None:

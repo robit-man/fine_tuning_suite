@@ -1,5 +1,21 @@
 # Phosphor and Phosphor-Prism handoff
 
+## December 30 root cause of intermittent tangents
+
+The acoustic floor can commit completed room speech. The reply path must separately establish that the speech addressed Phosphor and that its response addresses the latest request. Prism's direct path in 0.4.168 and 0.4.169 can accept a completed output once it passes format and copying checks. It bypasses the conversational assessment on this path. The direct prompt also places the runtime instruction about responding to audio inside the current user message, where the decoder can treat it as words to reply to or repeat. The native assistant codec correctly identified the two assayed incidents as public text. The original Talker received that public text and the client confirmed playback drained. [Native Prism prompt and approval path](../../training_suite/models/qwen4_audio_backplane.py#L853) · [Runtime dispatch](../../training_suite/sophon_runtime.py#L532)
+
+| Workstation incident | Recorded input and released output |
+| --- | --- |
+| 12:42:33 PST, generation 973 | The input contains a group farewell. The direct draft returned 48 words about an earlier topic. Playback began and was cancelled. |
+| 12:51:25 PST, generation 1058 | The 4.44-second input contains a short exchange about watering a dog. The direct draft returned a 91-word tool opening, repeated nine words of the runtime instruction verbatim and submitted one native call. The opening yielded 30.64 seconds of Talker audio. |
+| 12:57:39 PST, generation 1175 | The 7.06-second input contains a fragment about reading a board. The direct draft recapped earlier MCP discussion in 149 words. The Talker emitted 74.8 seconds and the client confirmed playback drained. |
+
+The source audit matched each public reply with its raw native generation. Both completed tangents generated outside any reasoning block, retained history and received no conversational draft review. The independent input recognition used full Whisper Large-v3 revision `edaa852ec7e145841d8ffdb056a99866b5f0a478`. The installed 0.4.169 software probe accepted a deliberately unrelated draft, rejected a copied request and returned a native call carrying an unreviewed preface. [Causal receipt and controlled probes](</eval/fine-tuning-suite/phosphor-prism/receipts/phosphor-public-tangent-dec30.RzlgmU/evidence.sha256>)
+
+Both Eggs are running Phosphor 9B in `stream-private-evidence` mode. The published `parallel_admission` mode list excludes that mode. Its early speech check accepts a recognized utterance and a prefix that passes copying checks. The installed-code probe confirmed that an unrelated draft reached approval while the intent classifier stayed idle. Egg 2 retained a 108-word assistant episode about a commercial agreement, paired with a clipped travel-related input. That episode establishes an off-topic generated response. Branch attribution for the individual Egg 2 episode remains open.
+
+Move Prism’s live audio instructions to the system role and keep the original speech and supporting recognition under the user role. Require an explicit addressed-speech and relevance decision before opening the public speech fence on each native backplane. Route a tool opening through the same speech review while preserving native call validation. Keep speculative inference and synthesis available behind that fence. Use the logged incidents and independently authored addressed requests, room conversation and interrupted tools for qualification.
+
 ## December 30 deployment, intent and pronunciation follow-up
 
 Harness 0.4.169 pins Suite commit `7195624a55f0980ca263c7d0bd49ab0977ecf1b1`. It keeps native floor queries inside the retained PCM span, isolates concurrent audio projector captures by worker thread, and uses the Talker's PCM inactivity deadline on its loopback connection. The release passed 478 harness tests and 25 subtests. The candidate archive and automatic update receipts pin GitHub commit `5f16d8a294c9d68096b6eea0c58312854c816f58` and npm SHA-256 `7c100e4b3516f087c1b0a51aed4bf6d6fbe34b4c398b0d8069cfe584af7da01d`.

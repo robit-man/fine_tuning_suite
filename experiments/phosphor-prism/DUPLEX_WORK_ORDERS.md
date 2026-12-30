@@ -18,7 +18,7 @@
 | [WO-06](#wo-06-qualify-overlap-and-interruption) | Voice evaluation | WO-01, WO-05 | Paired latency, overlap and interruption results |
 | [WO-07](#wo-07-verify-capabilities-and-tool-effects) | Independent evaluation | Same frozen build as WO-06 | Capability and benchmark receipts |
 | [WO-08](#wo-08-verify-physical-playback-and-release) | Device and release engineering | WO-06, WO-07 | Physical measurements and a release decision |
-| [WO-09](#wo-09-qualify-pronunciation-across-ordinary-words-and-names) | Speech modeling and listening review | WO-07 conversation and autonomous desktop gates | Held pronunciation evidence with the first failing stage identified |
+| [WO-09](#wo-09-qualify-pronunciation-across-ordinary-words-and-names) | Speech modeling and listening review | Independent audio attribution and fitting may run alongside WO-07. Promotion requires both. | Held pronunciation evidence with the first failing stage identified |
 
 Implement the input and output interfaces while training proceeds. Run WO-06 and WO-07 against the same immutable candidate. If a gate fails, preserve the result, identify the first failing stage and return to that order using development data. A missing reference, unmeasured required route or incomplete review leaves the affected gate pending.
 
@@ -199,7 +199,7 @@ Publish only after both bundles pass the applicable gates on their frozen config
 
 ## WO-09 Qualify pronunciation across ordinary words and names
 
-Start after the WO-07 conversation and autonomous desktop gates pass. Include the reported pronunciation of “Firefox” as “fire X” in development examples. Freeze separate held lists of ordinary words, software names, proper names, abbreviations, and numbers in natural sentences. Preserve each word's intended reading and the intended context.
+Run isolated audio attribution and fitting alongside WO-07. Keep promotion gated by WO-07 conversation and autonomous desktop qualification on the same build. Include the reported pronunciation of “Firefox” as “fire X” in development examples. Freeze separate held lists of ordinary words, software names, proper names, abbreviations, and numbers in natural sentences. Preserve each word's intended reading and the intended context. The [development panel](../sophon-voice/pronunciation_context_development.json) supplements the [original boundary panel](../sophon-voice/pronunciation_context_panel.json) for attribution.
 
 For each miss, record the model's exact final text, the text submitted to the original Sophon Talker, the resulting PCM, and physical playback. Run the full Whisper large-v3 checkpoint on the original PCM and the playback recording. Pin its revision and decoding settings, omit an initial prompt, and preserve the raw readbacks before normalizing equivalent written forms. Use VoxRN ASR as an additional readback when available. Review disagreements with two independent listeners to distinguish a wrong word, an unclear rendering, and a recognizer error. Apply corrections to the first stage that changed or mispronounced the intended word. [Whisper large-v3](https://huggingface.co/openai/whisper-large-v3) · [Pinned CTranslate2 conversion](https://huggingface.co/Systran/faster-whisper-large-v3/tree/edaa852ec7e145841d8ffdb056a99866b5f0a478)
 

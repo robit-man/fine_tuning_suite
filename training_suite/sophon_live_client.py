@@ -220,7 +220,7 @@ class _Duplex:
             event = json.loads(message)
             kind = event["type"]
             generation = event.get("generation")
-            fields = ("type", "generation", "status", "through_seq", "before_seq", "reason", "code", "phase")
+            fields = ("type", "generation", "status", "through_seq", "before_seq", "reason", "code", "phase", "error_type")
             if self.trace_tools and kind in {"response.tool.call", "tool.result"}:
                 fields += ("id", "name", "arguments", "data")
             if self.trace_final_text and kind == "response.text.final" and generation > self.fence:
@@ -305,7 +305,11 @@ class _Duplex:
                     await self.control("input.discard_before", before_seq=before)
                     retained_from = before
             if self.remote_turn is not None and (request := self.remote_turn.take_request()) is not None:
-                if expired:
+                # A new utterance can request pre-roll that was released at
+                # the last commit or idle trim. Keep the requested endpoint
+                # and score the same retained input available to the draft.
+                request["before_seq"] = max(retained_from, request["before_seq"])
+                if expired or request["before_seq"] > request["through_seq"]:
                     self.remote_turn.receive({"through_seq": request["through_seq"]})
                 else:
                     await self.control("input.assess", **request)

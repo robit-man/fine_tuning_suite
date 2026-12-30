@@ -1,0 +1,19 @@
+{
+  "cases": [
+    {"id": "firefox-application", "focus": "Firefox", "parts": ["I found Firefox in the applications menu.", "The current tab can stay open."]},
+    {"id": "chromium-profile", "focus": "Chromium", "parts": ["Keep the Chromium profile with the backup.", "It belongs to the desktop session."]},
+    {"id": "libreoffice-document", "focus": "LibreOffice", "parts": ["The LibreOffice document has two sheets.", "Check the headings on the first one."]},
+    {"id": "postgresql-version", "focus": "PostgreSQL", "parts": ["Which PostgreSQL version is installed?", "The client and server may differ."]},
+    {"id": "nginx-service", "focus": "nginx", "parts": ["The nginx service is running.", "Check which address it listens on."]},
+    {"id": "xfce-session", "focus": "Xfce", "parts": ["The Xfce session has a panel at the top.", "The shortcuts are on the left."]},
+    {"id": "kubernetes-context", "focus": "Kubernetes", "parts": ["This Kubernetes context points at the test cluster.", "Read the name before making changes."]},
+    {"id": "onomatopoeia-example", "focus": "onomatopoeia", "parts": ["We discussed onomatopoeia in the writing class.", "Buzz was one of the examples."]},
+    {"id": "worcestershire-kitchen", "focus": "Worcestershire", "parts": ["Is the Worcestershire sauce in the cupboard?", "I can see the vinegar."]},
+    {"id": "siobhan-meeting", "focus": "Siobhan", "parts": ["Ask Siobhan about the meeting time.", "She has the calendar invite."]},
+    {"id": "gpu-temperature", "focus": "GPU", "parts": ["Check the GPU temperature during decoding.", "Record it with the clock speed."]},
+    {"id": "record-noun", "focus": "record", "parts": ["The record contains the original date.", "The newer copy leaves it blank."]},
+    {"id": "record-verb", "focus": "record", "parts": ["Please record the original date.", "We can check it against the paper copy."]},
+    {"id": "large-count", "focus": "928,374,051", "parts": ["I counted 928,374,051 rows in the archive.", "The export should have the same number."]},
+    {"id": "address", "focus": "192.168.42.17", "parts": ["Use 192.168.42.17 as the device address.", "The port is listed separately."]}
+  ]
+}

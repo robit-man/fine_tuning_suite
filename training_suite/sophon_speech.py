@@ -373,6 +373,9 @@ class SophonSpeech:
             with connect(
                 self.url, proxy=None, open_timeout=min(5, self.timeout_s),
                 close_timeout=1, max_size=MAX_AUDIO_BYTES,
+                # The local worker can keep emitting PCM under CPU pressure
+                # while its control loop falls behind. PCM has its own deadline.
+                ping_interval=None,
             ) as socket:
                 yield socket
         except (OSError, WebSocketException) as exc:

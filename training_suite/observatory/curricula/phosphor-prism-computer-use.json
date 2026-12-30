@@ -1,6 +1,6 @@
 {
   "id": "phosphor-prism-computer-use",
-  "revision": 9,
+  "revision": 10,
   "title": "Phosphor Prism - computer use",
   "goal": "0/20 unwanted tool calls and at least 16/20 computer-use tasks (browser and files, screenshots as visual input), with spoken comprehension no worse. Promote only if no goal regresses.",
   "targets": [
@@ -94,6 +94,21 @@
       "status": "skipped",
       "estimate_minutes": 10,
       "note": "The candidate missed both promotion thresholds. The frozen comparison is in frozen-r1/comparison.json."
+    },
+    {
+      "id": "deployed-reliability",
+      "title": "Repair floor assessment and speech transport on the deployed path",
+      "status": "running",
+      "estimate_minutes": 35,
+      "workflows": ["phosphor-reliability-dec30"],
+      "note": "Version 0.4.168 can ask for discarded pre-roll and cross concurrent audio projector captures. The Eggs also show synthesis WebSocket disconnects. Verify the exact package and measure all three failure types after automatic delivery."
+    },
+    {
+      "id": "deployed-convergence",
+      "title": "Qualify conversation, tool admission and verified desktop outcomes",
+      "status": "waiting",
+      "estimate_minutes": 75,
+      "note": "Test harmless browser, editor, files and calculator tasks, related nonactions and conversational controls. Keep unsuccessful actions, private commentary and unsupported claims in the denominator. Confirm effects from device state. Apply native supervision only after locating the remaining failures."
     }
   ],
   "sources": [

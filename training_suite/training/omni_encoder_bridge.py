@@ -6,6 +6,7 @@ import re
 from contextlib import contextmanager
 from dataclasses import asdict, dataclass
 from pathlib import Path
+from threading import get_ident
 from typing import Any
 
 from training_suite.models.omni import (
@@ -445,9 +446,13 @@ if nn is not None:
     ):
         """Run the frozen audio tower and capture the input to either native projection."""
         captured = []
+        owner_thread = get_ident()
 
         def capture(_module, args):
-            captured.append(args[0])
+            # Floor assessment and draft encoding share this module.
+            # A hook must capture only its own synchronous forward call.
+            if get_ident() == owner_thread:
+                captured.append(args[0])
 
         projector = encoder.proj1 if pre_proj1 else encoder.proj2
         handle = projector.register_forward_pre_hook(capture)

@@ -311,11 +311,12 @@ class _Connection:
     async def _assess(self, pcm, through_seq, previous_reply):
         # A private native prefill with its own cache can run while the
         # session continues receiving frames and generating a reply.
+        reply = {"type": "input.assessed", "through_seq": through_seq}
         try:
-            result = await asyncio.to_thread(self.assess_turn, pcm, previous_reply=previous_reply)
-        except (RuntimeError, ValueError, OSError):
-            result = None
-        self._reply({"type": "input.assessed", "through_seq": through_seq, "probabilities": result})
+            reply["probabilities"] = await asyncio.to_thread(self.assess_turn, pcm, previous_reply=previous_reply)
+        except (RuntimeError, ValueError, OSError) as error:
+            reply.update(probabilities=None, reason="assessment_failed", error_type=type(error).__name__)
+        self._reply(reply)
 
     async def read(self) -> None:
         async for message in self.socket:
@@ -340,7 +341,8 @@ class _Connection:
                 try:
                     pcm = self.session.input_span(media["before_seq"], value)
                 except ValueError:
-                    self._reply({"type": "input.assessed", "through_seq": value, "probabilities": None})
+                    self._reply({"type": "input.assessed", "through_seq": value, "probabilities": None,
+                                 "reason": "audio_span_unavailable"})
                 else:
                     self.assessment = asyncio.create_task(self._assess(pcm, value, media["previous_reply"]))
             elif kind == "input.speech_started":

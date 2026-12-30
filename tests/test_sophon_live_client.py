@@ -85,6 +85,56 @@ def test_model_backchannel_pauses_output_but_preserves_socket_generation():
     asyncio.run(exercise())
 
 
+def test_native_floor_scores_available_preroll_after_an_input_trim():
+    from training_suite.sophon_model_floor import RemoteTurnPolicy
+
+    async def exercise():
+        remote = RemoteTurnPolicy()
+        assessed = asyncio.Event()
+        results, samples = [], []
+        distribution = {"finished": 1, "continuing": 0, "backchannel": 0, "waiting": 0}
+
+        class Boundaries:
+            remote_turn_policy = remote
+            preroll_frames = 5
+            has_pending_speech = False
+
+            def feed(self, seq, _pcm):
+                if seq == 52:
+                    self.has_pending_speech = True
+                    return [SpeechBoundary("speech_started", seq)]
+                if seq == 56:
+                    remote.submit(45, seq, "", results.append)
+                return []
+
+        def assess(pcm, *, previous_reply):
+            samples.append(pcm)
+            return distribution
+
+        @contextmanager
+        def factory():
+            with AcousticTurnSession(lambda *_args, **_kwargs: iter(()), lambda pcm, _: pcm) as session:
+                yield AcousticWebSocketSession(session, [{"role": "user", "content": ""}], assess_turn=assess)
+
+        async def microphone():
+            for seq in range(57):
+                yield bytes([seq]) * INPUT_FRAME_BYTES
+            await assessed.wait()
+
+        def log(event):
+            if event["type"] == "input.assessed":
+                assessed.set()
+
+        async with serve_acoustic_websocket(factory, port=0) as server:
+            port = server.sockets[0].getsockname()[1]
+            await asyncio.wait_for(run_live(f"ws://127.0.0.1:{port}/acoustic", microphone(), Boundaries(),
+                                            None, None, log), timeout=3)
+        assert results == [distribution]
+        assert samples == [b"".join(bytes([seq]) * INPUT_FRAME_BYTES for seq in range(48, 57))]
+
+    asyncio.run(exercise())
+
+
 @pytest.mark.parametrize("blocked_message", ["pcm", "speech_started"])
 def test_speech_detection_stops_the_local_player_while_websocket_send_is_blocked(blocked_message):
     async def exercise():

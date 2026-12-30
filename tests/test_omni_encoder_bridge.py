@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
+from threading import Barrier
 from types import SimpleNamespace
 
 import pytest
@@ -13,6 +15,33 @@ from training_suite.training.omni_encoder_bridge import (
     build_bridge_manifest,
     map_audio_gguf_tensor_name,
 )
+
+
+@pytest.mark.parametrize("pre_proj1", [False, True])
+def test_concurrent_audio_encodings_capture_only_their_projector_input(pre_proj1):
+    torch = pytest.importorskip("torch")
+    from training_suite.training.omni_encoder_bridge import capture_audio_projector_input
+
+    barrier = Barrier(2, timeout=3)
+
+    class Encoder(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.proj1 = torch.nn.Identity()
+            self.proj2 = torch.nn.Identity()
+
+        def forward(self, input_features, feature_lens, return_dict):
+            barrier.wait()
+            result = self.proj2(self.proj1(input_features))
+            barrier.wait()
+            return result
+
+    encoder = Encoder()
+    inputs = [torch.tensor([[index]]) for index in range(2)]
+    with ThreadPoolExecutor(max_workers=2) as executor:
+        calls = [executor.submit(capture_audio_projector_input, encoder, input_features=features,
+                                 feature_lens=None, pre_proj1=pre_proj1) for features in inputs]
+        assert all(call.result(timeout=5) is features for call, features in zip(calls, inputs))
 
 
 def test_two_layer_native_projector_preserves_initial_projection_and_reloads(tmp_path):

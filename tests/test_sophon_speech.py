@@ -304,6 +304,11 @@ def test_english_speech_reads_explicit_integer_multiplication_without_changing_o
     )
     assert list(worker.frames("Result: +2 × −3 = −6.", "en"))
     assert worker.sockets[-1].sent[1]["t"] == "Result: plus two times minus three equals minus six."
+    assert list(worker.frames("8,125 × 290 = 2,356,250.", "en"))
+    assert worker.sockets[-1].sent[1]["t"] == (
+        "Eight thousand one hundred twenty-five times two hundred ninety equals "
+        "two million three hundred fifty-six thousand two hundred fifty."
+    )
     assert list(worker.frames("19 x 23 = 437.", "ja"))
     assert worker.sockets[-1].sent[1]["t"] == "19 x 23 = 437."
 

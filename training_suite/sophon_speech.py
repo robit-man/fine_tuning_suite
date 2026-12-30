@@ -53,9 +53,10 @@ CLOCK_TIME = re.compile(
     r"(?(abbr_dot)(?:\.(?=[ \t]*(?:[,;!?]|(?-i:[a-z]))))?)",
     re.IGNORECASE,
 )
+_SPOKEN_INTEGER = r"[+−-]?(?:[1-9][0-9]{0,2}(?:,[0-9]{3}){1,4}|[0-9]{1,15})"
 MULTIPLICATION_EQUALITY = re.compile(
-    r"(?<![\w.+−-])([+−-]?[0-9]{1,9})[ \t]*[xX×][ \t]*([+−-]?[0-9]{1,9})"
-    r"[ \t]*=[ \t]*([+−-]?[0-9]{1,9})(?!\w|\.[0-9])"
+    rf"(?<![\w.,+−-])({_SPOKEN_INTEGER})[ \t]*[xX×][ \t]*({_SPOKEN_INTEGER})"
+    rf"[ \t]*=[ \t]*({_SPOKEN_INTEGER})(?!\w|[.,][0-9])"
 )
 LEGACY_DEFAULTS = {
     "max_frames": 512, "temperature": 0.7, "top_k": 40, "top_p": 0.9,
@@ -130,7 +131,8 @@ def _spell_english_multiplication(text: str) -> str:
     def expand(match: re.Match) -> str:
         words = []
         for value in match.groups():
-            number = num2words(int(value.replace("−", "-")), lang="en").replace(",", "").replace(" and ", " ")
+            integer = int(value.replace("−", "-").replace(",", ""))
+            number = num2words(integer, lang="en").replace(",", "").replace(" and ", " ")
             words.append(f"plus {number}" if value.startswith("+") else number)
         expression = f"{words[0]} times {words[1]} equals {words[2]}"
         prefix = text[:match.start()].rstrip()

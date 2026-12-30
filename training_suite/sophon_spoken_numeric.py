@@ -1,4 +1,4 @@
-"""Pronounce explicit monetary amounts and calendar dates in English speech."""
+"""Pronounce common numeric expressions in English speech."""
 
 from datetime import date
 import re
@@ -24,6 +24,25 @@ _DOLLARS = re.compile(
     r"(?:\.(?P<cents>[0-9]{1,2}))?(?:[ \t]*/[ \t]*(?P<period>hour|day|week|month|year))?"
     r"(?![\w/%]|[.,][0-9])", re.IGNORECASE,
 )
+_LARGE_CARDINAL = re.compile(
+    r"(?<![\w.,/:=$#%+−-])(?P<sign>[-−+]?)"
+    r"(?P<value>[1-9][0-9]{0,2}(?:,[0-9]{3}){1,4}|[1-9][0-9]{5,14})"
+    r"(?![\w/:=%−-]|[.,][0-9])"
+)
+
+
+def spell_english_large_cardinals(text: str) -> str:
+    """Expand standalone large integers without matching fragments of other notation."""
+    if not _LARGE_CARDINAL.search(text):
+        return text
+    from num2words import num2words
+
+    def cardinal(match: re.Match) -> str:
+        value = int(match["value"].replace(",", ""))
+        sign = {"-": "minus ", "−": "minus ", "+": "plus ", "": ""}[match["sign"]]
+        return sign + num2words(value, lang="en").replace(",", "").replace(" and ", " ")
+
+    return _LARGE_CARDINAL.sub(cardinal, text)
 
 
 def spell_english_money_and_dates(text: str) -> str:

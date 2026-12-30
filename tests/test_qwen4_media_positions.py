@@ -109,13 +109,15 @@ def test_progressive_prefix_never_begins_a_second_unfinished_talker_segment(visi
     assert backplane._speakable_sentence([]) == expected
 
 
-def test_native_qwen4_incremental_words_continue_until_final_decode():
+def test_native_qwen4_stream_starts_with_complete_sentence_and_finishes_decode():
     backplane = object.__new__(Qwen4AudioBackplane)
     backplane.thinking_budget = backplane.sampling = None
     backplane.incremental_acoustic_speech = True
-    backplane.tokenizer = SimpleNamespace(decode=lambda *_args, **_options: "The garden is quiet.")
+    sentence = "The garden is quiet and full of sunlight."
+    reply = sentence + " The leaves are still."
+    backplane.tokenizer = SimpleNamespace(decode=lambda *_args, **_options: reply)
     backplane.pack = lambda *_args, **_options: None
-    partial = {1: "The gard", 2: "The garden ", 3: "The garden is ", 4: "The garden is quiet."}
+    partial = {1: "The gard", 2: "The garden ", 3: sentence + " ", 4: reply}
     backplane.parse_assistant_ids = lambda tokens, _: {"content": partial[tokens[-1]], "tool_calls": []}
 
     def generate(_packed, *, observe, **_options):
@@ -127,11 +129,11 @@ def test_native_qwen4_incremental_words_continue_until_final_decode():
     published = []
     turn = backplane.complete_turn([{"role": "user", "content": "Describe the garden."}], max_new_tokens=8,
                                    cancelled=Event(), on_speech_prefix=published.append)
-    assert published == ["The garden", "The garden is"]
-    assert turn.text == "The garden is quiet."
+    assert published == [sentence]
+    assert turn.text == reply
 
 
-@pytest.mark.parametrize("decision", ["reply", "tool", "ignore", "echo"])
+@pytest.mark.parametrize("decision", ["reply", "tool", "ignore", "echo", "unconfirmed_repeat"])
 def test_qwen4_private_direct_completion_keeps_disposition_and_native_actions(decision):
     from training_suite.models.native_turn import NativeAssistantTurn, NativeToolCall
 
@@ -149,17 +151,22 @@ def test_qwen4_private_direct_completion_keeps_disposition_and_native_actions(de
         if decision == "echo":
             on_speech_prefix("Could you describe")
             return NativeAssistantTurn(caller, ())
+        if decision == "unconfirmed_repeat":
+            return NativeAssistantTurn("", (NativeToolCall(
+                "control", "conversation_disposition", {"action": "repeat", "text": caller}),))
         on_speech_prefix("The garden")
         return NativeAssistantTurn("The garden is quiet.", ())
 
     backplane.complete_turn = complete
     turn = backplane.complete_direct_acoustic_turn([{"role": "system", "content": "Speak naturally."},
                                                    {"role": "user", "content": ""}],
-                                                  SimpleNamespace(transcript_evidence=caller), [tool], 1, 32, Event(),
+                                                  SimpleNamespace(transcript_evidence=(
+                                                      None if decision == "unconfirmed_repeat" else caller)),
+                                                  [tool], 1, 32, Event(),
                                                   on_speech_prefix=prepared.append,
                                                   on_speech_approved=lambda: approved.append(True))
     assert approved == ([True] if decision == "reply" else [])
-    if decision == "echo":
+    if decision in {"echo", "unconfirmed_repeat"}:
         assert turn is None
     elif decision == "tool":
         assert turn.calls[0].name == "inspect"

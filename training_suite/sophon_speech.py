@@ -25,7 +25,7 @@ from training_suite.models.native_turn import MAX_ASSISTANT_TEXT_CHARS
 from training_suite.sophon_affect import split_affect
 from training_suite.sophon_acoustic_protocol import OUTPUT_SAMPLE_RATE as SAMPLE_RATE
 from training_suite.sophon_segment_pacing import SegmentPacing
-from training_suite.sophon_spoken_numeric import spell_english_money_and_dates
+from training_suite.sophon_spoken_numeric import spell_english_large_cardinals, spell_english_money_and_dates
 
 MAX_TEXT_CHARS = 512
 MAX_AUDIO_BYTES = SAMPLE_RATE * 2 * 60
@@ -130,7 +130,7 @@ def _spell_english_multiplication(text: str) -> str:
     def expand(match: re.Match) -> str:
         words = []
         for value in match.groups():
-            number = num2words(int(value.replace("−", "-")), lang="en").replace(" and ", " ")
+            number = num2words(int(value.replace("−", "-")), lang="en").replace(",", "").replace(" and ", " ")
             words.append(f"plus {number}" if value.startswith("+") else number)
         expression = f"{words[0]} times {words[1]} equals {words[2]}"
         prefix = text[:match.start()].rstrip()
@@ -403,7 +403,7 @@ class SophonSpeech:
             return text
         from num2words import num2words
 
-        spellings = {str(value): num2words(value, lang="en").replace(" and ", " ") for value in values}
+        spellings = {str(value): num2words(value, lang="en").replace(",", "").replace(" and ", " ") for value in values}
         words = _spell_english_multiplication(text).split(" ")
         for index, word in enumerate(words):
             token = word.lstrip("([\t\r\n\"“‘").rstrip(")]\t\r\n\"”’.,!?:;")
@@ -423,7 +423,7 @@ class SophonSpeech:
             raise ValueError("Learned affect controls require an enabled English Sophon worker")
         if language == "en":
             text = _spell_english_multiplication(_spell_english_clock_times(_spell_english_temperatures(text)))
-            text = spell_english_money_and_dates(text)
+            text = spell_english_large_cardinals(spell_english_money_and_dates(text))
         return text, language
 
     def _stream_frames(

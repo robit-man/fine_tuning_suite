@@ -855,15 +855,18 @@ class Qwen4AudioBackplane:
         )
         from training_suite.sophon_runtime import _with_system_notice
         if getattr(self, "native_duplex", False) and isinstance(history[audio_index]["content"], str):
-            from training_suite.sophon_speculative_response import NATIVE_ACOUSTIC_LIVE_PROMPT, DIRECT_AUDIO_RESPONSE_INSTRUCTION
+            from training_suite.sophon_speculative_response import (
+                LIVE_AUDIO_INSTRUCTION, LIVE_SPEAKER_GUIDANCE, NATIVE_ACOUSTIC_LIVE_PROMPT,
+            )
 
             prompt = list(history)
             # Preserve the session's selected personality and delivery
             # instructions, including the private device context.
-            prompt[0] = {**prompt[0], "content": NATIVE_ACOUSTIC_LIVE_PROMPT + "\n\n" + history[0]["content"]}
+            prompt[0] = {**prompt[0], "content": "\n\n".join(
+                (NATIVE_ACOUSTIC_LIVE_PROMPT, history[0]["content"], LIVE_SPEAKER_GUIDANCE))}
             current = prompt[audio_index]
             prompt[audio_index] = {**current, "content": "\n".join(filter(None, (
-                DIRECT_AUDIO_RESPONSE_INSTRUCTION, current["content"])))}
+                LIVE_AUDIO_INSTRUCTION, current["content"])))}
             index = audio_index
         else:
             prompt, index = _with_system_notice(history, audio_index, CONTROL_GUIDANCE)
@@ -905,12 +908,16 @@ class Qwen4AudioBackplane:
         if turn is None or cancelled.is_set():
             return None
         turn = resolve_disposition(validate_visible_turn(turn))
+        if turn.disposition == "intentional_repeat":
+            # The conversational path confirms the request to repeat
+            # independently of the reply decoder's selected disposition.
+            return None
         if turn.calls or turn.disposition == "ignored":
             return turn
         caller = getattr(media, "transcript_evidence", None) or getattr(media, "user_text", None)
-        if not turn.text or (turn.disposition != "repeat" and (
+        if not turn.text or (
                 copied_caller_reply(turn.text, caller) or prefixed_caller_reply(turn.text, caller)
-                or repeated_reply_span(turn.text))):
+                or repeated_reply_span(turn.text)):
             return None
         if on_speech_approved is not None and published and (turn.text == published or (
                 turn.text.startswith(published) and turn.text[len(published):len(published) + 1].isspace())):
@@ -939,7 +946,7 @@ class Qwen4AudioBackplane:
         def observe(tokens):
             nonlocal published
             incremental = getattr(self, "incremental_acoustic_speech", False)
-            if sentence := self._speakable_sentence(tokens, incremental=incremental):
+            if sentence := self._speakable_sentence(tokens):
                 if not published or (sentence.startswith(published) and sentence[len(published):len(published) + 1].isspace()):
                     on_speech_prefix(sentence)
                     published = sentence
@@ -978,9 +985,9 @@ class Qwen4AudioBackplane:
             raise NativeAssistantFormatError("native assistant reply did not match its response format") from exc
         return NativeAssistantTurn((decoded["content"] or "").strip(), calls)
 
-    def _speakable_sentence(self, tokens, *, incremental=False):
+    def _speakable_sentence(self, tokens):
         """Use the original assistant codec before considering any public prefix."""
-        from training_suite.sophon_speech import speakable_prefix, speakable_sentence
+        from training_suite.sophon_speech import speakable_sentence
 
         try:
             decoded = self.parse_assistant_ids(tokens, self.tokenizer)
@@ -989,8 +996,7 @@ class Qwen4AudioBackplane:
             return None
         if decoded["tool_calls"]:
             return None
-        select = speakable_prefix if incremental else speakable_sentence
-        return select(decoded["content"] or "")
+        return speakable_sentence(decoded["content"] or "")
 
 
 _SAMPLING_KEYS = {"temperature", "top_p", "top_k", "repetition_penalty", "seed"}

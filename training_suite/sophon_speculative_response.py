@@ -66,6 +66,19 @@ NATIVE_ACOUSTIC_LIVE_PROMPT = "\n\n".join((
 
 DIRECT_AUDIO_RESPONSE_INSTRUCTION = "Respond to the latest audible speech."
 
+LIVE_SPEAKER_GUIDANCE = (
+    "The current user audio is the person speaking to you. Within their utterance, I refers to that person "
+    "and you refers to you, the assistant, unless the words establish a quotation or a different addressee. "
+    "In your reply, speak for yourself in the first person and address the other person in the second person. "
+    "Answer about the person they ask about. Previous assistant messages are your earlier replies. "
+    "Keep setup instructions, recognition notes, and internal decisions out of ordinary conversation. "
+    "For a requested calculation, use safe_math_eval when available and speak its verified result."
+)
+LIVE_AUDIO_INSTRUCTION = (
+    "Answer the person speaking in the current user audio. "
+    "Any speech recognition hypothesis is a tentative quotation of that same person's words."
+)
+
 DIRECT_AUDIO_RESPONSE_SCHEMA = {
     "type": "object",
     "additionalProperties": False,

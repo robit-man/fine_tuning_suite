@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 162,
+  "revision": 163,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -921,6 +921,14 @@
       "estimate_minutes": 8,
       "workflows": ["phosphor-egg-role-attribution"],
       "note": "Diagnosed separate speaker-attribution, repetition, text delivery and numeric presentation failures on the deployed 0.4.150 services. Nine Egg 2 diagnostic requests showed mixed effects from explicit speaker attribution. The Prism direct path released an unsolicited repeat when recognition evidence was missing. On the existing Talker one full-text reply was 2.16 s versus 6.32 s from identical fragments with a word omitted by recognition. Raw grouped digits remained unreliable as a single message. The live arithmetic result was already incorrect upstream. Controlled render and recognition receipts are recorded in DUPLEX_RELEASE.md. Fix qualification is pending."
+    },
+    {
+      "id": "phosphor-live-speech-integrity-20261229",
+      "title": "Repair native turn attribution and speech delivery",
+      "status": "running",
+      "estimate_minutes": 35,
+      "workflows": ["phosphor-live-speech-integrity"],
+      "note": "Retain independent current-turn evidence, require confirmation for intentional repetition, stream complete speech units, and expand unambiguous cardinals before the original Talker. Test the Git candidate, let the device timers deploy, and check installed service and live response evidence."
     }
   ]
 }

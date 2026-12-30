@@ -37,3 +37,14 @@ def test_renderer_formats_only_english_and_preserves_the_committed_prefix():
     assert worker._prepare_text(sentence, "en") == (expected, "en")
     assert worker._prepare_text(sentence + " Keep code APT19.", "en") == (expected + " Keep code APT19.", "en")
     assert worker._prepare_text(sentence, "ja") == (sentence, "ja")
+
+
+def test_renderer_spells_standalone_large_counts_and_keeps_structured_numbers():
+    worker = SophonSpeech("ws://127.0.0.1:19800/tts")
+    sentence = "The counts were 3,603,600 and +456789. It changed by −1,025."
+    expected = ("The counts were three million six hundred three thousand six hundred and "
+                "plus four hundred fifty-six thousand seven hundred eighty-nine. "
+                "It changed by minus one thousand twenty-five.")
+    technical = " Version 123456.7, asset ID-123456, path /123456, decimal 1,234.5."
+    assert worker._prepare_text(sentence + technical, "en") == (expected + technical, "en")
+    assert worker._prepare_text(sentence, "ja") == (sentence, "ja")

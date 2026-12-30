@@ -29,6 +29,25 @@ _LARGE_CARDINAL = re.compile(
     r"(?P<value>[1-9][0-9]{0,2}(?:,[0-9]{3}){1,4}|[1-9][0-9]{2,14})"
     r"(?![\w/:=%−-]|[.,][0-9])"
 )
+_TRANSCRIPT_INTEGER = re.compile(
+    r"(?<![\w.,/:$#])([1-9][0-9]{0,2}(?:,[0-9]{3}){1,4}|0|[1-9][0-9]{0,14})(?![\w/:]|[.,][0-9])"
+)
+_WRITTEN_PRODUCT = re.compile(r"(?<=[0-9])[ \t]*[xX×][ \t]*(?=[0-9])")
+_SPOKEN_PRODUCT = re.compile(r"\b(?:multiplied by|times)\b", re.IGNORECASE)
+
+
+def normalize_product_transcript(text: str) -> str | None:
+    """Compare an uttered product with its written transcription."""
+    text = _WRITTEN_PRODUCT.sub(" times ", text)
+    if not _SPOKEN_PRODUCT.search(text):
+        return None
+    from num2words import num2words
+
+    text = _SPOKEN_PRODUCT.sub("times", text)
+    return _TRANSCRIPT_INTEGER.sub(
+        lambda match: num2words(int(match[0].replace(",", "")), lang="en").replace(",", "").replace(" and ", " "),
+        text,
+    )
 
 
 def spell_english_large_cardinals(text: str) -> str:

@@ -527,6 +527,16 @@ exact candidate files with `find` and inspect the directory with `du -sh`.
 Never run a recursive cleanup against the repository root, `outputs/`, a cache
 root, `$HOME`, or a path assembled from an unset variable.
 
+Before launching a run, check free space on every filesystem it will write to.
+Budget for simultaneous checkpoints, conversion copies, caches, and temporary
+files. Give each workflow its own scratch path on a filesystem with room.
+
+For an older unpublished run explicitly approved for deletion, confirm that
+live jobs, release manifests, and active evaluations do not reference its
+outputs. Keep the run configuration, source revision, data and checkpoint
+manifests or digests, metrics, and relevant logs. Verify the archive and record
+the exact paths removed and free space before and after on each mount.
+
 ## Dashboard Styling
 
 The dashboard uses a **GitHub-dark theme** (matching ollama.com/robit/ornith):

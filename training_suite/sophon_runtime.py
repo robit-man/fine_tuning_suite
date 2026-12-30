@@ -727,6 +727,15 @@ class NativeTurnRuntime:
         if cancel.is_set():
             return None
         caller = getattr(media, "transcript_evidence", None) or getattr(media, "user_text", None)
+        if getattr(media, "transcript_evidence", None):
+            from sophon_harness.acoustic_history import recognition_text, with_recognition_text
+
+            # The recognizer may have finished after the first native draft.
+            # Keep the resulting words with the original user audio on retry.
+            user = history[audio_index]
+            history = [*history[:audio_index],
+                       {**user, "content": with_recognition_text(user["content"], recognition_text(media))},
+                       *history[audio_index + 1:]]
         proposal = getattr(media, "speculative_response", None)
         if (prepare_private_speech is not None and proposal and proposal.get("decision") == "reply"
                 and proposal.get("speech") and not copied_caller_reply(proposal["speech"], caller)):

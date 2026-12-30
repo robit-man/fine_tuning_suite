@@ -133,22 +133,32 @@ def test_native_qwen4_stream_starts_with_complete_sentence_and_finishes_decode()
     assert turn.text == reply
 
 
-@pytest.mark.parametrize("decision", ["reply", "tool", "ignore", "echo", "unconfirmed_repeat"])
+@pytest.mark.parametrize("decision", ["reply", "tool", "ignore", "echo", "unconfirmed_repeat",
+                                      "late_echo", "unrecognized_tool"])
 def test_qwen4_private_direct_completion_keeps_disposition_and_native_actions(decision):
+    from concurrent.futures import Future
     from training_suite.models.native_turn import NativeAssistantTurn, NativeToolCall
 
     backplane = object.__new__(Qwen4AudioBackplane)
     prepared, approved = [], []
     tool = {"type": "function", "function": {"name": "inspect", "parameters": {"type": "object"}}}
     caller = "Could you describe the garden?"
+    media = SimpleNamespace(transcript_evidence=caller)
+    if decision in {"late_echo", "unrecognized_tool"}:
+        media = SimpleNamespace(transcript_evidence=None, transcript_future=Future())
+
     def complete(prompt, *, media, tools, audio_index, on_speech_prefix, **_options):
         assert audio_index == 1 and "participant in a live conversation" in prompt[0]["content"]
         assert tool in tools and any(entry["function"]["name"] == "conversation_disposition" for entry in tools)
-        if decision == "tool":
+        if decision == "unrecognized_tool":
+            media.transcript_future.set_result(None)
+        if decision in {"tool", "unrecognized_tool"}:
             return NativeAssistantTurn("", (NativeToolCall("call", "inspect", {}),))
         if decision == "ignore":
             return NativeAssistantTurn("", (NativeToolCall("control", "conversation_disposition", {"action": "ignore"}),))
-        if decision == "echo":
+        if decision == "late_echo":
+            media.transcript_future.set_result(caller)
+        if decision in {"echo", "late_echo"}:
             on_speech_prefix("Could you describe")
             return NativeAssistantTurn(caller, ())
         if decision == "unconfirmed_repeat":
@@ -160,14 +170,14 @@ def test_qwen4_private_direct_completion_keeps_disposition_and_native_actions(de
     backplane.complete_turn = complete
     turn = backplane.complete_direct_acoustic_turn([{"role": "system", "content": "Speak naturally."},
                                                    {"role": "user", "content": ""}],
-                                                  SimpleNamespace(transcript_evidence=(
-                                                      None if decision == "unconfirmed_repeat" else caller)),
-                                                  [tool], 1, 32, Event(),
+                                                  media, [tool], 1, 32, Event(),
                                                   on_speech_prefix=prepared.append,
                                                   on_speech_approved=lambda: approved.append(True))
     assert approved == ([True] if decision == "reply" else [])
-    if decision in {"echo", "unconfirmed_repeat"}:
+    if decision in {"echo", "unconfirmed_repeat", "late_echo", "unrecognized_tool"}:
         assert turn is None
+        if decision == "late_echo":
+            assert media.transcript_evidence == caller
     elif decision == "tool":
         assert turn.calls[0].name == "inspect"
     elif decision == "ignore":

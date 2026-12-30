@@ -7,6 +7,7 @@ import json
 import hashlib
 import importlib
 from collections import OrderedDict
+from concurrent.futures import CancelledError, TimeoutError as FutureTimeout
 from copy import deepcopy
 from dataclasses import dataclass
 from itertools import takewhile
@@ -912,9 +913,24 @@ class Qwen4AudioBackplane:
             # The conversational path confirms the request to repeat
             # independently of the reply decoder's selected disposition.
             return None
-        if turn.calls or turn.disposition == "ignored":
+        if turn.disposition == "ignored":
             return turn
         caller = getattr(media, "transcript_evidence", None) or getattr(media, "user_text", None)
+        reference = getattr(media, "transcript_future", None)
+        if not caller and reference is not None:
+            # Audio encoding, decoding and private speech can overlap the
+            # recognizer. Give its evidence a bounded chance to catch up
+            # before the direct path releases public speech or a tool call.
+            try:
+                caller = reference.result(timeout=1.5)
+            except (CancelledError, FutureTimeout):
+                return None
+            if cancelled.is_set() or not caller:
+                return None
+            media.transcript_evidence = caller
+            media.user_text = caller
+        if turn.calls:
+            return turn
         if not turn.text or (
                 copied_caller_reply(turn.text, caller) or prefixed_caller_reply(turn.text, caller)
                 or repeated_reply_span(turn.text)):

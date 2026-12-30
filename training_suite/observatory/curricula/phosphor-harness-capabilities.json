@@ -962,8 +962,8 @@
       "id": "phosphor-natural-live-desktop-convergence",
       "title": "Qualify natural speech and autonomous desktop workflows",
       "status": "running",
-      "workflows": ["phosphor-laptop-light-163", "phosphor-live-tool-review-handoff"],
-      "note": "0.4.165 is published with live retry feedback and short copied-speech fixes. Check the exact scheduled installations and qualify natural social and follow-up turns. Use short requests that specify an outcome and leave the steps to the model. Verify effects across installed browsers, a file manager, an editor and another app. Retain every miss and score operator-driven checks separately. See WO-07."
+      "workflows": ["phosphor-laptop-light-163", "phosphor-live-tool-review-handoff", "phosphor-native-text-interface"],
+      "note": "0.4.165 returned to listening on all four devices and the laptop started Gedit through a model-owned turn. 0.4.167 is published for the accessibility and desktop default handler fixes. Verify exact scheduled installs, natural conversation, and short model-owned effects across browsers and native apps. Retain every miss and score operator-driven checks separately. See WO-07."
     },
     {
       "id": "phosphor-held-pronunciation",

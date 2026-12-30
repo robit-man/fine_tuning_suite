@@ -1,6 +1,6 @@
 {
   "id": "phosphor-harness-capabilities",
-  "revision": 159,
+  "revision": 162,
   "title": "Phosphor - device capability repair",
   "goal": "Qualify the same Phosphor Harness release on the laptop and Egg using model-native desktop actions, live laptop voice and recorded-input Egg voice evidence.",
   "stages": [
@@ -913,6 +913,14 @@
       "estimate_minutes": 25,
       "workflows": ["phosphor-egg1-eager-stream"],
       "note": "Compare the two Jetson audio paths, time native generation, measure the first approved PCM and playback buffering, and check complete delivery on direct ALSA. Retain native tools and the acoustic commit fence. The 0.4.150 timers verified all 81 runtime files on four devices. The laptop stayed paused. Both Eggs and Prism resumed listening. Egg 1 automatically recovered 99 CUDA layers and reduced recorded-input first PCM from 7.109 to 4.277 seconds on the same clock request. Neither Egg produced a live turn in this window. The five-second microphone-to-speaker and sustained playback gates remain open. Egg 2 repeated idle memory encoding errors."
+    },
+    {
+      "id": "phosphor-egg-speaker-attribution-20261229",
+      "title": "Diagnose speaker attribution and live speech delivery",
+      "status": "done",
+      "estimate_minutes": 8,
+      "workflows": ["phosphor-egg-role-attribution"],
+      "note": "Diagnosed separate speaker-attribution, repetition, text delivery and numeric presentation failures on the deployed 0.4.150 services. Nine Egg 2 diagnostic requests showed mixed effects from explicit speaker attribution. The Prism direct path released an unsolicited repeat when recognition evidence was missing. On the existing Talker one full-text reply was 2.16 s versus 6.32 s from identical fragments with a word omitted by recognition. Raw grouped digits remained unreliable as a single message. The live arithmetic result was already incorrect upstream. Controlled render and recognition receipts are recorded in DUPLEX_RELEASE.md. Fix qualification is pending."
     }
   ]
 }

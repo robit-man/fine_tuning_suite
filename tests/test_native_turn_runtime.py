@@ -203,6 +203,50 @@ def test_learned_admission_waits_for_recognition_from_the_final_turn():
     assert result == "unavailable"
 
 
+def test_recent_room_exchange_keeps_native_preparation_private_until_reviewed():
+    import json
+    from time import monotonic
+
+    room = "I can ask them tomorrow."
+    heard = "Could you check it now?"
+    prepared = Event()
+
+    class Backplane:
+        live_public_delivery_review = True
+        direct_acoustic_streaming = True
+
+        def complete_direct_acoustic_turn(self, *_args, **_options):
+            prepared.set()
+            return NativeAssistantTurn("I will take a look.", ())
+
+        def review_live_address(self, messages, **_options):
+            evidence = json.loads(messages[-1]["content"])
+            assert evidence["latest_speech"] == heard
+            assert evidence["recent_unaddressed_room_speech"] == [room]
+            return "quiet"
+
+    class Addressee:
+        threshold = 0.08
+
+        def score(self, *_args):
+            return 0.99
+
+    class Speech:
+        def frames(self, *_args, **_options):
+            pytest.fail("A room exchange may not release public speech")
+
+        continuing_frames = frames
+
+    runtime = NativeTurnRuntime(Backplane(), Speech(), addressee=Addressee())
+    runtime._recent_room_speech.append((monotonic(), room))
+    result = list(runtime.run_committed_turn(
+        [{"role": "user", "content": ""}],
+        media=SimpleNamespace(transcript_evidence=heard), conversation_disposition=True,
+    ))
+    assert prepared.is_set()
+    assert result == [NativeAssistantTurn("", (), disposition="ignored")]
+
+
 @pytest.mark.parametrize("verdict", ["act", "quiet", "unaddressed", "defer"])
 def test_tool_opening_is_reviewed_separately_from_its_native_effect(verdict):
     pytest.importorskip("referencing")

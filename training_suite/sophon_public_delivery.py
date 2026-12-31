@@ -13,9 +13,11 @@ PUBLIC_ADDRESS_POLICY = (
     "with no evidence of another addressee. A person can address the assistant without using its name. "
     "Use recent dialogue to resolve a clear follow-up. Treat an utterance to a different person, an exchange within "
     "a group, first-person self-talk, quoted speech or a fragment without an invitation to participate as quiet. "
+    "Recent unaddressed room speech is separate evidence and can establish a side conversation. "
     "A direct question addressed by name to a different person belongs to that person. "
     "When an audio span is present, use it to clarify the latest speech. "
-    "Return repeat only for a request to quote, read aloud or repeat specified words to the speaker. "
+    "Choose repeat when the speaker directly asks Phosphor to quote, read aloud or repeat specified words. "
+    "The words to be spoken may follow the request as a new sentence. "
     "An overheard quote or a report of an earlier reading request is quiet. "
     "Return exactly one decision word: addressed, repeat or quiet."
 )
@@ -99,10 +101,11 @@ def copied_live_speech(history, audio_index, heard, text, *, already_spoken=()):
             or repeated_reply_span(text) or any(copied_previous_reply(text, old) for old in past))
 
 
-def public_address_prompt(history, audio_index, heard):
+def public_address_prompt(history, audio_index, heard, room_speech=()):
     return _review_messages(PUBLIC_ADDRESS_POLICY, {
         "latest_speech": heard,
         "recent_dialogue": recent_public_dialogue(history[:audio_index]),
+        "recent_unaddressed_room_speech": list(room_speech),
     })
 
 

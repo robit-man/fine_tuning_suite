@@ -403,6 +403,7 @@ class NativeTurnRuntime:
             try:
                 result = None
                 requires_repetition = False
+                room_speech = [text for when, text in self._recent_room_speech if started - when < 120]
                 if heard and self.addressee is not None:
                     context = [row["text"] for row in recent_public_dialogue(history[:audio_index])]
                     score = self.addressee.score(heard, context)
@@ -412,16 +413,17 @@ class NativeTurnRuntime:
                     if score < self.addressee.threshold:
                         requires_repetition = True
                     elif score >= 0.5:
-                        result = "addressed"
+                        if not room_speech:
+                            result = "addressed"
                     elif callable(getattr(self.backplane, "classify_address_evidence", None)):
                         from sophon_harness.conversation_recovery import intent_messages
 
-                        messages, _ = intent_messages(history, audio_index, heard)
+                        messages, _ = intent_messages(history, audio_index, heard, recent_room_speech=room_speech)
                         evidence = self.backplane.classify_address_evidence(messages, media=media, cancelled=cancel)
                         if evidence == "elsewhere":
                             result = "quiet"
                 if result is None and not cancel.is_set() and (heard or self.addressee is None):
-                    prompt = public_address_prompt(history, audio_index, heard)
+                    prompt = public_address_prompt(history, audio_index, heard, room_speech)
                     result = self.backplane.review_live_address(prompt, media=media, heard=heard, cancelled=cancel)
                 if not cancel.is_set() and isinstance(result, str):
                     answer = result.strip().casefold()
@@ -674,7 +676,7 @@ class NativeTurnRuntime:
                 stream_acoustic = getattr(self.backplane, "complete_direct_acoustic_turn", None)
                 if (round_index == 0 and conversation_disposition and media is not None and speak
                         and getattr(self.backplane, "direct_acoustic_streaming", False)
-                        and not self._recent_room_speech and callable(stream_acoustic)
+                        and (review_delivery or not self._recent_room_speech) and callable(stream_acoustic)
                         and callable(getattr(self.speech, "continuing_frames", None))):
                     if getattr(media, "transcript_future", None) is not None:
                         start_address_review()

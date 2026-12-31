@@ -140,7 +140,8 @@ def test_live_speech_rejects_progress_already_spoken_before_the_latest_update():
 
 
 @pytest.mark.parametrize("extracted", ["Seven paper stars.", "Eight paper stars."])
-def test_live_repetition_is_tied_to_the_words_actually_heard(extracted):
+@pytest.mark.parametrize("native_address", ["repeat", "addressed"])
+def test_live_repetition_is_tied_to_the_words_actually_heard(extracted, native_address):
     heard = "Please repeat these words: seven paper stars."
     draft = "An unrelated reply."
 
@@ -152,7 +153,7 @@ def test_live_repetition_is_tied_to_the_words_actually_heard(extracted):
             return NativeAssistantTurn(draft, ())
 
         def review_live_address(self, _messages, **_options):
-            return "repeat"
+            return native_address
 
         def extract_live_repetition(self, _messages, **_options):
             return extracted
@@ -168,7 +169,8 @@ def test_live_repetition_is_tied_to_the_words_actually_heard(extracted):
         def continuing_frames(self, *_args, **_kwargs):
             pytest.fail("This native reply has no streaming prefix")
 
-    events = list(NativeTurnRuntime(Backplane(), Speech()).run_committed_turn(
+    addressee = SimpleNamespace(threshold=0.2, score=lambda *_: 0.01)
+    events = list(NativeTurnRuntime(Backplane(), Speech(), addressee=addressee).run_committed_turn(
         [{"role": "user", "content": ""}],
         media=SimpleNamespace(transcript_evidence=heard), conversation_disposition=True,
     ))

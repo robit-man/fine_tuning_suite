@@ -428,7 +428,7 @@ class NativeTurnRuntime:
                 if not cancel.is_set() and isinstance(result, str):
                     answer = result.strip().casefold()
                     if answer in PUBLIC_ADDRESS_DECISIONS:
-                        decision = "quiet" if requires_repetition and answer != "repeat" else answer
+                        decision = "verify_repetition" if requires_repetition and answer == "addressed" else answer
                         if activity_observer is not None:
                             activity_observer(event="public_delivery_native_address", stage="addressee",
                                               native_decision=answer, repetition_required=requires_repetition)
@@ -719,12 +719,16 @@ class NativeTurnRuntime:
                                                trace_decode=trace_round)
                 literal_repetition = None
                 extract_repetition = getattr(self.backplane, "extract_live_repetition", None)
-                if (review_address and callable(extract_repetition) and not cancel.is_set()
-                        and addressed() and address is not None and address.result() == "repeat"):
+                if review_address:
+                    start_address_review()
+                if (address is not None and address.result() in {"repeat", "verify_repetition"}
+                        and callable(extract_repetition) and not cancel.is_set()):
                     heard = live_delivery_heard(media)
                     if heard:
                         try:
-                            proposed_text = extract_repetition(repetition_prompt(heard), cancelled=cancel)
+                            room_speech = [text for when, text in self._recent_room_speech
+                                           if time.monotonic() - when < 120]
+                            proposed_text = extract_repetition(repetition_prompt(heard, room_speech), cancelled=cancel)
                             literal_repetition = confirmed_repetition(heard, proposed_text)
                         except (RuntimeError, ValueError, OSError) as error:
                             logging.getLogger(__name__).warning("Native repetition extraction failed: %s", type(error).__name__)
@@ -734,7 +738,7 @@ class NativeTurnRuntime:
                             ))
                 if turn is None or cancel.is_set():
                     return
-                if (turn.text or turn.calls) and not addressed():
+                if (turn.text or turn.calls) and literal_repetition is None and not addressed():
                     turn = NativeAssistantTurn("", (), disposition="ignored")
                 if cancel.is_set():
                     return
@@ -839,7 +843,7 @@ class NativeTurnRuntime:
                     return
                 if conversation_disposition and media is not None and round_index == 0:
                     if turn.disposition == "ignored":
-                        caller = getattr(media, "transcript_evidence", None) or getattr(media, "user_text", None)
+                        caller = live_delivery_heard(media)
                         if isinstance(caller, str) and caller.strip():
                             self._recent_room_speech.append((time.monotonic(), caller[-500:]))
                     else:

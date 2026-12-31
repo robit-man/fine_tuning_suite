@@ -48,14 +48,19 @@ PUBLIC_DELIVERY_POLICY = (
 PUBLIC_DELIVERY_DECISIONS = ("speak", "act", "quiet", "revise")
 
 REPETITION_POLICY = (
-    "The speaker asked for exact repetition or reading. Extract the consecutive words they want spoken from the latest "
-    "utterance, without the request to repeat them. Preserve the order and the actual wording. Return an empty string "
-    "when the requested words do not appear in the latest utterance."
+    "Determine whether the speaker is directly asking Phosphor to speak particular words now. "
+    "Return an empty string for speech addressed to another person, narration, overheard quotations, or requests "
+    "where Phosphor would have to choose the wording. For a direct request to speak words contained in the current "
+    "utterance, extract only those consecutive words. Preserve their order and wording. "
+    "Return an empty string if the intended words are missing or the request is unclear."
 )
 
 
-def repetition_prompt(heard):
-    return _review_messages(REPETITION_POLICY, {"latest_speech": heard})
+def repetition_prompt(heard, room_speech=()):
+    return _review_messages(REPETITION_POLICY, {
+        "latest_speech": heard,
+        "recent_unaddressed_room_speech": list(room_speech),
+    })
 
 
 def confirmed_repetition(heard, text):

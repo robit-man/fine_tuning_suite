@@ -428,7 +428,9 @@ class NativeTurnRuntime:
                 if not cancel.is_set() and isinstance(result, str):
                     answer = result.strip().casefold()
                     if answer in PUBLIC_ADDRESS_DECISIONS:
-                        decision = "verify_repetition" if requires_repetition and answer == "addressed" else answer
+                        # An extractor can find a span in almost any utterance.
+                        # Only the independent address decision can request repetition.
+                        decision = "quiet" if requires_repetition and answer != "repeat" else answer
                         if activity_observer is not None:
                             activity_observer(event="public_delivery_native_address", stage="addressee",
                                               native_decision=answer, repetition_required=requires_repetition)
@@ -721,7 +723,7 @@ class NativeTurnRuntime:
                 extract_repetition = getattr(self.backplane, "extract_live_repetition", None)
                 if review_address:
                     start_address_review()
-                if (address is not None and address.result() in {"repeat", "verify_repetition"}
+                if (address is not None and address.result() == "repeat"
                         and callable(extract_repetition) and not cancel.is_set()):
                     heard = live_delivery_heard(media)
                     if heard:
@@ -738,7 +740,7 @@ class NativeTurnRuntime:
                             ))
                 if turn is None or cancel.is_set():
                     return
-                if (turn.text or turn.calls) and literal_repetition is None and not addressed():
+                if (turn.text or turn.calls) and not addressed():
                     turn = NativeAssistantTurn("", (), disposition="ignored")
                 if cancel.is_set():
                     return

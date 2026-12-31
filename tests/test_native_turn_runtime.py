@@ -156,6 +156,8 @@ def test_live_repetition_is_tied_to_the_words_actually_heard(extracted, native_a
             return native_address
 
         def extract_live_repetition(self, _messages, **_options):
+            if native_address != "repeat":
+                pytest.fail("A generic address decision cannot authorize copying part of room speech")
             return extracted
 
         def review_live_delivery(self, _messages, **_options):
@@ -174,7 +176,7 @@ def test_live_repetition_is_tied_to_the_words_actually_heard(extracted, native_a
         [{"role": "user", "content": ""}],
         media=SimpleNamespace(transcript_evidence=heard), conversation_disposition=True,
     ))
-    if extracted.startswith("Seven"):
+    if native_address == "repeat" and extracted.startswith("Seven"):
         assert events == [NativeAssistantTurn(extracted, (), disposition="intentional_repeat"),
                           NativeSpeechFrame(b"\1\0")]
     else:

@@ -1,6 +1,6 @@
 {
   "id": "phosphor-prism-computer-use",
-  "revision": 12,
+  "revision": 13,
   "title": "Phosphor Prism - computer use",
   "goal": "0/20 unwanted tool calls and at least 16/20 computer-use tasks (browser and files, screenshots as visual input), with spoken comprehension no worse. Promote only if no goal regresses.",
   "targets": [
@@ -121,10 +121,10 @@
     {
       "id": "learned-speech-admission",
       "title": "Train and qualify independent addressee evidence and speech provenance",
-      "status": "running",
-      "estimate_minutes": 15,
-      "workflows": ["phosphor-voice-provenance-dec30", "phosphor-9b-single-source-replay", "phosphor-room-speaker-evidence", "phosphor-addressee-training-intake", "phosphor-compact-addressee-dec30", "phosphor-compact-addressee-calibration-dec30", "phosphor-compact-addressee-held-dec30", "phosphor-compact-addressee-device-dec30", "phosphor-compact-addressee-vocative-dec30", "phosphor-addressee-onnx-dec30", "phosphor-asr-identity-probe", "phosphor-combined-audible-dec30"],
-      "note": "Preserve distinct speech and recognition inputs, block copied assistant and user speech before release, and train an isolated addressee readout without fitting device incidents. Verify packed CPU logits, complete spoken and quiet trials, and actual effects before release."
+      "status": "failed",
+      "estimate_minutes": 7,
+      "workflows": ["phosphor-voice-provenance-dec30", "phosphor-9b-single-source-replay", "phosphor-room-speaker-evidence", "phosphor-addressee-training-intake", "phosphor-compact-addressee-dec30", "phosphor-compact-addressee-calibration-dec30", "phosphor-compact-addressee-held-dec30", "phosphor-compact-addressee-device-dec30", "phosphor-compact-addressee-vocative-dec30", "phosphor-addressee-onnx-dec30", "phosphor-asr-identity-probe", "phosphor-combined-audible-dec30", "phosphor-final-9b-public-speech-dec30", "phosphor-final-9b-readback-dec30", "phosphor-prism-preview-fix-dec30", "phosphor-prism-continuity-dec30", "phosphor-prism-context-verified-dec30", "phosphor-prism-quotation-dec30", "phosphor-native-repeat-endpoint-dec30", "phosphor-native-tail-padding-dec30", "phosphor-native-tail-readback-dec30"],
+      "note": "Four 9B room trials were silent. Two of three replies exceeded five seconds. The reduced Prism trial with provisional quotation extraction spoke on one of two room trials. Restore explicit repetition authorization. The native Talker repeated a partial final word. The end-padding intervention lost that word in the Large-v3 readback."
     }
   ],
   "sources": [

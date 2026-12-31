@@ -81,7 +81,7 @@ def live_delivery_heard(media):
     return ""
 
 
-def copied_live_speech(history, audio_index, heard, text, *, requested_repeat=False, already_spoken=""):
+def copied_live_speech(history, audio_index, heard, text, *, already_spoken=()):
     from sophon_harness.conversation_recovery import (
         contains_prompt_echo, copied_caller_reply, copied_previous_reply, prefixed_caller_reply, repeated_reply_span,
     )
@@ -91,12 +91,10 @@ def copied_live_speech(history, audio_index, heard, text, *, requested_repeat=Fa
     instructions = [row["content"] for row in history if row["role"] == "system"]
     if contains_prompt_echo(text, LIVE_AUDIO_INSTRUCTION, LIVE_SPEAKER_GUIDANCE, *instructions):
         return True
-    if requested_repeat:
-        return False
-    if already_spoken.strip().casefold() == text.strip().casefold():
+    if any(words.strip().casefold() == text.strip().casefold() for words in already_spoken):
         return True
-    past = [already_spoken, *(row["text"] for row in recent_public_dialogue(history[:audio_index])
-                              if row["role"] == "assistant")]
+    past = [*already_spoken, *(row["text"] for row in recent_public_dialogue(history[:audio_index])
+                               if row["role"] == "assistant")]
     return (copied_caller_reply(text, heard) or prefixed_caller_reply(text, heard)
             or repeated_reply_span(text) or any(copied_previous_reply(text, old) for old in past))
 
@@ -120,7 +118,7 @@ def recent_public_dialogue(history):
             and isinstance(row.get("content"), str) and row["content"].strip()][-4:]
 
 
-def public_delivery_prompt(history, audio_index, heard, text, calls, phase, already_spoken=""):
+def public_delivery_prompt(history, audio_index, heard, text, calls, phase, already_spoken=()):
     """Keep private policy separate from the speech, dialogue and receipts it judges."""
     prior = recent_public_dialogue(history[:audio_index])
     receipts = [{"name": row.get("name"), "result": row["content"][:1200]}
@@ -130,7 +128,7 @@ def public_delivery_prompt(history, audio_index, heard, text, calls, phase, alre
         "latest_speech": heard,
         "recent_dialogue": prior,
         "current_tool_results": receipts,
-        "already_spoken_this_turn": already_spoken,
+        "already_spoken_this_turn": [words[-420:] for words in already_spoken[-4:]],
         "phase": phase,
         "proposed_speech": text,
         "proposed_actions": [{"name": call.name, "arguments": call.arguments}

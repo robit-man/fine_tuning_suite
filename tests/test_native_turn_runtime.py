@@ -81,7 +81,8 @@ _USER = [{"role": "user", "content": "What's the weather in Seattle?"}]
 _CALL = '<tool_call>{"name":"weather","arguments":{"city":"Seattle"}}</tool_call><|im_end|>'
 
 
-def test_live_retry_replaces_an_assistant_echo_with_the_current_reply():
+@pytest.mark.parametrize("draft_disposition", [None, "intentional_repeat"])
+def test_live_retry_replaces_an_assistant_echo_with_the_current_reply(draft_disposition):
     heard = "What causes thunder?"
     old = "The garden looks lovely after the rain."
     reply = "Thunder is the sound of air expanding around lightning."
@@ -92,7 +93,7 @@ def test_live_retry_replaces_an_assistant_echo_with_the_current_reply():
         direct_acoustic_streaming = True
 
         def complete_direct_acoustic_turn(self, *_args, **_options):
-            return NativeAssistantTurn(old, ())
+            return NativeAssistantTurn(old, (), disposition=draft_disposition)
 
         def review_live_address(self, _messages, **_options):
             return "addressed"
@@ -124,6 +125,18 @@ def test_live_retry_replaces_an_assistant_echo_with_the_current_reply():
     ))
     assert events == [NativeAssistantTurn(reply, ()), NativeSpeechFrame(b"\1\0")]
     assert delivered == [reply]
+
+
+def test_live_speech_rejects_progress_already_spoken_before_the_latest_update():
+    from training_suite.sophon_public_delivery import copied_live_speech
+
+    hearing = "Would you check how much the supplies cost?"
+    earlier = "I am comparing the prices."
+    latest = "I found three suppliers."
+    history = [{"role": "user", "content": ""}]
+    spoken = (earlier, latest)
+    assert copied_live_speech(history, 0, hearing, earlier, already_spoken=spoken)
+    assert not copied_live_speech(history, 0, hearing, "The lowest total is six dollars.", already_spoken=spoken)
 
 
 @pytest.mark.parametrize("extracted", ["Seven paper stars.", "Eight paper stars."])
@@ -164,6 +177,30 @@ def test_live_repetition_is_tied_to_the_words_actually_heard(extracted):
                           NativeSpeechFrame(b"\1\0")]
     else:
         assert events == [NativeAssistantTurn("", (), disposition="ignored")]
+
+
+def test_learned_admission_waits_for_recognition_from_the_final_turn():
+    class PendingReference:
+        def done(self):
+            return False
+
+        def result(self, *, timeout):
+            assert timeout >= 3
+            raise TimeoutError()
+
+    class Backplane:
+        def review_live_address(self, *_args, **_options):
+            pytest.fail("An unfinished recognizer cannot authorize public speech through acoustic fallback")
+
+    class Addressee:
+        def score(self, *_args):
+            pytest.fail("No current words were recognized")
+
+    runtime = NativeTurnRuntime(Backplane(), addressee=Addressee())
+    history = [{"role": "user", "content": ""}]
+    media = SimpleNamespace(transcript_future=PendingReference())
+    result = runtime._review_live_address(history, media, 0, Event(), None)
+    assert result == "unavailable"
 
 
 @pytest.mark.parametrize("verdict", ["act", "quiet", "unaddressed", "defer"])

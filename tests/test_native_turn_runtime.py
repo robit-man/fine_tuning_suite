@@ -81,6 +81,91 @@ _USER = [{"role": "user", "content": "What's the weather in Seattle?"}]
 _CALL = '<tool_call>{"name":"weather","arguments":{"city":"Seattle"}}</tool_call><|im_end|>'
 
 
+def test_live_retry_replaces_an_assistant_echo_with_the_current_reply():
+    heard = "What causes thunder?"
+    old = "The garden looks lovely after the rain."
+    reply = "Thunder is the sound of air expanding around lightning."
+    delivered = []
+
+    class Backplane:
+        live_public_delivery_review = True
+        direct_acoustic_streaming = True
+
+        def complete_direct_acoustic_turn(self, *_args, **_options):
+            return NativeAssistantTurn(old, ())
+
+        def review_live_address(self, _messages, **_options):
+            return "addressed"
+
+        def review_live_delivery(self, messages, **_options):
+            import json
+
+            delivered.append(json.loads(messages[-1]["content"])["proposed_speech"])
+            return "speak"
+
+        def complete_turn(self, messages, *, media, **_options):
+            assert media is None
+            assert messages[-1] == {"role": "user", "content": heard}
+            return NativeAssistantTurn(reply, ())
+
+    class Speech:
+        def frames(self, text, _language, *, cancelled):
+            assert text == reply
+            yield b"\1\0"
+
+        def continuing_frames(self, *_args, **_kwargs):
+            pytest.fail("This native reply finishes before publishing a streaming prefix")
+
+    history = [{"role": "user", "content": "How is the garden?"},
+               {"role": "assistant", "content": old},
+               {"role": "user", "content": ""}]
+    events = list(NativeTurnRuntime(Backplane(), Speech()).run_committed_turn(
+        history, media=SimpleNamespace(transcript_evidence=heard), conversation_disposition=True,
+    ))
+    assert events == [NativeAssistantTurn(reply, ()), NativeSpeechFrame(b"\1\0")]
+    assert delivered == [reply]
+
+
+@pytest.mark.parametrize("extracted", ["Seven paper stars.", "Eight paper stars."])
+def test_live_repetition_is_tied_to_the_words_actually_heard(extracted):
+    heard = "Please repeat these words: seven paper stars."
+    draft = "An unrelated reply."
+
+    class Backplane:
+        live_public_delivery_review = True
+        direct_acoustic_streaming = True
+
+        def complete_direct_acoustic_turn(self, *_args, **_options):
+            return NativeAssistantTurn(draft, ())
+
+        def review_live_address(self, _messages, **_options):
+            return "repeat"
+
+        def extract_live_repetition(self, _messages, **_options):
+            return extracted
+
+        def review_live_delivery(self, _messages, **_options):
+            return "quiet"
+
+    class Speech:
+        def frames(self, text, _language, *, cancelled):
+            assert text == "Seven paper stars."
+            yield b"\1\0"
+
+        def continuing_frames(self, *_args, **_kwargs):
+            pytest.fail("This native reply has no streaming prefix")
+
+    events = list(NativeTurnRuntime(Backplane(), Speech()).run_committed_turn(
+        [{"role": "user", "content": ""}],
+        media=SimpleNamespace(transcript_evidence=heard), conversation_disposition=True,
+    ))
+    if extracted.startswith("Seven"):
+        assert events == [NativeAssistantTurn(extracted, (), disposition="intentional_repeat"),
+                          NativeSpeechFrame(b"\1\0")]
+    else:
+        assert events == [NativeAssistantTurn("", (), disposition="ignored")]
+
+
 @pytest.mark.parametrize("verdict", ["act", "quiet", "unaddressed", "defer"])
 def test_tool_opening_is_reviewed_separately_from_its_native_effect(verdict):
     pytest.importorskip("referencing")

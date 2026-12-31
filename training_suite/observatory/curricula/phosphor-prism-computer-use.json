@@ -1,6 +1,6 @@
 {
   "id": "phosphor-prism-computer-use",
-  "revision": 10,
+  "revision": 12,
   "title": "Phosphor Prism - computer use",
   "goal": "0/20 unwanted tool calls and at least 16/20 computer-use tasks (browser and files, screenshots as visual input), with spoken comprehension no worse. Promote only if no goal regresses.",
   "targets": [
@@ -109,6 +109,22 @@
       "status": "waiting",
       "estimate_minutes": 75,
       "note": "Test harmless browser, editor, files and calculator tasks, related nonactions and conversational controls. Keep unsuccessful actions, private commentary and unsupported claims in the denominator. Confirm effects from device state. Apply native supervision only after locating the remaining failures."
+    },
+    {
+      "id": "public-speech-regression",
+      "title": "Qualify public speech and device actions from overlapped native replies",
+      "status": "failed",
+      "estimate_minutes": 30,
+      "workflows": ["phosphor-public-speech-fix", "phosphor-public-speech-replay", "phosphor-prism-public-replay", "phosphor-input-act-probe", "phosphor-addressee-logit-probe"],
+      "note": "The independent addressee and proposal fences ran on both full backplanes. The 9B admitted two of four quiet cases and dispatched mock actions. Prism admitted one of four quiet cases and all addressed replies missed five seconds on the digital path. The candidate remains held for learned semantic admission and deployed microphone-to-speaker qualification."
+    },
+    {
+      "id": "learned-speech-admission",
+      "title": "Train and qualify independent addressee evidence and speech provenance",
+      "status": "running",
+      "estimate_minutes": 15,
+      "workflows": ["phosphor-voice-provenance-dec30", "phosphor-9b-single-source-replay", "phosphor-room-speaker-evidence", "phosphor-addressee-training-intake", "phosphor-compact-addressee-dec30", "phosphor-compact-addressee-calibration-dec30", "phosphor-compact-addressee-held-dec30", "phosphor-compact-addressee-device-dec30", "phosphor-compact-addressee-vocative-dec30", "phosphor-addressee-onnx-dec30", "phosphor-asr-identity-probe", "phosphor-combined-audible-dec30"],
+      "note": "Preserve distinct speech and recognition inputs, block copied assistant and user speech before release, and train an isolated addressee readout without fitting device incidents. Verify packed CPU logits, complete spoken and quiet trials, and actual effects before release."
     }
   ],
   "sources": [

@@ -8,6 +8,7 @@ import hashlib
 import importlib
 from collections import OrderedDict
 from concurrent.futures import CancelledError, TimeoutError as FutureTimeout
+from contextlib import contextmanager
 from copy import deepcopy
 from dataclasses import dataclass
 from itertools import takewhile
@@ -886,6 +887,19 @@ class Qwen4AudioBackplane:
         return self._conversation_assessment(messages, cancelled=cancelled,
                                              media=None if heard else media, output_tokens=10)
 
+    def extract_live_repetition(self, messages, *, cancelled):
+        return self._conversation_assessment(messages, cancelled=cancelled, output_tokens=96)
+
+    @contextmanager
+    def fast_live_reply(self):
+        fast = getattr(self, "native_duplex", False) and TURN_REASONING.get() is None
+        token = TURN_REASONING.set("off") if fast else None
+        try:
+            yield
+        finally:
+            if token is not None:
+                TURN_REASONING.reset(token)
+
     def complete_direct_acoustic_turn(self, history, media, tools, audio_index, max_new_tokens, cancelled, *,
                                       on_speech_prefix=None, on_speech_approved=None, trace_decode=None,
                                       system_prefix_cache=None):
@@ -905,17 +919,12 @@ class Qwen4AudioBackplane:
 
         # The initial acoustic reply uses the trained speech template. Tool
         # continuations retain the selected reasoning profile and receipts.
-        fast = getattr(self, "native_duplex", False) and TURN_REASONING.get() is None
-        token = TURN_REASONING.set("off") if fast else None
-        try:
+        with self.fast_live_reply():
             turn = self.complete_turn(prompt, media=media, tools=definitions, audio_index=index,
                                       max_new_tokens=max_new_tokens, cancelled=cancelled,
                                       on_speech_prefix=prepare if on_speech_prefix is not None else None,
                                       trace_decode=trace_decode, system_prefix_cache=system_prefix_cache,
                                       refresh_conversation_prefix=True)
-        finally:
-            if token is not None:
-                TURN_REASONING.reset(token)
         if turn is None or cancelled.is_set():
             return None
         turn = resolve_disposition(validate_visible_turn(turn))

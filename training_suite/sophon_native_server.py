@@ -343,10 +343,12 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
                   cache_system_prefix: bool = False, speak_tool_prefaces: bool = True):
     from training_suite.sophon_acoustic_session import AcousticTurnSession, prepare_input_pcm_directory
     from training_suite.sophon_acoustic_websocket import AcousticWebSocketSession
+    from training_suite.sophon_addressee import configured_addressee
     from training_suite.sophon_runtime import NativeToolResult, NativeTurnRuntime, _tool_validators
     from training_suite.sophon_speech import SophonSpeech
 
     trace_input_pcm_dir = prepare_input_pcm_directory(trace_input_pcm_dir)
+    addressee = configured_addressee()
     if progressive_speech and ("qwen4" not in profile or profile["language"] != "en"):
         raise ValueError("progressive speech requires a native Qwen4 profile with English output")
     if cache_system_prefix and "qwen4" not in profile:
@@ -520,7 +522,8 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
 
             prefix_cache = Qwen4SystemPrefixCache()
         runtime = NativeTurnRuntime(backplane, speech_workers[speech_variant], progressive_speech=progressive_speech,
-                                    system_prefix_cache=prefix_cache, speak_tool_prefaces=speak_tool_prefaces)
+                                    system_prefix_cache=prefix_cache, speak_tool_prefaces=speak_tool_prefaces,
+                                    addressee=addressee)
         with ExitStack() as stack:
             if harness_settings is not None:
                 tools = stack.enter_context(PrismPortalTools(harness_settings["url"], harness_settings["token_file"]))

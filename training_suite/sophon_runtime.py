@@ -12,7 +12,7 @@ import time
 from collections import deque
 from collections.abc import Callable, Iterator, Sequence
 from concurrent.futures import FIRST_COMPLETED, CancelledError, Future, ThreadPoolExecutor, wait
-from contextlib import ExitStack, closing
+from contextlib import ExitStack, closing, nullcontext
 from dataclasses import dataclass, replace
 from functools import lru_cache, partial
 from queue import Empty, Full, Queue, SimpleQueue
@@ -24,8 +24,8 @@ from training_suite.models.native_turn import (
 )
 from training_suite.sophon_speech import SAMPLE_RATE, SophonSpeechError
 from training_suite.sophon_public_delivery import (
-    PUBLIC_ADDRESS_DECISIONS, PUBLIC_DELIVERY_DECISIONS, live_delivery_heard, public_address_prompt,
-    public_delivery_prompt,
+    PUBLIC_ADDRESS_DECISIONS, PUBLIC_DELIVERY_DECISIONS, confirmed_repetition, copied_live_speech, live_delivery_heard,
+    public_address_prompt, public_delivery_prompt, recent_public_dialogue, repetition_prompt,
 )
 from training_suite.sophon_speculative_response import NATIVE_TASK_SPEECH_GUIDANCE as _TASK_SPEECH_GUIDANCE
 
@@ -343,13 +343,14 @@ class NativeTurnRuntime:
 
     def __init__(
         self, backplane: IntelligenceBackplane | StructuredIntelligenceBackplane, speech: SpeechWorker | None = None,
-        *, progressive_speech: bool = False, system_prefix_cache=None, speak_tool_prefaces: bool = True,
+        *, progressive_speech: bool = False, system_prefix_cache=None, speak_tool_prefaces: bool = True, addressee=None,
     ):
         if progressive_speech and (not getattr(backplane, "supports_speech_prefix", False)
                                    or not callable(getattr(speech, "continuing_frames", None))):
             raise ValueError("progressive speech requires a native prefix parser and a continuing speech worker")
         self.backplane = backplane
         self.speech = speech
+        self.addressee = addressee
         self.progressive_speech = progressive_speech
         self.system_prefix_cache = system_prefix_cache
         self.speak_tool_prefaces = speak_tool_prefaces
@@ -362,7 +363,7 @@ class NativeTurnRuntime:
             warm(messages, definitions, timing=timing)
 
     def _review_live_delivery(self, history, media, audio_index, text, calls, phase, cancel,
-                              activity_observer):
+                              activity_observer, already_spoken=""):
         started = time.monotonic()
         activity_id = f"public-delivery-{time.monotonic_ns()}"
         decision = "revise"
@@ -370,7 +371,7 @@ class NativeTurnRuntime:
             activity_observer(event="public_delivery_review_started", activity_id=activity_id, phase="start", stage=phase)
         try:
             heard = live_delivery_heard(media)
-            prompt = public_delivery_prompt(history, audio_index, heard, text, calls, phase)
+            prompt = public_delivery_prompt(history, audio_index, heard, text, calls, phase, already_spoken)
             result = self.backplane.review_live_delivery(prompt, media=media, heard=heard, cancelled=cancel)
             if not cancel.is_set() and isinstance(result, str):
                 answer = result.strip().casefold()
@@ -395,17 +396,37 @@ class NativeTurnRuntime:
         reference = getattr(media, "transcript_future", None) or getattr(media, "reference_recognition", None)
         if not heard and reference is not None and not cancel.is_set():
             try:
-                heard = reference.result(timeout=0.8) or ""
+                heard = reference.result(timeout=2.5 if self.addressee is not None else 0.8) or ""
             except (CancelledError, TimeoutError, OSError, ValueError, RuntimeError):
                 pass
         if not cancel.is_set():
             try:
-                prompt = public_address_prompt(history, audio_index, heard)
-                result = self.backplane.review_live_address(prompt, media=media, heard=heard, cancelled=cancel)
+                result = None
+                requires_repetition = False
+                if heard and self.addressee is not None:
+                    context = [row["text"] for row in recent_public_dialogue(history[:audio_index])]
+                    score = self.addressee.score(heard, context)
+                    if activity_observer is not None:
+                        activity_observer(event="public_delivery_addressee_score", stage="addressee",
+                                          probability_addressed=score)
+                    if score < self.addressee.threshold:
+                        requires_repetition = True
+                    elif score >= 0.5:
+                        result = "addressed"
+                    elif callable(getattr(self.backplane, "classify_address_evidence", None)):
+                        from sophon_harness.conversation_recovery import intent_messages
+
+                        messages, _ = intent_messages(history, audio_index, heard)
+                        evidence = self.backplane.classify_address_evidence(messages, media=media, cancelled=cancel)
+                        if evidence == "elsewhere":
+                            result = "quiet"
+                if result is None and not cancel.is_set():
+                    prompt = public_address_prompt(history, audio_index, heard)
+                    result = self.backplane.review_live_address(prompt, media=media, heard=heard, cancelled=cancel)
                 if not cancel.is_set() and isinstance(result, str):
                     answer = result.strip().casefold()
                     if answer in PUBLIC_ADDRESS_DECISIONS:
-                        decision = answer
+                        decision = "quiet" if requires_repetition and answer != "repeat" else answer
             except (RuntimeError, ValueError, OSError, TypeError, KeyError) as error:
                 logging.getLogger(__name__).warning("Native public addressee review failed: %s", type(error).__name__)
         if activity_observer is not None:
@@ -561,7 +582,7 @@ class NativeTurnRuntime:
 
                 def addressed():
                     start_address_review()
-                    return address is None or address.result() == "addressed"
+                    return address is None or address.result() in {"addressed", "repeat"}
 
                 def prepare_private_speech(text, *, prefix=False):
                     nonlocal held_speech
@@ -602,22 +623,74 @@ class NativeTurnRuntime:
                         review_delivery=review_delivery,
                     )
 
+                prompt_snapshot = tuple(prompt)
+                prior_dialogue = tuple(row["text"] for row in recent_public_dialogue(history[:audio_index]))
+
+                def regenerate_latest_speech(recognized=None, *, speculative=False):
+                    """Recover an addressed reply from one recognized utterance."""
+                    heard = recognized or live_delivery_heard(media)
+                    if (not callable(getattr(self.backplane, "complete_turn", None))
+                            or not heard or getattr(media, "image", None) is not None
+                            or not isinstance(prompt_snapshot[prompt_audio_index]["content"], str)):
+                        return None
+                    from sophon_harness.conversation_recovery import resolve_disposition
+
+                    fast_text = getattr(self.backplane, "complete_live_text", None)
+                    if callable(fast_text):
+                        return fast_text(prompt_snapshot, heard, visible, prompt_audio_index, max_new_tokens, cancel)
+                    revised = list(prompt_snapshot)
+                    revised[prompt_audio_index] = {**revised[prompt_audio_index], "content": heard}
+                    revised, index = _with_system_notice(revised, None, (
+                        "Reply directly to the latest user message. Give the relevant natural reply or take the "
+                        "requested action. Use one short sentence when it completes the request. "
+                        "Keep private commentary out of speech and ground current-state claims in actual results."
+                    ))
+                    fast_reply = getattr(self.backplane, "fast_live_reply", None)
+                    with fast_reply() if callable(fast_reply) else nullcontext():
+                        result = self._complete_turn(revised, None, visible, index, max_new_tokens, cancel,
+                                                     trace_decode=None if speculative else trace_round)
+                    if result is not None:
+                        result = resolve_disposition(result)
+                        if result.disposition == "intentional_repeat":
+                            result = replace(result, disposition=None)
+                    return result
+
+                def recognized_alternative():
+                    deadline = time.monotonic() + 2.5
+                    while not cancel.is_set() and time.monotonic() < deadline:
+                        if heard := live_delivery_heard(media):
+                            if self.addressee.score(heard, prior_dialogue) >= self.addressee.threshold:
+                                return regenerate_latest_speech(heard, speculative=True)
+                            return None
+                        cancel.wait(.03)
+                    return None
+
                 stream_acoustic = getattr(self.backplane, "complete_direct_acoustic_turn", None)
                 if (round_index == 0 and conversation_disposition and media is not None and speak
                         and getattr(self.backplane, "direct_acoustic_streaming", False)
                         and not self._recent_room_speech and callable(stream_acoustic)
                         and callable(getattr(self.speech, "continuing_frames", None))):
+                    if getattr(media, "transcript_future", None) is not None:
+                        start_address_review()
                     turn, continuing = yield from self._complete_with_speech_prefix(
                         prompt, media, visible, prompt_audio_index, max_new_tokens, cancel, language, release, resources,
                         speech_text, trace_round, complete_turn=stream_acoustic, prepare_before_commit=True,
                         activity_observer=activity_observer, private_only=review_delivery,
                         on_private_prefix=start_address_review,
+                        alternative_turn=recognized_alternative if review_address and self.addressee is not None else None,
                     )
                     if preparing:
                         return
+                    if (review_delivery and turn is not None and turn.disposition == "ignored"
+                            and not cancel.is_set() and addressed()):
+                        revised = regenerate_latest_speech()
+                        if revised is not None:
+                            turn = revised
                     if turn is None and not cancel.is_set():
                         if addressed():
-                            turn = yield from complete_conversation()
+                            turn = regenerate_latest_speech() if review_address else None
+                            if turn is None and not cancel.is_set():
+                                turn = yield from complete_conversation()
                         else:
                             turn = NativeAssistantTurn("", (), disposition="ignored")
                 elif preparing:
@@ -636,47 +709,71 @@ class NativeTurnRuntime:
                 else:
                     turn = self._complete_turn(prompt, media, visible, prompt_audio_index, max_new_tokens, cancel,
                                                trace_decode=trace_round)
+                literal_repetition = None
+                extract_repetition = getattr(self.backplane, "extract_live_repetition", None)
+                if (review_address and callable(extract_repetition) and not cancel.is_set()
+                        and addressed() and address is not None and address.result() == "repeat"):
+                    heard = live_delivery_heard(media)
+                    if heard:
+                        try:
+                            proposed_text = extract_repetition(repetition_prompt(heard), cancelled=cancel)
+                            literal_repetition = confirmed_repetition(heard, proposed_text)
+                        except (RuntimeError, ValueError, OSError) as error:
+                            logging.getLogger(__name__).warning("Native repetition extraction failed: %s", type(error).__name__)
+                        if literal_repetition and not cancel.is_set():
+                            turn = validate_visible_turn(NativeAssistantTurn(
+                                literal_repetition, (), disposition="intentional_repeat",
+                            ))
                 if turn is None or cancel.is_set():
                     return
                 if (turn.text or turn.calls) and not addressed():
                     turn = NativeAssistantTurn("", (), disposition="ignored")
                 if cancel.is_set():
                     return
-                if review_delivery and (turn.text or turn.calls):
+                if review_delivery and (turn.text or turn.calls) and literal_repetition is None:
                     phase = "initial_reply" if round_index == 0 else "task_continuation"
+                    requested_repeat = (turn.disposition == "intentional_repeat"
+                                        or address is not None and address.result() == "repeat")
 
                     def check_delivery(proposal):
+                        if requested_repeat and proposal.calls:
+                            return "revise"
                         words = _public_task_text(proposal) if task_speech else proposal.text
                         if defer_tool_speech and proposal.calls:
                             words = ""
+                        if copied_live_speech(history, audio_index, live_delivery_heard(media), words,
+                                              requested_repeat=requested_repeat, already_spoken=last_public_words):
+                            if activity_observer is not None:
+                                activity_observer(event="public_delivery_source_conflict", stage=phase)
+                            if any(call.name != _UPDATE_NAME for call in proposal.calls):
+                                verdict = self._review_live_delivery(history, media, audio_index, "", proposal.calls,
+                                                                     phase, cancel, activity_observer, last_public_words)
+                                return "act" if verdict == "speak" else verdict
+                            return "revise"
                         if words and continuing is None:
                             prepare_private_speech(words)
                         return self._review_live_delivery(history, media, audio_index, words, proposal.calls,
-                                                          phase, cancel, activity_observer)
+                                                          phase, cancel, activity_observer, last_public_words)
 
                     decision = check_delivery(turn)
-                    if decision == "revise" and not cancel.is_set():
+                    if (decision == "revise" or decision == "quiet" and review_address) and not cancel.is_set():
                         if isinstance(continuing, _HeldSpeech):
                             continuing.close()
                             continuing = None
                         discard_private_speech()
-                        revision_prompt, revision_media, revision_index = prompt, media, prompt_audio_index
-                        heard = live_delivery_heard(media)
-                        if (round_index == 0 and not turn.calls and heard
-                                and isinstance(prompt[prompt_audio_index]["content"], str)
-                                and getattr(media, "image", None) is None):
-                            revision_prompt = list(prompt)
-                            revision_prompt[prompt_audio_index] = {**revision_prompt[prompt_audio_index],
-                                                                   "content": heard}
-                            revision_media, revision_index = None, None
-                        revised, revised_index = _with_system_notice(revision_prompt, revision_index, (
-                            "The prior draft failed the public delivery check. Focus on the latest speech. "
-                            "Establish who is being addressed, then give the relevant natural reply or a justified native action. "
-                            "Use one short sentence when that completes the request. "
-                            "Keep private commentary out of speech and ground current-state claims in actual results."
-                        ))
-                        turn = self._complete_turn(revised, revision_media, visible, revised_index, max_new_tokens, cancel,
-                                                   trace_decode=trace_round)
+                        replacement = regenerate_latest_speech() if round_index == 0 else None
+                        if replacement is None and decision == "revise" and not cancel.is_set():
+                            revised, revised_index = _with_system_notice(prompt, prompt_audio_index, (
+                                "The prior draft failed the public delivery check. Give the relevant reply or a justified "
+                                "native action. Keep private commentary out of speech and ground current-state claims "
+                                "in actual results."
+                            ))
+                            replacement = self._complete_turn(revised, media, visible, revised_index, max_new_tokens, cancel,
+                                                              trace_decode=trace_round)
+                        if decision == "quiet" and replacement is None:
+                            turn = NativeAssistantTurn("", (), disposition="ignored")
+                        else:
+                            turn = replacement
                         if turn is None or cancel.is_set():
                             return
                         from sophon_harness.conversation_recovery import resolve_disposition
@@ -1421,7 +1518,7 @@ class NativeTurnRuntime:
     def _complete_with_speech_prefix(
         self, history, media, definitions, audio_index, max_new_tokens, cancel, language, release, resources, speech_text,
         trace_decode, *, complete_turn=None, prepare_before_commit=False, activity_observer=None, private_only=False,
-        on_private_prefix=None,
+        on_private_prefix=None, alternative_turn=None,
     ):
         prepare_before_commit = prepare_before_commit or private_only
         prefix = Future()
@@ -1447,19 +1544,37 @@ class NativeTurnRuntime:
         if complete_turn is not None and prepare_before_commit and self.system_prefix_cache is not None and getattr(
                 self.backplane, "direct_acoustic_system_prefix_cache", False):
             options["system_prefix_cache"] = self.system_prefix_cache
-        executor = resources.enter_context(ThreadPoolExecutor(max_workers=1))
+        executor = resources.enter_context(ThreadPoolExecutor(max_workers=2 if alternative_turn is not None else 1))
         completion = executor.submit(
             contextvars.copy_context().run, complete_turn or self._complete_turn, history, media, definitions, audio_index, max_new_tokens, cancel,
             on_speech_prefix=publish_text, trace_decode=trace_decode,
             **options,
         )
+        alternative = (executor.submit(contextvars.copy_context().run, alternative_turn)
+                       if alternative_turn is not None else None)
+        selected_alternative = False
 
         def stop_pending_decode():
-            if not completion.done():
+            if not completion.done() and not selected_alternative:
                 cancel.set()
 
         def resolved_turn():
+            nonlocal selected_alternative
             try:
+                if alternative is not None:
+                    wait((completion, alternative), return_when=FIRST_COMPLETED)
+                    result = completion.result() if completion.done() else None
+                    if result is None or result.disposition == "ignored":
+                        try:
+                            result = alternative.result()
+                        except (NativeAssistantFormatError, ValueError, RuntimeError, OSError):
+                            result = None
+                        if result is not None and (result.text or result.calls):
+                            selected_alternative = True
+                            if activity_observer is not None:
+                                activity_observer(event="public_delivery_recognized_draft", stage="initial_reply")
+                            return result
+                    alternative.cancel()
                 return completion.result()
             except (NativeAssistantFormatError, ValueError, RuntimeError) as error:
                 if not prepare_before_commit:
@@ -1469,8 +1584,11 @@ class NativeTurnRuntime:
                 return None
 
         resources.callback(stop_pending_decode)
-        wait((prefix, completion), return_when=FIRST_COMPLETED)
+        pending = (prefix, completion) if alternative is None else (prefix, completion, alternative)
+        wait(pending, return_when=FIRST_COMPLETED)
         preview, preparing = ACOUSTIC_PREVIEW.get()
+        if alternative is not None and alternative.done() and not prefix.done():
+            return resolved_turn(), None
         if cancel.is_set() or (completion.done() and not (prefix.done() and preview is not None)):
             return resolved_turn(), None
         if not prepare_before_commit and release is not None:

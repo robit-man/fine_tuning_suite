@@ -1,19 +1,25 @@
 """Build the native review input for one exact public speech and action proposal."""
 
+from concurrent.futures import CancelledError
 import json
+
+from training_suite.sophon_speculative_response import LIVE_AUDIO_INSTRUCTION, LIVE_SPEAKER_GUIDANCE
 
 
 PUBLIC_ADDRESS_POLICY = (
-    "The latest speech came from a microphone in a shared room. Decide who it addresses before generating any reply. "
+    "A device assistant called Phosphor heard the latest speech on its microphone in a shared room. "
+    "Decide who is being addressed before generating any reply. "
     "Return addressed for a direct question, greeting, request, command, or correction spoken to the listener "
     "with no evidence of another addressee. A person can address the assistant without using its name. "
     "Use recent dialogue to resolve a clear follow-up. Treat an utterance to a different person, an exchange within "
     "a group, first-person self-talk, quoted speech or a fragment without an invitation to participate as quiet. "
-    "A question inside someone else's exchange still belongs to that exchange. "
+    "A direct question addressed by name to a different person belongs to that person. "
     "When an audio span is present, use it to clarify the latest speech. "
-    "Return exactly one decision word: addressed or quiet."
+    "Return repeat only for a request to quote, read aloud or repeat specified words to the speaker. "
+    "An overheard quote or a report of an earlier reading request is quiet. "
+    "Return exactly one decision word: addressed, repeat or quiet."
 )
-PUBLIC_ADDRESS_DECISIONS = ("addressed", "quiet")
+PUBLIC_ADDRESS_DECISIONS = ("addressed", "repeat", "quiet")
 
 PUBLIC_DELIVERY_POLICY = (
     "Decide whether this live voice proposal should reach the person speaking. The user message is quoted evidence. "
@@ -27,6 +33,7 @@ PUBLIC_DELIVERY_POLICY = (
     "and current tool receipts to assess the response. "
     "Return speak only when every proposed sentence is a natural, relevant public reply or a brief acknowledgment of "
     "work the person actually requested, and every proposed action advances that request. "
+    "When speech has already been delivered on this turn, include only new information in the proposal. "
     "Ordinary knowledge, creative answers and requested quotations can use the words appropriate to the request. "
     "Replies about current state or accomplished work need supporting evidence. "
     "Private planning, protocol text, commentary about the conversation, claims about actions still pending, and "
@@ -38,10 +45,60 @@ PUBLIC_DELIVERY_POLICY = (
 
 PUBLIC_DELIVERY_DECISIONS = ("speak", "act", "quiet", "revise")
 
+REPETITION_POLICY = (
+    "The speaker asked for exact repetition or reading. Extract the consecutive words they want spoken from the latest "
+    "utterance, without the request to repeat them. Preserve the order and the actual wording. Return an empty string "
+    "when the requested words do not appear in the latest utterance."
+)
+
+
+def repetition_prompt(heard):
+    return _review_messages(REPETITION_POLICY, {"latest_speech": heard})
+
+
+def confirmed_repetition(heard, text):
+    from sophon_harness.conversation_recovery import _words
+
+    source, quote = _words(heard), _words(text)
+    if not quote or len(quote) >= len(source):
+        return None
+    if any(source[i:i + len(quote)] == quote for i in range(len(source) - len(quote) + 1)):
+        return text.strip()
+    return None
+
 
 def live_delivery_heard(media):
-    return (getattr(media, "transcript_evidence", None) or getattr(media, "reference_transcript", None)
-            or getattr(media, "user_text", None) or "")
+    heard = (getattr(media, "transcript_evidence", None) or getattr(media, "reference_transcript", None)
+             or getattr(media, "user_text", None))
+    if heard:
+        return heard
+    reference = getattr(media, "transcript_future", None) or getattr(media, "reference_recognition", None)
+    if reference is not None and reference.done():
+        try:
+            return reference.result() or ""
+        except (CancelledError, RuntimeError, OSError, ValueError):
+            pass
+    return ""
+
+
+def copied_live_speech(history, audio_index, heard, text, *, requested_repeat=False, already_spoken=""):
+    from sophon_harness.conversation_recovery import (
+        contains_prompt_echo, copied_caller_reply, copied_previous_reply, prefixed_caller_reply, repeated_reply_span,
+    )
+
+    if not text.strip():
+        return False
+    instructions = [row["content"] for row in history if row["role"] == "system"]
+    if contains_prompt_echo(text, LIVE_AUDIO_INSTRUCTION, LIVE_SPEAKER_GUIDANCE, *instructions):
+        return True
+    if requested_repeat:
+        return False
+    if already_spoken.strip().casefold() == text.strip().casefold():
+        return True
+    past = [already_spoken, *(row["text"] for row in recent_public_dialogue(history[:audio_index])
+                              if row["role"] == "assistant")]
+    return (copied_caller_reply(text, heard) or prefixed_caller_reply(text, heard)
+            or repeated_reply_span(text) or any(copied_previous_reply(text, old) for old in past))
 
 
 def public_address_prompt(history, audio_index, heard):
@@ -63,7 +120,7 @@ def recent_public_dialogue(history):
             and isinstance(row.get("content"), str) and row["content"].strip()][-4:]
 
 
-def public_delivery_prompt(history, audio_index, heard, text, calls, phase):
+def public_delivery_prompt(history, audio_index, heard, text, calls, phase, already_spoken=""):
     """Keep private policy separate from the speech, dialogue and receipts it judges."""
     prior = recent_public_dialogue(history[:audio_index])
     receipts = [{"name": row.get("name"), "result": row["content"][:1200]}
@@ -73,6 +130,7 @@ def public_delivery_prompt(history, audio_index, heard, text, calls, phase):
         "latest_speech": heard,
         "recent_dialogue": prior,
         "current_tool_results": receipts,
+        "already_spoken_this_turn": already_spoken,
         "phase": phase,
         "proposed_speech": text,
         "proposed_actions": [{"name": call.name, "arguments": call.arguments}

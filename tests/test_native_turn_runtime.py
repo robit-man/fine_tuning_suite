@@ -139,6 +139,18 @@ def test_live_speech_rejects_progress_already_spoken_before_the_latest_update():
     assert not copied_live_speech(history, 0, hearing, "The lowest total is six dollars.", already_spoken=spoken)
 
 
+def test_repeated_question_permits_its_own_answer_but_not_an_unrelated_recap():
+    from training_suite.sophon_public_delivery import copied_live_speech
+
+    question = "What makes a shadow longer?"
+    answer = "A lower light source casts a longer shadow."
+    history = [{"role": "user", "content": question}, {"role": "assistant", "content": answer},
+               {"role": "user", "content": ""}]
+    assert not copied_live_speech(history, 2, question, answer)
+    assert copied_live_speech(history, 2, "How far away is the sun?", answer)
+    assert copied_live_speech(history, 2, question, answer, already_spoken=[answer])
+
+
 @pytest.mark.parametrize("extracted", ["Seven paper stars.", "Eight paper stars."])
 @pytest.mark.parametrize("native_address", ["repeat", "addressed"])
 def test_live_repetition_is_tied_to_the_words_actually_heard(extracted, native_address):
@@ -181,6 +193,58 @@ def test_live_repetition_is_tied_to_the_words_actually_heard(extracted, native_a
                           NativeSpeechFrame(b"\1\0")]
     else:
         assert events == [NativeAssistantTurn("", (), disposition="ignored")]
+
+
+@pytest.mark.parametrize("native,quotation,expected", [
+    ("addressed", 0.98, "repeat"), ("addressed", 0.03, "quiet"),
+    ("repeat", 0.03, "quiet"), ("quiet", 0.98, "quiet"),
+])
+def test_independent_literal_intent_requires_address_and_quotation(native, quotation, expected):
+    class Backplane:
+        def review_live_address(self, *_args, **_kwargs):
+            return native
+
+    request = "Could you read this back to me? Each leaf is different."
+    model = SimpleNamespace(threshold=0.2, score=lambda *_: 0.01,
+                            quotation=SimpleNamespace(threshold=0.9, score=lambda *_: quotation))
+    runtime = NativeTurnRuntime(Backplane(), addressee=model)
+    media = SimpleNamespace(transcript_evidence=request)
+    assert runtime._review_live_address([{"role": "user", "content": ""}], media, 0, Event(), None) == expected
+
+
+@pytest.mark.parametrize("extraction", ["", "The wrong words.", None])
+def test_failed_literal_extraction_cannot_release_draft_or_tool(extraction):
+    class Backplane:
+        live_public_delivery_review = True
+        direct_acoustic_streaming = True
+
+        def complete_direct_acoustic_turn(self, *_args, **_options):
+            return NativeAssistantTurn("I will check that now.", (NativeToolCall("one", "lookup", {}),))
+
+        def review_live_address(self, *_args, **_options):
+            return "repeat"
+
+        def extract_live_repetition(self, *_args, **_options):
+            if extraction is None:
+                raise RuntimeError("Extraction failed")
+            return extraction
+
+        def review_live_delivery(self, *_args, **_options):
+            pytest.fail("An unrelated draft reached delivery review")
+
+    class Speech:
+        def frames(self, *_args, **_options):
+            pytest.fail("An unrelated draft reached public speech")
+
+        def continuing_frames(self, *_args, **_options):
+            pytest.fail("The direct draft did not prepare a prefix")
+
+    events = list(NativeTurnRuntime(Backplane(), Speech()).run_committed_turn(
+        [{"role": "user", "content": ""}], media=SimpleNamespace(transcript_evidence="Read this aloud. A white sail."),
+        tools=_DEFINITIONS, dispatch=lambda *_: pytest.fail("An unrelated tool was dispatched"),
+        conversation_disposition=True,
+    ))
+    assert events == [NativeAssistantTurn("", (), disposition="ignored")]
 
 
 def test_learned_admission_waits_for_recognition_from_the_final_turn():

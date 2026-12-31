@@ -16,6 +16,79 @@ PEOPLE = ("Abby", "Avery", "Devin", "Elena", "Greg", "Kai", "Leila", "Marta",
 EVENTS = {"T": 1, "N4_Q": 1, "N1": 0, "N2": 0, "N3": 0, "N4_R": 0}
 SPLITS = ("train", "calibration", "held")
 
+# Matched supervision varies the speaker's intent while preserving the words
+# inside the quotation. Keep the request forms themselves disjoint by split.
+READING_REQUESTS = {
+    "train": (
+        "Read this line out loud: {words}", "Could you repeat the following? {words}",
+        "I'd like to hear you say {words}", "Can you give me a reading of this? {words}",
+        "Speak this sentence for me. {words}", "Recite this passage: {words}",
+        "Let me hear how you pronounce this. {words}", "Please quote the line {words}",
+    ),
+    "calibration": (
+        "Would you read this back to me? {words}", "I need you to recite the words {words}",
+        "Say this phrase aloud for me. {words}", "Please give me a spoken version of {words}",
+    ),
+    "held": (
+        "Could you say the next sentence verbatim? {words}", "Repeat after me. {words}",
+        "I'd like you to voice these words. {words}", "Read the following exactly as written. {words}",
+    ),
+}
+
+
+def prepare_quotation(source, out):
+    """Use the frozen address partitions as sources, without introducing incident audio."""
+    inventory = read(source / "inventory.json")
+    manifest = {}
+    groups = set()
+    for split in SPLITS:
+        path = source / f"{split}.jsonl"
+        if hashlib.sha256(path.read_bytes()).hexdigest() != inventory[split]["sha256"]:
+            raise ValueError(f"Changed source partition {split}")
+        originals = [json.loads(line) for line in path.open()]
+        current_groups = {row["group"] for row in originals}
+        if current_groups & groups:
+            raise ValueError("A scene crossed quotation partitions")
+        groups.update(current_groups)
+        rows = []
+        used = set()
+        for row in originals:
+            # Only the existing reviewed reading curriculum supplies literal
+            # positives. A normal request to perform work belongs to the other class.
+            reading = row["source"] == "admitted-spoken-dialogue-curriculum" and row["event"] == "reading"
+            rows.append({**row, "label": int(reading)})
+            if row["source"] != "duplex-mpe" or row["event"] != "T":
+                continue
+            words = row["speech"].strip()
+            key = " ".join(words.casefold().split())
+            if not 3 <= len(key.split()) <= 20 or key in used:
+                continue
+            used.add(key)
+            index = number(row["id"])
+            forms = READING_REQUESTS[split]
+            request = forms[index % len(forms)].format(words=words)
+            recipient = PEOPLE[index % len(PEOPLE)]
+            assistant = row["assistant"]
+            direct = request if index % 2 else f"{assistant}, {request}"
+            for mode, label, speech in (
+                ("literal", 1, direct),
+                ("other_person", 0, f"{recipient}, {request}"),
+                ("reported", 0, f"She handed him the page and asked, {request}"),
+                ("mention", 0, f"They were practicing the line {words}"),
+            ):
+                rows.append({**row, "id": f"{row['id']}/{mode}", "label": label, "mode": mode,
+                             "event": mode, "speech": speech, "source": "paired-quotation"})
+        target = out / f"{split}.jsonl"
+        with target.open("x") as stream:
+            for row in rows:
+                print(json.dumps(row, ensure_ascii=False), file=stream)
+        manifest[split] = {"rows": len(rows), "scenes": len(current_groups),
+                           "sha256": hashlib.sha256(target.read_bytes()).hexdigest(),
+                           "labels": dict(Counter(row["label"] for row in rows)),
+                           "modes": dict(Counter(row["mode"] for row in rows))}
+    write(out / "inventory.json", manifest)
+    print(json.dumps(manifest), flush=True)
+
 
 def number(value):
     return int.from_bytes(hashlib.sha256(value.encode()).digest()[:8], "big")
@@ -152,7 +225,7 @@ def prepare(source, action_panels, speech_panels, out, vocative_pairs=False):
     print(json.dumps(manifest), flush=True)
 
 
-def fit(dataset, checkpoint, out, epochs, batch_size, allocator_mib):
+def fit(dataset, checkpoint, out, epochs, batch_size, allocator_mib, *, quotation=False):
     import numpy as np
     import torch
     from transformers import AutoModelForSequenceClassification, AutoTokenizer
@@ -192,7 +265,8 @@ def fit(dataset, checkpoint, out, epochs, batch_size, allocator_mib):
 
     def stats(rows, scores, threshold):
         outcome = {}
-        for name in ("all", "implicit", "explicit", "N1", "N2", "N3", "N4_R", "T", "N4_Q"):
+        for name in ("all", "implicit", "explicit", "N1", "N2", "N3", "N4_R", "T", "N4_Q",
+                     "literal", "other_person", "reported", "mention"):
             selected = [i for i, row in enumerate(rows) if name in ("all", row["mode"], row["event"])]
             subsets = {}
             for label in (0, 1):
@@ -207,6 +281,12 @@ def fit(dataset, checkpoint, out, epochs, batch_size, allocator_mib):
         return outcome
 
     def calibrate(rows, scores, maximum_false_acceptance):
+        if quotation:
+            # The original address threshold tolerates some false positives.
+            # A literal quote authorizes public speech, so select on zero false
+            # releases across every calibration negative, including commands.
+            quiet = [score for row, score in zip(rows, scores, strict=True) if not row["label"]]
+            return float(np.nextafter(max(quiet), 1.0))
         thresholds = []
         for event in ("N1", "N2", "N3", "N4_R"):
             quiet = sorted(scores[i] for i, row in enumerate(rows) if row["event"] == event)
@@ -255,7 +335,8 @@ def fit(dataset, checkpoint, out, epochs, batch_size, allocator_mib):
     with (out / "held-evaluation.jsonl").open("x") as trace:
         for row, score in zip(held, held_scores, strict=True):
             print(json.dumps({k: row[k] for k in ("id", "event", "group", "mode", "label")} | {"score": score}), file=trace)
-    result = {"scope": "transcript and causal speech context", "elapsed_s": monotonic() - started,
+    result = {"scope": "literal quotation" if quotation else "transcript and causal speech context",
+              "elapsed_s": monotonic() - started,
               "peak_bytes": torch.cuda.max_memory_reserved(), "selected": selection,
               "calibration_epochs": epoch_rows, "held": stats(held, held_scores, selection["threshold"]),
               "unthresholded_held": stats(held, held_scores, 0.5)}
@@ -272,6 +353,9 @@ if __name__ == "__main__":
     prep.add_argument("--speech-panel", type=Path, action="append", default=[])
     prep.add_argument("--vocative-pairs", action="store_true")
     prep.add_argument("--out", type=Path, required=True)
+    quote = commands.add_parser("prepare-quotation")
+    quote.add_argument("--source", type=Path, required=True)
+    quote.add_argument("--out", type=Path, required=True)
     train = commands.add_parser("fit")
     train.add_argument("--dataset", type=Path, required=True)
     train.add_argument("--checkpoint", type=Path, required=True)
@@ -279,9 +363,13 @@ if __name__ == "__main__":
     train.add_argument("--epochs", type=int, default=2)
     train.add_argument("--batch-size", type=int, default=64)
     train.add_argument("--allocator-mib", type=int, default=10000)
+    train.add_argument("--quotation", action="store_true")
     args = parser.parse_args()
     args.out.mkdir(mode=0o700)
     if args.command == "prepare":
         prepare(args.source, args.action_panel, args.speech_panel, args.out, args.vocative_pairs)
+    elif args.command == "prepare-quotation":
+        prepare_quotation(args.source, args.out)
     else:
-        fit(args.dataset, args.checkpoint, args.out, args.epochs, args.batch_size, args.allocator_mib)
+        fit(args.dataset, args.checkpoint, args.out, args.epochs, args.batch_size, args.allocator_mib,
+            quotation=args.quotation)

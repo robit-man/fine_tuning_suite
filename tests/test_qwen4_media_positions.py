@@ -186,6 +186,22 @@ def test_qwen4_private_direct_completion_keeps_disposition_and_native_actions(de
         assert turn.text == "The garden is quiet."
 
 
+def test_qwen4_private_draft_does_not_wait_for_or_approve_unfinished_recognition():
+    from concurrent.futures import Future
+    from training_suite.models.native_turn import NativeAssistantTurn
+
+    backplane = object.__new__(Qwen4AudioBackplane)
+    draft = NativeAssistantTurn("The garden is quiet.", ())
+    backplane.complete_turn = lambda *_args, **_options: draft
+    media = SimpleNamespace(transcript_future=Future())
+    result = backplane.complete_direct_acoustic_turn(
+        [{"role": "system", "content": "Speak naturally."}, {"role": "user", "content": ""}],
+        media, [], 1, 32, Event(), defer_reference_review=True,
+        on_speech_approved=lambda: pytest.fail("A private reply cannot be released before recognition"),
+    )
+    assert result == draft and not media.transcript_future.done()
+
+
 def test_qwen4_classifies_a_completed_invalid_native_block_for_recovery():
     backplane = object.__new__(Qwen4AudioBackplane)
     backplane.thinking_budget = backplane.sampling = None

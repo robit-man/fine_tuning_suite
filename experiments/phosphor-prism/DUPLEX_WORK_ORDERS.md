@@ -4,7 +4,7 @@
 
 **Scope.** Start with Phosphor Ornith 1.5 9B. Apply the same interaction contract to Phosphor Prism Qwen4 35B-A3B and qualify each independently. Each deployed model owns its turn decision, response and native calls. Use Sophon 4B and 32B E2E for offline supervision and matched comparisons. Keep the original Sophon Talker and pinned conditioning voice. Both models use the same evaluation code and turn rules. Each has its own trained weights and runtime evidence.
 
-**Status.** The original eight orders remain open. The [handoff](PHOSPHOR_HANDOFF.md) records failed candidates. The [registered gates](CONVERSATION_GATES.json), [duplex SOP](DUPLEX_GRAFT_SOP.md) and [upstream qualification plan](../sophon-omni-native/PLAN.md) govern promotion. Freeze any new acceptance tests before training. A passing component advances the experiment. Only a complete candidate can qualify for release.
+**Status.** The original eight orders remain open. The [public speech regression orders](PUBLIC_SPEECH_WORK_ORDERS.md) cover tangents, unsolicited responses, parroting and repeated audio. The [handoff](PHOSPHOR_HANDOFF.md) records failed candidates. The [registered gates](CONVERSATION_GATES.json), [duplex SOP](DUPLEX_GRAFT_SOP.md) and [upstream qualification plan](../sophon-omni-native/PLAN.md) govern promotion. Freeze any new acceptance tests before training. A passing component advances the experiment. Only a complete candidate can qualify for release.
 
 ## Execution order
 

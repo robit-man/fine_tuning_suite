@@ -17,12 +17,14 @@ def configured_addressee():
         return None
     check = os.environ.get("PHOSPHOR_ADDRESSEE_CHECK_DIR", "")
     delivery = os.environ.get("PHOSPHOR_ADDRESSEE_DELIVERY_DIR", "")
+    quotation = os.environ.get("PHOSPHOR_QUOTATION_MODEL_DIR", "")
     return AddresseeModel(Path(directory), check=AddresseeModel(Path(check)) if check else None,
-                          delivery=AddresseeModel(Path(delivery)) if delivery else None)
+                          delivery=AddresseeModel(Path(delivery)) if delivery else None,
+                          quotation=AddresseeModel(Path(quotation)) if quotation else None)
 
 
 class AddresseeModel:
-    def __init__(self, directory, *, check=None, delivery=None):
+    def __init__(self, directory, *, check=None, delivery=None, quotation=None):
         from onnxruntime import InferenceSession, SessionOptions
         from tokenizers import Tokenizer
 
@@ -31,6 +33,7 @@ class AddresseeModel:
         self.assistant = manifest["assistant"]
         self.check = check
         self.delivery = delivery
+        self.quotation = quotation
         if not isfinite(self.threshold) or not 0 < self.threshold < 1 or manifest["schema"] != 1:
             raise ValueError("Invalid public addressee bundle metadata")
         for name in ("model.onnx", "tokenizer.json"):

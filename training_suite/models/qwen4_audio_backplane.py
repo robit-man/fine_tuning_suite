@@ -879,6 +879,10 @@ class Qwen4AudioBackplane:
     def live_public_delivery_review(self):
         return self.native_duplex
 
+    @property
+    def deferred_reference_review(self):
+        return self.native_duplex
+
     def review_live_delivery(self, messages, *, media, heard, cancelled):
         return self._conversation_assessment(messages, cancelled=cancelled,
                                              media=None if heard else media, output_tokens=12)
@@ -902,7 +906,7 @@ class Qwen4AudioBackplane:
 
     def complete_direct_acoustic_turn(self, history, media, tools, audio_index, max_new_tokens, cancelled, *,
                                       on_speech_prefix=None, on_speech_approved=None, trace_decode=None,
-                                      system_prefix_cache=None):
+                                      system_prefix_cache=None, defer_reference_review=False):
         """Prepare a model-owned native acoustic reply or action under the commit fence."""
         from sophon_harness.conversation_recovery import (
             copied_caller_reply, prefixed_caller_reply, repeated_reply_span, resolve_disposition,
@@ -937,6 +941,10 @@ class Qwen4AudioBackplane:
         caller = getattr(media, "transcript_evidence", None) or getattr(media, "user_text", None)
         reference = getattr(media, "transcript_future", None)
         if not caller and reference is not None:
+            if defer_reference_review and not reference.done():
+                # The runtime owns the final recognition and delivery fences.
+                # Keep the completed private draft available to that review.
+                return turn
             # Audio encoding, decoding and private speech can overlap the
             # recognizer. Give its evidence a bounded chance to catch up
             # before the direct path releases public speech or a tool call.

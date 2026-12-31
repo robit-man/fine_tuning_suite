@@ -90,7 +90,8 @@ def live_delivery_heard(media):
 
 def copied_live_speech(history, audio_index, heard, text, *, already_spoken=()):
     from sophon_harness.conversation_recovery import (
-        contains_prompt_echo, copied_caller_reply, copied_previous_reply, prefixed_caller_reply, repeated_reply_span,
+        _words, contains_prompt_echo, copied_caller_reply, copied_previous_reply, prefixed_caller_reply,
+        repeated_reply_span,
     )
 
     if not text.strip():
@@ -100,8 +101,15 @@ def copied_live_speech(history, audio_index, heard, text, *, already_spoken=()):
         return True
     if any(words.strip().casefold() == text.strip().casefold() for words in already_spoken):
         return True
-    past = [*already_spoken, *(row["text"] for row in recent_public_dialogue(history[:audio_index])
-                               if row["role"] == "assistant")]
+    # Identical questions can legitimately have identical answers. Compare
+    # whole user turns, and keep the stricter same-turn progress check.
+    past = list(already_spoken)
+    previous_request = None
+    for row in recent_public_dialogue(history[:audio_index]):
+        if row["role"] == "user":
+            previous_request = _words(row["text"])
+        elif not previous_request or previous_request != _words(heard):
+            past.append(row["text"])
     return (copied_caller_reply(text, heard) or prefixed_caller_reply(text, heard)
             or repeated_reply_span(text) or any(copied_previous_reply(text, old) for old in past))
 

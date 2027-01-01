@@ -546,6 +546,7 @@ class NativeTurnRuntime:
         spoken_this_turn = []
         receipts_since_speech = 0
         failed_calls = set()
+        recovering_delivery = False
 
         def public_speech_rendered(acknowledgment=None, *, record_history=True):
             nonlocal last_public_speech, receipts_since_speech
@@ -568,6 +569,13 @@ class NativeTurnRuntime:
                 raise ValueError("tool selection expanded beyond the configured catalog")
             prompt = history if prepare_messages is None else prepare_messages(history, visible, audio_index)
             prompt_audio_index = audio_index
+            if recovering_delivery:
+                prompt, prompt_audio_index = _with_system_notice(
+                    prompt, prompt_audio_index,
+                    "The last proposed closeout was held. Continue this addressed task from the actual results. "
+                    "Choose a materially different remaining action, or report the verified result and any unresolved "
+                    "part directly. A failed attempt or a promise does not establish completion.",
+                )
             if task_speech:
                 guidance = _TASK_SPEECH_GUIDANCE
                 if round_index:
@@ -811,12 +819,14 @@ class NativeTurnRuntime:
                         return
                     if decision == "quiet":
                         turn = NativeAssistantTurn("", (), disposition="ignored")
-                    elif decision == "act":
-                        effects = tuple(call for call in turn.calls if call.name != _UPDATE_NAME)
-                        if not effects:
-                            return
+                    elif decision == "act" and (effects := tuple(call for call in turn.calls if call.name != _UPDATE_NAME)):
                         turn = replace(turn, text="", calls=effects)
                     elif decision != "speak":
+                        if round_index > 0 and task_speech:
+                            if not recovering_delivery and (max_tool_rounds is None or round_index < max_tool_rounds):
+                                recovering_delivery = True
+                                continue
+                            raise NativeAssistantFormatError("public delivery review held the unfinished task closeout")
                         return
                 if turn.calls:
                     if max_tool_rounds is not None and (round_index == max_tool_rounds or len(turn.calls) > 8):
@@ -953,14 +963,17 @@ class NativeTurnRuntime:
                                     if type(value) in _RESULT_VALUE_TYPES:
                                         values.add((type(value), value))
                     finished = True
-                    if any(result.status == "ok" for result, _ in results):
-                        failed_calls.clear()
                     for result, message in results:
                         if cancel.is_set():
                             return
+                        if result.call.name != _UPDATE_NAME:
+                            recovering_delivery = False
+                        signature = (result.call.name, json.dumps(result.call.arguments, sort_keys=True))
                         if (result.status == "error" and isinstance(result.data, dict)
                                 and result.data.get("retry_mode") in {"correct_arguments", "change_capability", "report_failure"}):
-                            failed_calls.add((result.call.name, json.dumps(result.call.arguments, sort_keys=True)))
+                            failed_calls.add(signature)
+                        elif result.status == "ok":
+                            failed_calls.discard(signature)
                         history.append(message)
                         if result.call.name != _UPDATE_NAME:
                             receipts_since_speech += 1
@@ -1441,6 +1454,12 @@ class NativeTurnRuntime:
                     reason = "a progress update was proposed without an ongoing task"
                 elif repeated_failure:
                     reason = "the same tool and arguments already failed with instructions to change the approach"
+                    if continued_task and audio_index is not None:
+                        # Keep the current audio and every receipt for the active task.
+                        # Earlier dialogue can revive the same rejected approach.
+                        system = history[:1] if history[0].get("role") == "system" else []
+                        history = [*system, *history[audio_index:]]
+                        audio_index = len(system)
                 elif turn.disposition == "ignored":
                     if intent in (None, "uncertain") and (not caller or can_suppress()):
                         return turn
@@ -1530,7 +1549,9 @@ class NativeTurnRuntime:
                       "Give an ordinary conversational answer once as final speech, or make an actual tool call if work is needed."
                       if premature_update else
                       "The last proposal repeated an unchanged tool call whose receipt called for a different approach. "
-                      "Use its actual error to choose appropriate new arguments or another available method."
+                      "Inspect the specific error and any suggested alternatives in the receipt. Select a materially "
+                      "different action supported by what you already observed. A guessed input is not evidence. "
+                      "If one path is blocked, continue other requested work that is still possible."
                       if repeated_failure else
                       "Respond to the caller's actual subject in your own voice. Finish the thought and leave a pause. "
                       "Your previous reply contained unrelated commentary, unsupported claims or a service invitation. "

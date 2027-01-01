@@ -319,3 +319,96 @@ def test_detached_interruption_uses_exact_audio_and_leaves_live_ring():
         assert session.commit(generation)
         assert session.receive(timeout=2).generation == generation
     assert captured == [frame, following]
+
+
+def test_failed_operation_stays_failed_after_an_unrelated_success():
+    from training_suite.models.native_turn import NativeAssistantTurn, NativeToolCall
+    from training_suite.sophon_runtime import NativeToolResult, NativeTurnRuntime
+
+    failed = NativeToolCall("one", "inspect", {"target": "unavailable"})
+    unrelated = NativeToolCall("two", "inspect", {"target": "other"})
+    repeated = NativeToolCall("three", "inspect", failed.arguments)
+    fallback = NativeToolCall("four", "inspect", {"target": "replacement"})
+    final = NativeAssistantTurn("The replacement is available.", ())
+    drafts = iter([NativeAssistantTurn("", (call,)) for call in (failed, unrelated, repeated, fallback)] + [final])
+    prompts = []
+
+    class Backplane:
+        def complete_turn(self, messages, **_options):
+            prompts.append(messages)
+            return next(drafts)
+
+        def classify_conversation(self, _messages, choices, **_options):
+            return "respond" if "respond" in choices else "accept"
+
+    calls = []
+
+    def dispatch(call, _cancelled):
+        calls.append(call)
+        if call == failed:
+            return NativeToolResult(call, "error", {"retry_mode": "change_capability", "message": "Resource unavailable."})
+        return NativeToolResult(call, "ok", {"available": True})
+
+    tool = {"type": "function", "function": {"name": "inspect", "parameters": {
+        "type": "object", "properties": {"target": {"type": "string"}}, "required": ["target"]}}}
+    history = [{"role": "system", "content": "Answer spoken requests."},
+               {"role": "user", "content": "An abandoned earlier request."},
+               {"role": "assistant", "content": "That was yesterday."}, {"role": "user", "content": ""}]
+    events = list(NativeTurnRuntime(Backplane()).run_committed_turn(
+        history, media=SimpleNamespace(transcript_evidence="Inspect the current resource."),
+        tools=[tool], dispatch=dispatch, speak=False, conversation_disposition=True, max_tool_rounds=None,
+    ))
+    assert calls == [failed, unrelated, fallback]
+    assert "An abandoned earlier request." not in str(prompts[3])
+    assert "Resource unavailable." in str(prompts[3])
+    assert events[-1] == final
+
+
+def test_held_public_closeout_continues_committed_task_with_receipts():
+    from training_suite.models.native_turn import NativeAssistantTurn, NativeToolCall
+    from training_suite.sophon_runtime import NativeSpeechFrame, NativeToolResult, NativeTurnRuntime
+
+    action = NativeToolCall("one", "inspect", {})
+    final = NativeAssistantTurn("The current file contains two records.", ())
+    drafts = iter([NativeAssistantTurn("", (action,)),
+                   NativeAssistantTurn("I was about to look.", ()),
+                   NativeAssistantTurn("I still need to look.", ()), final])
+    calls = []
+    spoken = []
+    prompts = []
+
+    class Backplane:
+        live_public_delivery_review = True
+
+        def complete_turn(self, messages, **_options):
+            prompts.append(messages)
+            return next(drafts)
+
+        def review_live_delivery(self, _messages, **_options):
+            return next(verdicts)
+
+        def classify_conversation(self, _messages, choices, **_options):
+            return "respond" if "respond" in choices else "accept"
+
+    class Speech:
+        def frames(self, text, _language, *, cancelled):
+            spoken.append(text)
+            yield bytes([2 if text == final.text else 1, 0]) * 4
+
+    def dispatch(call, _cancelled):
+        calls.append(call)
+        return NativeToolResult(call, "ok", {"records": 2})
+
+    verdicts = iter(("act", "revise", "revise", "speak"))
+    tool = {"type": "function", "function": {"name": "inspect", "parameters": {"type": "object"}}}
+    events = list(NativeTurnRuntime(Backplane(), Speech()).run_committed_turn(
+        [{"role": "system", "content": "Answer requests."}, {"role": "user", "content": ""}],
+        media=SimpleNamespace(transcript_evidence="Inspect the current file and tell me what it contains."),
+        tools=[tool], dispatch=dispatch, conversation_disposition=True, max_tool_rounds=None,
+    ))
+    assert calls == [action]
+    assert final in events
+    assert final.text in spoken
+    assert [event.pcm for event in events if isinstance(event, NativeSpeechFrame)] == [bytes([2, 0]) * 4]
+    assert "proposed closeout was held" in str(prompts[-1])
+    assert '"records": 2' in str(prompts[-1])

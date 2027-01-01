@@ -817,12 +817,12 @@ class NativeTurnRuntime:
                         decision = "quiet" if turn.disposition == "ignored" else check_delivery(turn)
                     if cancel.is_set():
                         return
-                    if decision == "quiet":
+                    if decision == "quiet" and (round_index == 0 or not speak):
                         turn = NativeAssistantTurn("", (), disposition="ignored")
                     elif decision == "act" and (effects := tuple(call for call in turn.calls if call.name != _UPDATE_NAME)):
                         turn = replace(turn, text="", calls=effects)
                     elif decision != "speak":
-                        if round_index > 0 and task_speech:
+                        if round_index > 0 and speak:
                             if not recovering_delivery and (max_tool_rounds is None or round_index < max_tool_rounds):
                                 recovering_delivery = True
                                 continue

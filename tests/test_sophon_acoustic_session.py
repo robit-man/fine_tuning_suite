@@ -364,15 +364,16 @@ def test_failed_operation_stays_failed_after_an_unrelated_success():
     assert events[-1] == final
 
 
-def test_held_public_closeout_continues_committed_task_with_receipts():
+@pytest.mark.parametrize("held_verdicts", [("revise", "revise"), ("quiet",)])
+@pytest.mark.parametrize("prefaces", [True, False])
+def test_held_public_closeout_continues_committed_task_with_receipts(held_verdicts, prefaces):
     from training_suite.models.native_turn import NativeAssistantTurn, NativeToolCall
     from training_suite.sophon_runtime import NativeSpeechFrame, NativeToolResult, NativeTurnRuntime
 
     action = NativeToolCall("one", "inspect", {})
     final = NativeAssistantTurn("The current file contains two records.", ())
-    drafts = iter([NativeAssistantTurn("", (action,)),
-                   NativeAssistantTurn("I was about to look.", ()),
-                   NativeAssistantTurn("I still need to look.", ()), final])
+    held = [NativeAssistantTurn("I still need to look.", ()) for _ in held_verdicts]
+    drafts = iter([NativeAssistantTurn("", (action,)), *held, final])
     calls = []
     spoken = []
     prompts = []
@@ -399,9 +400,9 @@ def test_held_public_closeout_continues_committed_task_with_receipts():
         calls.append(call)
         return NativeToolResult(call, "ok", {"records": 2})
 
-    verdicts = iter(("act", "revise", "revise", "speak"))
+    verdicts = iter(("act", *held_verdicts, "speak"))
     tool = {"type": "function", "function": {"name": "inspect", "parameters": {"type": "object"}}}
-    events = list(NativeTurnRuntime(Backplane(), Speech()).run_committed_turn(
+    events = list(NativeTurnRuntime(Backplane(), Speech(), speak_tool_prefaces=prefaces).run_committed_turn(
         [{"role": "system", "content": "Answer requests."}, {"role": "user", "content": ""}],
         media=SimpleNamespace(transcript_evidence="Inspect the current file and tell me what it contains."),
         tools=[tool], dispatch=dispatch, conversation_disposition=True, max_tool_rounds=None,

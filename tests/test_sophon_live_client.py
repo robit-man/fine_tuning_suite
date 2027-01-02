@@ -349,8 +349,8 @@ def test_committed_turn_media_survives_a_replaced_draft_and_advances_on_ack(tmp_
         read_turn_media(manifest)
 
 
-@pytest.mark.parametrize("trace_tools", [False, True])
-def test_live_client_cancels_uncommitted_draft_and_stops_speaker_for_barge_in(trace_tools):
+@pytest.mark.parametrize("trace_tools, observe_voice", [(False, False), (True, True)])
+def test_live_client_cancels_uncommitted_draft_and_stops_speaker_for_barge_in(trace_tools, observe_voice):
     async def exercise():
         first_written = asyncio.Event()
         final_ack = asyncio.Event()
@@ -447,7 +447,8 @@ def test_live_client_cancels_uncommitted_draft_and_stops_speaker_for_barge_in(tr
         async with serve_acoustic_websocket(factory, port=0) as server:
             port = server.sockets[0].getsockname()[1]
             await asyncio.wait_for(run_live(f"ws://127.0.0.1:{port}/acoustic", frames(), Boundaries(),
-                                            open_player, spoken.append, log, trace_tools=trace_tools), timeout=5)
+                                            open_player, spoken.append, log, trace_tools=trace_tools,
+                                            observe_voice=observe_voice), timeout=5)
 
         assert committed == [bytes(index for index in (0, 1, 2) for _ in range(INPUT_FRAME_BYTES)),
                              bytes(index for index in (3, 4, 5) for _ in range(INPUT_FRAME_BYTES))]
@@ -456,6 +457,9 @@ def test_live_client_cancels_uncommitted_draft_and_stops_speaker_for_barge_in(tr
         assert len(players) == 2 and players[0].returncode == -9 and players[1].returncode == 0
         assert set(players[0].chunks) == {b"\x01\x00" * 480}
         assert players[1].chunks == [b"\x02\x00" * 480]
+        played = [event for event in events if event["type"] == "client.voice_played"]
+        assert played == ([{"type": "client.voice_played", "generation": 3, "text": "New answer"}]
+                          if observe_voice else [])
         assert {event["generation"] for event in events if event["type"] == "playback.acknowledged"} == {3}
         assert any(event["type"] == "response.cancel" and event["generation"] == 2 for event in events)
         request = next(event for event in events if event["type"] == "response.tool.call")

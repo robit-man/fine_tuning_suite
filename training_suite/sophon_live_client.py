@@ -82,7 +82,7 @@ def read_turn_media(path: Path) -> list[dict]:
 
 class _Duplex:
     def __init__(self, socket, boundaries, open_player, report, log, *, trace_tools=False, trace_final_text=False, prebuffer_ms=0,
-                 max_buffered_frames=None, turn_media=(), reasoning=None):
+                 max_buffered_frames=None, turn_media=(), reasoning=None, observe_voice=False, observe_transcript=False):
         self.socket = socket
         self.reasoning = reasoning
         self.boundaries = boundaries
@@ -92,6 +92,12 @@ class _Duplex:
         self.log = log
         self.trace_tools = trace_tools
         self.trace_final_text = trace_final_text
+        self.observe_voice = observe_voice
+        self.observe_transcript = observe_transcript
+        self.observed_text = ""
+        self.observed_audio = False
+        self.observed_failure = False
+        self.spoken_segments = []
         self.prebuffer_ms = prebuffer_ms
         self.max_buffered_frames = max_buffered_frames
         self.failure = asyncio.get_running_loop().create_future()
@@ -119,6 +125,13 @@ class _Duplex:
     def playback_failure(self, task):
         if not task.cancelled() and (error := task.exception()) is not None and not self.failure.done():
             self.failure.set_exception(error)
+
+    def finish_observed_segment(self):
+        if self.observed_text and self.observed_audio and not self.observed_failure:
+            if len(self.spoken_segments) < 16:
+                self.spoken_segments.append(self.observed_text[:4096])
+        self.observed_text = ""
+        self.observed_audio = self.observed_failure = False
 
     async def play(self, generation, frames):
         initial = bytearray()
@@ -154,6 +167,9 @@ class _Duplex:
                 raise RuntimeError("the audio playback process failed")
             if generation > self.fence and hasattr(self.boundaries, "record_playback"):
                 self.boundaries.record_playback(self.pending_reply)
+            if self.observe_voice and generation == self.committed and generation > self.fence:
+                for text in self.spoken_segments:
+                    self.log({"type": "client.voice_played", "generation": generation, "text": text})
             self.log({"type": "client.playback_drained", "generation": generation})
             await self.finish(generation)
             if self.playback is not None and self.playback[0] == generation:
@@ -210,7 +226,10 @@ class _Duplex:
             self.playback = generation, frames, task
         if self.playback[0] != generation:
             raise RuntimeError("two playback generations overlapped")
-        self.playback[1].put_nowait(data[OUTPUT_HEADER.size:])
+        pcm = data[OUTPUT_HEADER.size:]
+        if self.observe_voice and not self.observed_audio:
+            self.observed_audio = any(pcm)
+        self.playback[1].put_nowait(pcm)
 
     async def receive(self):
         async for message in self.socket:
@@ -235,6 +254,9 @@ class _Duplex:
                     raise RuntimeError("unexpected native commit acknowledgement")
                 self.committed = generation
                 self.pending_reply = ""
+                self.spoken_segments.clear()
+                self.observed_text = ""
+                self.observed_audio = self.observed_failure = False
                 self.pcm_sequence = 0
                 if self.attachment:
                     self.log({"type": "client.media_committed", "generation": generation, "kind": next(iter(self.attachment))})
@@ -245,15 +267,28 @@ class _Duplex:
             elif kind == "response.done" and generation > self.fence:
                 if generation != self.committed:
                     raise RuntimeError("native completion named an uncommitted generation")
+                if self.observe_transcript and isinstance(event.get("transcript"), str):
+                    self.log({"type": "input.transcript", "generation": generation, "text": event["transcript"][:4096]})
+                if self.observe_voice:
+                    self.finish_observed_segment()
                 if event["status"] == "ok" and self.playback is not None:
                     self.playback[1].put_nowait(None)
                 else:
                     await self.abort_playback(generation)
                     await self.finish(generation)
             elif kind == "response.text.final" and generation > self.fence:
+                if self.observe_voice:
+                    if self.observed_text:
+                        self.finish_observed_segment()
+                    self.observed_text = event["text"]
                 self.pending_reply = event["text"]
                 self.report(event["text"])
-            elif kind in {"input.rejected", "error"}:
+            elif self.observe_voice and generation == self.committed and generation > self.fence:
+                if kind == "response.speech_error":
+                    self.observed_failure = True
+                elif kind == "response.speech.segment_done":
+                    self.finish_observed_segment()
+            if kind in {"input.rejected", "error"}:
                 raise RuntimeError(f"native acoustic server rejected the stream: {event.get('reason') or event.get('code')}")
 
     async def feed(self, frames):
@@ -345,7 +380,8 @@ class _Duplex:
                     generation, through_seq = staged["generation"], staged["through_seq"]
                 elif boundary.kind == "commit" and generation is not None:
                     self.requested = generation
-                    await self.control("input.commit", generation=generation)
+                    observation = {"observe_transcript": True} if self.observe_transcript else {}
+                    await self.control("input.commit", generation=generation, **observation)
                     retained_from = through_seq + 1
                     generation = through_seq = None
             if seq >= discard_interval and seq % discard_interval == 0 and not self.boundaries.has_pending_speech:
@@ -366,6 +402,7 @@ async def run_live(
     *,
     trace_tools: bool = False,
     trace_final_text: bool = False,
+    observe_voice: bool = False,
     token: str | None = None,
     prebuffer_ms: int = 0,
     turn_media: tuple[dict, ...] | list[dict] = (),
@@ -406,7 +443,8 @@ async def run_live(
         log({"type": "client.session_ready"})
         duplex = _Duplex(socket, boundaries, open_player, report, log, trace_tools=trace_tools, trace_final_text=trace_final_text,
                          prebuffer_ms=prebuffer_ms, max_buffered_frames=limit, turn_media=turn_media,
-                         reasoning=reasoning)
+                         reasoning=reasoning, observe_voice=observe_voice,
+                         observe_transcript=observe_voice and reply["input"].get("observe_transcript") is True)
         duplex.native_preview = reply["input"].get("native_preview") is True
         tasks = (asyncio.create_task(duplex.feed(frames)), asyncio.create_task(duplex.receive()), duplex.failure)
         try:

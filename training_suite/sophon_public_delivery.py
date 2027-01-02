@@ -54,6 +54,7 @@ PUBLIC_TASK_CONTINUATION_POLICY = (
     "to resolve references in the current request. Judge progress from the matched operation and its actual outcome. "
     "Return act when the proposed native actions advance a remaining part of the request while the speech should stay private. "
     "Return speak for relevant public speech with valid actions, including an honest result or verified blocker. "
+    "A durable task receipt also supports a brief acknowledgment of a queued or running handoff. "
     "Plans and attempted actions are insufficient evidence of completion. Return revise for an unsupported claim, "
     "an unnecessary repetition or an unrelated action. Return exactly one decision word: speak, act, or revise."
 )

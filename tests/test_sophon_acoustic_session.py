@@ -460,6 +460,56 @@ def test_task_progress_reminders_ride_existing_tool_continuations():
     assert events[-1] == NativeSpeechFrame(bytes([1, 0]) * 4)
 
 
+@pytest.mark.parametrize("accepted", [True, False])
+def test_acknowledge_only_the_task_handoff_that_the_worker_accepted(accepted):
+    from training_suite.models.native_turn import NativeAssistantTurn, NativeToolCall
+    from training_suite.sophon_runtime import NativeToolResult, NativeTurnRuntime
+
+    start = NativeToolCall("start", "background_task", {"action": "start"})
+    final = "I queued the build." if accepted else "The worker did not accept the build."
+    drafts = iter([NativeAssistantTurn("", (start,)), NativeAssistantTurn(final, ())])
+    menus = []
+    calls = []
+
+    class Backplane:
+        live_public_delivery_review = True
+
+        def complete_turn(self, _messages, *, tools, **_options):
+            menus.append([tool["function"]["name"] for tool in tools])
+            return next(drafts)
+
+        def review_live_delivery(self, _messages, **_options):
+            return "speak"
+
+        def classify_conversation(self, _messages, choices, **_options):
+            return "respond" if "respond" in choices else "accept"
+
+    class Speech:
+        def frames(self, _text, _language, *, cancelled):
+            yield b"\x01\x00"
+
+    def dispatch(call, _cancelled):
+        calls.append(call)
+        return NativeToolResult(call, "ok", {"accepted": accepted, "task_id": "test-task"} if accepted
+                                else {"accepted": False, "error": "unfinished_task_requires_relationship"})
+
+    tools = [
+        {"type": "function", "function": {"name": "background_task", "parameters": {
+            "type": "object", "properties": {"action": {"type": "string"}}, "required": ["action"],
+        }}},
+        {"type": "function", "function": {"name": "shell", "parameters": {"type": "object"}}},
+    ]
+    events = list(NativeTurnRuntime(Backplane(), Speech()).run_committed_turn(
+        [{"role": "user", "content": ""}],
+        media=SimpleNamespace(transcript_evidence="Run the build as a background task."),
+        tools=tools, dispatch=dispatch, speak=True, conversation_disposition=True, max_tool_rounds=None,
+    ))
+    assert calls == [start]
+    assert "shell" in menus[0]
+    assert not menus[1] if accepted else "shell" in menus[1]
+    assert [event.text for event in events if isinstance(event, NativeAssistantTurn)] == ["", final]
+
+
 @pytest.mark.parametrize("held_verdicts", [("revise", "revise"), ("quiet",)])
 @pytest.mark.parametrize("prefaces", [True, False])
 def test_held_public_closeout_continues_committed_task_with_receipts(held_verdicts, prefaces):

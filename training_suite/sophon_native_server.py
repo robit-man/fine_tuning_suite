@@ -540,8 +540,6 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
                                    prepare_messages=phosphor_round_prompt, max_tool_rounds=FILE_TOOL_ROUNDS, **options)
                 if "qwen4" in profile:
                     run_turn = PhosphorConversation(run_turn, conversation_visual=getattr(backplane, "conversation_visual", None))
-                if tasks is not None:
-                    run_turn = tasks.admission.foreground_stream(run_turn)
             elif mcp_settings is None:
                 run_turn = partial(runtime.run_committed_turn, **options)
             else:

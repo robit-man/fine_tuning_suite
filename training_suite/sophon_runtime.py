@@ -553,6 +553,7 @@ class NativeTurnRuntime:
         silent_rounds = progress_reminders = 0
         failed_calls = {}
         recovering_delivery = False
+        background_handoff = False
 
         def public_speech_rendered(acknowledgment=None, *, record_history=True):
             nonlocal progress_since, silent_rounds, progress_reminders
@@ -568,7 +569,9 @@ class NativeTurnRuntime:
             if cancel.is_set():
                 return
             visible = definitions if select_tools is None else select_tools(definitions, history, audio_index)
-            if task_speech and not any(tool["function"]["name"] == _UPDATE_NAME for tool in visible):
+            if background_handoff:
+                visible = []
+            elif task_speech and not any(tool["function"]["name"] == _UPDATE_NAME for tool in visible):
                 visible = [*visible, _UPDATE_TOOL]
             visible_names = {entry["function"]["name"] for entry in visible}
             if not visible_names <= validators.keys():
@@ -582,7 +585,14 @@ class NativeTurnRuntime:
                     "Choose a materially different remaining action, or report the verified result and any unresolved "
                     "part directly. A failed attempt or a promise does not establish completion.",
                 )
-            if task_speech:
+            if background_handoff:
+                prompt, prompt_audio_index = _with_system_notice(
+                    prompt, prompt_audio_index,
+                    "The durable worker accepted the task in the current tool receipt. "
+                    "Briefly report its actual queue status and return the conversational floor. "
+                    "The worker owns the requested build. Its acceptance establishes a handoff.",
+                )
+            elif task_speech:
                 guidance = _TASK_SPEECH_GUIDANCE
                 if silent_rounds and progress_reminders < _PROGRESS_REMINDER_LIMIT and (
                     silent_rounds >= _PROGRESS_SILENT_ROUNDS
@@ -975,6 +985,11 @@ class NativeTurnRuntime:
                             return
                         if result.call.name != _UPDATE_NAME:
                             recovering_delivery = False
+                        if (speak and conversation_disposition and result.call.name == "background_task"
+                                and result.call.arguments.get("action") == "start" and result.status == "ok"
+                                and isinstance(result.data, dict) and result.data.get("accepted") is True
+                                and isinstance(result.data.get("task_id"), str) and result.data["task_id"]):
+                            background_handoff = True
                         signature = (result.call.name, json.dumps(result.call.arguments, sort_keys=True))
                         if (result.status == "error" and isinstance(result.data, dict)
                                 and result.data.get("retry_mode") in {"correct_arguments", "change_capability", "report_failure"}):

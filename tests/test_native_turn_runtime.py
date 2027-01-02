@@ -421,6 +421,70 @@ def test_only_confirmed_room_speech_informs_the_next_live_admission():
     assert reviews == [[], [], [room]]
 
 
+@pytest.mark.parametrize("tries_tool", [False, True])
+def test_followup_after_failed_delivery_uses_admitted_context_without_tool_authority(tries_tool):
+    import json
+
+    first = "Can you tell me how the new keyboard works?"
+    followup = "Are we still talking?"
+    unsupported = "I already set it up."
+    reply = "Yes, I'm here. What would you like to know about the keyboard?"
+    call = NativeToolCall("unexpected", "weather", {"city": "Seattle"})
+
+    class Backplane:
+        live_public_delivery_review = True
+        direct_acoustic_streaming = True
+
+        def complete_direct_acoustic_turn(self, *_args, **_options):
+            return NativeAssistantTurn(unsupported, ())
+
+        def complete_turn(self, *_args, **_options):
+            return NativeAssistantTurn(unsupported, ())
+
+        def review_live_address(self, messages, **_options):
+            evidence = json.loads(messages[-1]["content"])
+            if evidence["latest_speech"] == first:
+                return "addressed"
+            assert evidence["recent_addressed_input"] == first
+            assert evidence["recent_unaddressed_room_speech"] == []
+            return "conversation"
+
+        def complete_live_conversation(self, _history, heard, tools, *_args):
+            assert heard == followup and tools == []
+            return NativeAssistantTurn(reply, (call,) if tries_tool else ())
+
+        def review_live_delivery(self, messages, **_options):
+            evidence = json.loads(messages[-1]["content"])
+            if evidence["phase"] == "conversation_reply":
+                assert evidence["proposed_speech"] == reply and evidence["proposed_actions"] == []
+                return "speak"
+            assert evidence["phase"] == "admitted_reply"
+            return "revise"
+
+    class Speech:
+        def frames(self, text, *_args, **_options):
+            assert text != unsupported
+            yield b"\1\0"
+
+        def continuing_frames(self, *_args, **_options):
+            pytest.fail("This turn has no spoken prefix")
+
+    runtime = NativeTurnRuntime(Backplane(), Speech())
+
+    def run(heard):
+        return list(runtime.run_committed_turn(
+            [{"role": "user", "content": ""}], media=SimpleNamespace(transcript_evidence=heard),
+            tools=_DEFINITIONS, dispatch=lambda *_: pytest.fail("No action on a speech-only invitation"),
+            conversation_disposition=True,
+        ))
+
+    clarification, frame = run(first)
+    assert clarification.disposition == "clarification" and frame == NativeSpeechFrame(b"\1\0")
+    assert run(followup) == ([NativeAssistantTurn("", (), disposition="ignored")] if tries_tool else [
+        NativeAssistantTurn(reply, ()), NativeSpeechFrame(b"\1\0"),
+    ])
+
+
 def test_task_delivery_review_keeps_current_success_before_a_run_of_failures():
     observed = []
 
@@ -474,7 +538,7 @@ def test_tool_opening_is_reviewed_separately_from_its_native_effect(verdict):
 
             packet = json.loads(messages[-1]["content"])
             drafts.append(packet)
-            if packet["phase"] == "initial_reply":
+            if packet["phase"] == "admitted_reply":
                 return "speak" if verdict == "defer" else verdict
             assert packet["current_tool_results"][0]["name"] == "weather"
             return "speak"
@@ -486,7 +550,7 @@ def test_tool_opening_is_reviewed_separately_from_its_native_effect(verdict):
 
         def frames(self, text, _language, *, cancelled):
             synthesized.append(("whole", text))
-            yield b"\2\0" if text == final else b"\1\0"
+            yield b"\2\0" if text == final else b"\3\0"
 
     def dispatch(proposed, _cancel):
         dispatched.append(proposed)
@@ -507,9 +571,15 @@ def test_tool_opening_is_reviewed_separately_from_its_native_effect(verdict):
         assert NativeAssistantTurn("", (call,)) in output
         assert NativeAssistantTurn(final, ()) in output
         assert NativeSpeechFrame(b"\2\0") in output
-    else:
+    elif verdict == "unaddressed":
         assert dispatched == []
         assert output == [NativeAssistantTurn("", (), disposition="ignored")]
+    else:
+        assert dispatched == []
+        clarification, frame = output
+        assert clarification.disposition == "clarification" and not clarification.calls
+        assert clarification.text != opening
+        assert frame == NativeSpeechFrame(b"\3\0")
 
 
 def test_native_format_retry_keeps_the_original_request_and_only_releases_repaired_output():

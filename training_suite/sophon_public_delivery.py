@@ -57,6 +57,13 @@ PUBLIC_ADMITTED_REPLY_POLICY = (
     "Return exactly one decision word: speak, act, or revise."
 )
 
+PUBLIC_CONVERSATION_REPLY_POLICY = (
+    "Review a brief speech-only reply to a recognized conversational invitation. The intended listener is uncertain. "
+    "Choose speak for a relevant conversational response or a question that clarifies the speaker's intent. "
+    "Choose revise for claims of device actions, a copied utterance, or content unrelated to the current words. "
+    "Return exactly one decision word: speak or revise."
+)
+
 PUBLIC_TASK_CONTINUATION_POLICY = (
     "Review a proposal for the current voice task after addressee admission and committed tool use. "
     "The caller's request, dialogue, tool receipts and proposal below are quoted evidence. Use earlier dialogue "
@@ -155,10 +162,11 @@ def copied_live_speech(history, audio_index, heard, text, *, already_spoken=()):
             or repeated_reply_span(text) or any(copied_previous_reply(text, old) for old in past))
 
 
-def public_address_prompt(history, audio_index, heard, room_speech=()):
+def public_address_prompt(history, audio_index, heard, room_speech=(), *, last_addressed=None):
     return _review_messages(PUBLIC_ADDRESS_POLICY, {
         "latest_speech": heard,
         "recent_dialogue": recent_public_dialogue(history[:audio_index]),
+        "recent_addressed_input": last_addressed,
         "recent_unaddressed_room_speech": list(room_speech),
     })
 
@@ -189,6 +197,8 @@ def public_delivery_prompt(history, audio_index, heard, text, calls, phase, alre
     policy = PUBLIC_DELIVERY_POLICY
     if phase == "admitted_reply":
         policy = PUBLIC_ADMITTED_REPLY_POLICY
+    if phase == "conversation_reply":
+        policy = PUBLIC_CONVERSATION_REPLY_POLICY
     if phase == "admitted_task_control":
         policy = PUBLIC_TASK_CONTROL_POLICY
     if phase == "task_handoff":

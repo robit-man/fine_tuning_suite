@@ -461,15 +461,20 @@ def test_task_progress_reminders_ride_existing_tool_continuations():
 
 
 @pytest.mark.parametrize("accepted", [True, False])
-def test_acknowledge_only_the_task_handoff_that_the_worker_accepted(accepted):
+@pytest.mark.parametrize("action", ["start", "update"])
+def test_admitted_task_controls_close_only_when_the_worker_accepts_them(accepted, action):
     from training_suite.models.native_turn import NativeAssistantTurn, NativeToolCall
     from training_suite.sophon_runtime import NativeToolResult, NativeTurnRuntime
 
-    start = NativeToolCall("start", "background_task", {"action": "start"})
+    arguments = {"action": action}
+    if action == "update":
+        arguments["task_id"] = "test-task"
+    start = NativeToolCall("start", "background_task", arguments)
     final = "I queued the build." if accepted else "The worker did not accept the build."
     drafts = iter([NativeAssistantTurn("", (start,)), NativeAssistantTurn(final, ())])
     menus = []
     calls = []
+    review_phases = []
 
     class Backplane:
         live_public_delivery_review = True
@@ -478,7 +483,11 @@ def test_acknowledge_only_the_task_handoff_that_the_worker_accepted(accepted):
             menus.append([tool["function"]["name"] for tool in tools])
             return next(drafts)
 
-        def review_live_delivery(self, _messages, **_options):
+        def review_live_address(self, _messages, **_options):
+            return "addressed"
+
+        def review_live_delivery(self, messages, **_options):
+            review_phases.append(json.loads(messages[-1]["content"])["phase"])
             return "speak"
 
         def classify_conversation(self, _messages, choices, **_options):
@@ -490,12 +499,15 @@ def test_acknowledge_only_the_task_handoff_that_the_worker_accepted(accepted):
 
     def dispatch(call, _cancelled):
         calls.append(call)
-        return NativeToolResult(call, "ok", {"accepted": accepted, "task_id": "test-task"} if accepted
-                                else {"accepted": False, "error": "unfinished_task_requires_relationship"})
+        data = {"accepted": accepted}
+        if accepted:
+            data.update({"task_id": "test-task"} if action == "start" else {"task": {"task_id": "test-task"}})
+        return NativeToolResult(call, "ok", data)
 
     tools = [
         {"type": "function", "function": {"name": "background_task", "parameters": {
-            "type": "object", "properties": {"action": {"type": "string"}}, "required": ["action"],
+            "type": "object", "properties": {"action": {"type": "string"}, "task_id": {"type": "string"}},
+            "required": ["action"],
         }}},
         {"type": "function", "function": {"name": "shell", "parameters": {"type": "object"}}},
     ]
@@ -505,6 +517,7 @@ def test_acknowledge_only_the_task_handoff_that_the_worker_accepted(accepted):
         tools=tools, dispatch=dispatch, speak=True, conversation_disposition=True, max_tool_rounds=None,
     ))
     assert calls == [start]
+    assert review_phases == ["admitted_task_control", "task_continuation"]
     assert "shell" in menus[0]
     assert not menus[1] if accepted else "shell" in menus[1]
     assert [event.text for event in events if isinstance(event, NativeAssistantTurn)] == ["", final]

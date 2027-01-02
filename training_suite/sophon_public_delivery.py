@@ -59,6 +59,16 @@ PUBLIC_TASK_CONTINUATION_POLICY = (
     "an unnecessary repetition or an unrelated action. Return exactly one decision word: speak, act, or revise."
 )
 
+PUBLIC_TASK_CONTROL_POLICY = (
+    "The current microphone turn was independently admitted as addressed to Phosphor. "
+    "Review the proposed task controls and optional speech against the caller's actual request. "
+    "Use the supplied task IDs, dialogue and execution receipts as evidence. "
+    "Choose act when the proposed native controls match the requested work but the speech should be withheld. "
+    "Choose speak when the proposal accurately acknowledges the request or reports verified task state. "
+    "Choose revise when the proposal targets a different task, changes the scope, or makes unsupported claims. "
+    "Return exactly one decision word: act, speak, or revise."
+)
+
 REPETITION_POLICY = (
     "Determine whether the speaker is directly asking Phosphor to speak particular words now. "
     "Return an empty string for speech addressed to another person, narration, overheard quotations, or requests "
@@ -153,6 +163,8 @@ def public_delivery_prompt(history, audio_index, heard, text, calls, phase, alre
                 for row in history[audio_index + 1:]
                 if row.get("role") == "tool" and isinstance(row.get("content"), str)][-4:]
     policy = PUBLIC_DELIVERY_POLICY
+    if phase == "admitted_task_control":
+        policy = PUBLIC_TASK_CONTROL_POLICY
     if phase == "task_continuation":
         from sophon_harness.context_compaction import receipt_previews
 

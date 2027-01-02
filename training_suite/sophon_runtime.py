@@ -382,7 +382,8 @@ class NativeTurnRuntime:
             result = self.backplane.review_live_delivery(prompt, media=media, heard=heard, cancelled=cancel)
             if not cancel.is_set() and isinstance(result, str):
                 answer = result.strip().casefold()
-                if answer in PUBLIC_DELIVERY_DECISIONS:
+                if answer in PUBLIC_DELIVERY_DECISIONS and not (
+                        phase == "admitted_task_control" and answer == "quiet"):
                     decision = answer
         except (RuntimeError, ValueError, OSError, TypeError, KeyError) as error:
             logging.getLogger(__name__).warning("Native public delivery review failed: %s", type(error).__name__)
@@ -588,8 +589,8 @@ class NativeTurnRuntime:
             if background_handoff:
                 prompt, prompt_audio_index = _with_system_notice(
                     prompt, prompt_audio_index,
-                    "The durable worker accepted the task in the current tool receipt. "
-                    "Briefly report its actual queue status and return the conversational floor. "
+                    "The durable worker accepted the task control in the current tool receipt. "
+                    "Briefly report the accepted work or guidance and return the conversational floor. "
                     "The worker owns the requested build. Its acceptance establishes a handoff.",
                 )
             elif task_speech:
@@ -784,6 +785,9 @@ class NativeTurnRuntime:
                     return
                 if review_delivery and (turn.text or turn.calls) and literal_repetition is None:
                     phase = "initial_reply" if round_index == 0 else "task_continuation"
+                    if (round_index == 0 and address is not None and address.result() == "addressed"
+                            and any(call.name == "background_task" for call in turn.calls)):
+                        phase = "admitted_task_control"
 
                     def check_delivery(proposal):
                         if proposal.disposition == "intentional_repeat":
@@ -986,10 +990,18 @@ class NativeTurnRuntime:
                         if result.call.name != _UPDATE_NAME:
                             recovering_delivery = False
                         if (speak and conversation_disposition and result.call.name == "background_task"
-                                and result.call.arguments.get("action") == "start" and result.status == "ok"
-                                and isinstance(result.data, dict) and result.data.get("accepted") is True
-                                and isinstance(result.data.get("task_id"), str) and result.data["task_id"]):
-                            background_handoff = True
+                                and result.status == "ok" and isinstance(result.data, dict)
+                                and result.data.get("accepted") is True):
+                            action = result.call.arguments.get("action")
+                            accepted_task = result.data.get("task")
+                            background_handoff |= (
+                                action == "start" and isinstance(result.data.get("task_id"), str)
+                                and bool(result.data["task_id"])
+                            ) or (
+                                action == "update" and isinstance(accepted_task, dict)
+                                and isinstance(accepted_task.get("task_id"), str)
+                                and accepted_task["task_id"] == result.call.arguments.get("task_id")
+                            )
                         signature = (result.call.name, json.dumps(result.call.arguments, sort_keys=True))
                         if (result.status == "error" and isinstance(result.data, dict)
                                 and result.data.get("retry_mode") in {"correct_arguments", "change_capability", "report_failure"}):

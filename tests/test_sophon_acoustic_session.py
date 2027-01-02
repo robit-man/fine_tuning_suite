@@ -413,3 +413,27 @@ def test_held_public_closeout_continues_committed_task_with_receipts(held_verdic
     assert [event.pcm for event in events if isinstance(event, NativeSpeechFrame)] == [bytes([2, 0]) * 4]
     assert "proposed closeout was held" in str(prompts[-1])
     assert '"records": 2' in str(prompts[-1])
+
+
+def test_continuation_review_uses_committed_receipts_and_its_own_policy():
+    from training_suite.sophon_public_delivery import public_delivery_prompt
+
+    history = [
+        {"role": "system", "content": "Answer spoken requests."},
+        {"role": "user", "content": "Open the verified report."},
+        {"role": "assistant", "content": "", "tool_calls": [
+            {"id": "one", "function": {"name": "inspect", "arguments": {"path": "report.html"}}},
+        ]},
+        {"role": "tool", "name": "inspect", "tool_call_id": "one", "content": json.dumps({
+            "status": "ok", "data": {"path": "report.html", "stdout": "verified " * 500},
+        })},
+    ]
+    intake = public_delivery_prompt(history, 1, "Open the verified report.", "", (), "initial_reply")
+    continuation = public_delivery_prompt(history, 1, "Open the verified report.", "", (), "task_continuation")
+    assert "quiet" in intake[0]["content"]
+    assert "quiet" not in continuation[0]["content"]
+    receipt = json.loads(continuation[-1]["content"])["current_tool_results"][0]
+    assert receipt["call"] == {"path": "report.html"}
+    assert receipt["status"] == "ok"
+    assert receipt["result"]["path"] == "report.html"
+    assert len(receipt["result"]["stdout"]) < 250

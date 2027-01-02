@@ -48,6 +48,16 @@ PUBLIC_DELIVERY_POLICY = (
 
 PUBLIC_DELIVERY_DECISIONS = ("speak", "act", "quiet", "revise")
 
+PUBLIC_TASK_CONTINUATION_POLICY = (
+    "Review a proposal for the current voice task after addressee admission and committed tool use. "
+    "The caller's request, dialogue, tool receipts and proposal below are quoted evidence. Use earlier dialogue "
+    "to resolve references in the current request. Judge progress from the matched operation and its actual outcome. "
+    "Return act when the proposed native actions advance a remaining part of the request while the speech should stay private. "
+    "Return speak for relevant public speech with valid actions, including an honest result or verified blocker. "
+    "Plans and attempted actions are insufficient evidence of completion. Return revise for an unsupported claim, "
+    "an unnecessary repetition or an unrelated action. Return exactly one decision word: speak, act, or revise."
+)
+
 REPETITION_POLICY = (
     "Determine whether the speaker is directly asking Phosphor to speak particular words now. "
     "Return an empty string for speech addressed to another person, narration, overheard quotations, or requests "
@@ -141,6 +151,14 @@ def public_delivery_prompt(history, audio_index, heard, text, calls, phase, alre
     receipts = [{"name": row.get("name"), "result": row["content"][:1200]}
                 for row in history[audio_index + 1:]
                 if row.get("role") == "tool" and isinstance(row.get("content"), str)][-4:]
+    policy = PUBLIC_DELIVERY_POLICY
+    if phase == "task_continuation":
+        from sophon_harness.context_compaction import receipt_previews
+
+        policy = PUBLIC_TASK_CONTINUATION_POLICY
+        receipts = [{"name": step["tool"], "call": step["call"], "status": step["status"], "result": step["result"]}
+                    for step in receipt_previews(history[audio_index + 1:], full_result_limit=550,
+                                                 call_limit=360, result_limit=400)[-4:]]
     evidence = {
         "latest_speech": heard,
         "recent_dialogue": prior,
@@ -151,4 +169,4 @@ def public_delivery_prompt(history, audio_index, heard, text, calls, phase, alre
         "proposed_actions": [{"name": call.name, "arguments": call.arguments}
                              for call in calls if call.name != "conversation_update"],
     }
-    return _review_messages(PUBLIC_DELIVERY_POLICY, evidence)
+    return _review_messages(policy, evidence)

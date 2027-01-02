@@ -23,6 +23,7 @@ PUBLIC_ADDRESS_POLICY = (
     "Return exactly one decision word: addressed, repeat or quiet."
 )
 PUBLIC_ADDRESS_DECISIONS = ("addressed", "repeat", "quiet")
+CONVERSATION_OBSERVATION_TOOLS = frozenset({"get_current_time", "get_user_location", "safe_math_eval"})
 
 PUBLIC_DELIVERY_POLICY = (
     "Decide whether this live voice proposal should reach the person speaking. The user message is quoted evidence. "
@@ -58,10 +59,11 @@ PUBLIC_ADMITTED_REPLY_POLICY = (
 )
 
 PUBLIC_CONVERSATION_REPLY_POLICY = (
-    "Review a brief speech-only reply to a recognized conversational invitation. The intended listener is uncertain. "
-    "Choose speak for a relevant conversational response or a question that clarifies the speaker's intent. "
-    "Choose revise for claims of device actions, a copied utterance, or content unrelated to the current words. "
-    "Return exactly one decision word: speak or revise."
+    "Review a conversational reply or read-only lookup for a recognized invitation. The intended listener is uncertain. "
+    "Choose act for relevant observations when speech would be premature. Choose speak for an answer supported by the "
+    "available evidence, a useful progress update, or a necessary clarification. Choose revise when a matching "
+    "observation tool can resolve a current fact and the proposal has skipped it. Also revise unsupported claims, "
+    "copied speech and unrelated proposals. Return exactly one decision word: speak, act or revise."
 )
 
 PUBLIC_TASK_CONTINUATION_POLICY = (
@@ -188,7 +190,8 @@ def local_clock_observation(instant=None):
     return local.strftime("%A, %Y-%m-%d %H:%M:%S %Z (%z)")
 
 
-def public_delivery_prompt(history, audio_index, heard, text, calls, phase, already_spoken=(), *, task_handoff=None):
+def public_delivery_prompt(history, audio_index, heard, text, calls, phase, already_spoken=(), *, task_handoff=None,
+                           observation_tools=()):
     """Keep private policy separate from the speech, dialogue and receipts it judges."""
     prior = recent_public_dialogue(history[:audio_index])
     receipts = [{"name": row.get("name"), "result": row["content"][:1200]}
@@ -229,6 +232,8 @@ def public_delivery_prompt(history, audio_index, heard, text, calls, phase, alre
         "proposed_actions": [{"name": call.name, "arguments": call.arguments}
                              for call in calls if call.name != "conversation_update"],
     }
+    if observation_tools:
+        evidence["available_observation_tools"] = list(observation_tools)
     if task_handoff is not None:
         evidence["accepted_task_control"] = task_handoff
     policy += (" Use the device clock as evidence for claims about the current local date, weekday, and time. "

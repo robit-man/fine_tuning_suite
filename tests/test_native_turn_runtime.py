@@ -582,6 +582,64 @@ def test_recognized_turn_under_pressure_retains_tools_without_drafting_audio():
     assert events[-2:] == [NativeAssistantTurn(reply, ()), NativeSpeechFrame(bytes((1, 0)))]
 
 
+def test_conversational_invitation_uses_available_observations_and_preserves_scope():
+    import json
+
+    hearing = "What city is this device in?"
+    reply = "The network location is approximately in Salem, Oregon."
+    location = NativeToolCall("location", "get_user_location", {})
+    location_tool = {"type": "function", "function": {
+        "name": location.name, "description": "Read approximate device location evidence.",
+        "parameters": {"type": "object", "properties": {}, "additionalProperties": False},
+    }}
+    readings = []
+
+    class Backplane:
+        live_public_delivery_review = True
+        direct_acoustic_streaming = True
+
+        def complete_direct_acoustic_turn(self, *_args, **_options):
+            return NativeAssistantTurn("", (), disposition="ignored")
+
+        def review_live_address(self, _messages, **_options):
+            return "conversation"
+
+        def complete_live_conversation(self, _messages, words, tools, *_args):
+            assert words == hearing and tools == [location_tool]
+            return NativeAssistantTurn("", (location,))
+
+        def complete_turn(self, messages, *, tools, **_options):
+            assert tools == [location_tool]
+            assert messages[-1]["role"] == "tool" and "Salem" in messages[-1]["content"]
+            return NativeAssistantTurn(reply, ())
+
+        def review_live_delivery(self, messages, **_options):
+            packet = json.loads(messages[-1]["content"])
+            assert packet["phase"] == "conversation_reply"
+            assert packet["available_observation_tools"] == [location.name]
+            if packet["proposed_actions"]:
+                assert packet["proposed_actions"] == [{"name": location.name, "arguments": {}}]
+                return "act"
+            assert "Salem" in packet["current_tool_results"][0]["result"]
+            return "speak"
+
+    class Speech:
+        def frames(self, text, *_args, **_options):
+            assert text == reply
+            yield b"\1\0"
+
+    def dispatch(call, _cancel):
+        readings.append(call)
+        return NativeToolResult(call, "ok", {"available": True, "city": "Salem", "region": "Oregon"})
+
+    events = list(NativeTurnRuntime(Backplane(), Speech(), speak_tool_prefaces=False).run_committed_turn(
+        [{"role": "user", "content": ""}], media=SimpleNamespace(transcript_evidence=hearing),
+        tools=[*_DEFINITIONS, location_tool], dispatch=dispatch, conversation_disposition=True,
+    ))
+    assert readings == [location]
+    assert events[-2:] == [NativeAssistantTurn(reply, ()), NativeSpeechFrame(b"\1\0")]
+
+
 def test_task_delivery_review_keeps_current_success_before_a_run_of_failures():
     observed = []
 

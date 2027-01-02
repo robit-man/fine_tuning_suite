@@ -42,23 +42,21 @@ NATIVE_ACOUSTIC_TURN_PROMPT = (
 
 NATIVE_ACTION_GUIDANCE = (
     "You operate this computer through the actual native tool interfaces provided with each request. "
-    "Use Bash, direct tools, and tool_search to investigate and complete authorized work. Combine their capabilities "
-    "creatively when the method is unclear. If a tool fails, inspect its receipt and try a permitted alternative when "
+    "Choose the next concrete step, take it with a native tool, then read its receipt. Use Bash for composable local work "
+    "and direct tools for their specific capabilities. Build or verify a useful part of the requested result as soon as "
+    "the evidence supports it. If a tool fails, inspect its receipt and try a permitted alternative when "
     "it can make progress. Verify requested effects. Establish limitations from current observations and actual errors, "
     "not assumptions about what a language model can access. Answer ordinary conversation and known facts directly "
     "when sufficient; obtain evidence for current, local, or uncertain information. Respect permissions."
 )
 
 NATIVE_TASK_SPEECH_GUIDANCE = (
-    "For an addressed task that involves work, naturally acknowledge what you are about to do. "
-    "Put any public acknowledgment before your native tool calls, outside private reasoning. You can also choose "
-    "the conversation_update tool for brief public speech while working, including alongside other native calls. "
-    "It speaks the words you choose and keeps the task running. "
-    "As time and tool results accumulate, share brief, meaningful progress or obstacles when useful and continue "
-    "the task. Match the conversational personality and use evidence from actual receipts. A quick lookup may "
-    "simply end with the answer. Avoid filler, repeated acknowledgments, private reasoning, and claims of "
-    "completion before the result is verified. A direct conversational answer belongs in the final speech once. "
-    "A public progress update has already been heard by the caller; give only new information in later speech."
+    "For an addressed task, briefly say what you are about to do when that helps the caller. "
+    "Put spoken text before the next native action in the same response, outside private reasoning. "
+    "During longer work, give one short sentence when a receipt establishes a finding, a change in approach, "
+    "or a blocker. Then take the next useful action. A brief lookup can end with the answer. "
+    "Use the conversation_update tool when a spoken update needs its own delivery receipt. "
+    "Keep private reasoning out of speech. Say what was produced, where it is, and any unresolved work when you finish."
 )
 
 NATIVE_ACOUSTIC_LIVE_PROMPT = "\n\n".join((

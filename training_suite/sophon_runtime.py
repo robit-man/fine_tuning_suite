@@ -70,6 +70,13 @@ _UPDATE_TOOL = {"type": "function", "function": {
     "parameters": {"type": "object", "properties": {"text": {"type": "string", "minLength": 1}},
                    "required": ["text"], "additionalProperties": False},
 }}
+_PROGRESS_SILENT_ROUNDS = 5
+_PROGRESS_SILENT_SECONDS = 60
+_PROGRESS_REMINDER_LIMIT = 3
+_PROGRESS_REMINDER = (
+    "If recent receipts establish a useful finding, a change in direction, or a blocker, "
+    "share one short sentence with the caller alongside your next action. Continue from actual results."
+)
 
 
 def _public_task_text(turn):
@@ -541,17 +548,16 @@ class NativeTurnRuntime:
 
 
         defer_tool_speech = speak and not self.speak_tool_prefaces
-        task_started = time.monotonic()
-        last_public_speech = None
+        progress_since = time.monotonic()
         spoken_this_turn = []
-        receipts_since_speech = 0
+        silent_rounds = progress_reminders = 0
         failed_calls = {}
         recovering_delivery = False
 
         def public_speech_rendered(acknowledgment=None, *, record_history=True):
-            nonlocal last_public_speech, receipts_since_speech
-            last_public_speech = time.monotonic()
-            receipts_since_speech = 0
+            nonlocal progress_since, silent_rounds, progress_reminders
+            progress_since = time.monotonic()
+            silent_rounds = progress_reminders = 0
             if acknowledgment:
                 spoken_this_turn.append(acknowledgment)
                 if record_history:
@@ -578,21 +584,20 @@ class NativeTurnRuntime:
                 )
             if task_speech:
                 guidance = _TASK_SPEECH_GUIDANCE
-                if round_index:
-                    now = time.monotonic()
-                    since = (f"{now - last_public_speech:.0f} seconds since public speech was last rendered"
-                             if last_public_speech is not None else "no public speech has been rendered yet")
-                    update = (f"Private task state: {now - task_started:.0f} seconds elapsed; {since}; "
-                                 f"{receipts_since_speech} tool receipts since the last public speech. "
-                                 "Use this evidence to judge when a conversational update would help.")
-                    if spoken_this_turn:
-                        update += (" You already said these words aloud: "
-                                   + json.dumps(spoken_this_turn[-1], ensure_ascii=False)
-                                   + ". Continue with new information rather than speaking them again.")
+                if silent_rounds and progress_reminders < _PROGRESS_REMINDER_LIMIT and (
+                    silent_rounds >= _PROGRESS_SILENT_ROUNDS
+                    or time.monotonic() - progress_since >= _PROGRESS_SILENT_SECONDS
+                ):
+                    progress_reminders += 1
+                    silent_rounds = 0
+                    progress_since = time.monotonic()
+                    if activity_observer is not None:
+                        activity_observer(event="task_progress_reminder", stage="task_continuation",
+                                          count=progress_reminders)
                     if getattr(self.backplane, "stable_native_prefix", False) and prompt[-1]["role"] == "tool":
-                        prompt = with_tool_round_context(prompt, update)
+                        prompt = with_tool_round_context(prompt, _PROGRESS_REMINDER)
                     else:
-                        guidance += "\n" + update
+                        guidance += "\n" + _PROGRESS_REMINDER
                 prompt, prompt_audio_index = _with_system_notice(prompt, prompt_audio_index, guidance)
             if definitions and round_index == max_tool_rounds:
                 prompt, prompt_audio_index = _with_system_notice(prompt, prompt_audio_index, _TOOL_LIMIT_REPLY)
@@ -963,6 +968,8 @@ class NativeTurnRuntime:
                                     if type(value) in _RESULT_VALUE_TYPES:
                                         values.add((type(value), value))
                     finished = True
+                    if task_speech and any(result.call.name != _UPDATE_NAME for result, _ in results):
+                        silent_rounds += 1
                     for result, message in results:
                         if cancel.is_set():
                             return
@@ -975,8 +982,6 @@ class NativeTurnRuntime:
                         elif result.status == "ok":
                             failed_calls.pop(signature, None)
                         history.append(message)
-                        if result.call.name != _UPDATE_NAME:
-                            receipts_since_speech += 1
                         yield result
                 finally:
                     if not finished:

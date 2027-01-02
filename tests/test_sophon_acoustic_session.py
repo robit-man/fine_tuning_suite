@@ -407,6 +407,59 @@ def test_repeated_failed_capability_can_use_an_available_alternative():
     assert events[-1] == final
 
 
+def test_task_progress_reminders_ride_existing_tool_continuations():
+    from training_suite.models.native_turn import NativeAssistantTurn, NativeToolCall
+    from training_suite.sophon_runtime import NativeSpeechFrame, NativeToolResult, NativeTurnRuntime
+
+    final = "All six records are checked."
+    calls = [NativeToolCall(str(index), "inspect", {"record": index}) for index in range(6)]
+    drafts = iter([NativeAssistantTurn("", (call,)) for call in calls] + [NativeAssistantTurn(final, ())])
+    reminders = []
+    prompts = []
+    spoken = []
+    dispatched = []
+
+    class Backplane:
+        stable_native_prefix = True
+
+        def complete_turn(self, messages, **_options):
+            prompts.append(messages)
+            return next(drafts)
+
+        def classify_conversation(self, _messages, choices, **_options):
+            return "respond" if "respond" in choices else "accept"
+
+    class Speech:
+        def frames(self, text, _language, *, cancelled):
+            spoken.append(text)
+            yield bytes([1, 0]) * 4
+
+    def dispatch(call, _cancelled):
+        dispatched.append(call)
+        return NativeToolResult(call, "ok", {"checked": call.arguments["record"]})
+
+    def observe(**event):
+        if event["event"] == "task_progress_reminder":
+            reminders.append(event["count"])
+
+    tool = {"type": "function", "function": {"name": "inspect", "parameters": {
+        "type": "object", "properties": {"record": {"type": "integer"}}, "required": ["record"],
+    }}}
+    events = list(NativeTurnRuntime(Backplane(), Speech()).run_committed_turn(
+        [{"role": "system", "content": "Answer spoken requests."}, {"role": "user", "content": ""}],
+        media=SimpleNamespace(transcript_evidence="Check these records and report the result."),
+        tools=[tool], dispatch=dispatch, speak=True, conversation_disposition=True, max_tool_rounds=None,
+        activity_observer=observe,
+    ))
+    assert reminders == [1]
+    assert len(prompts) == 7
+    assert "share one short sentence" in prompts[5][-1]["content"]
+    assert "share one short sentence" not in prompts[6][-1]["content"]
+    assert dispatched == calls
+    assert spoken == [final]
+    assert events[-1] == NativeSpeechFrame(bytes([1, 0]) * 4)
+
+
 @pytest.mark.parametrize("held_verdicts", [("revise", "revise"), ("quiet",)])
 @pytest.mark.parametrize("prefaces", [True, False])
 def test_held_public_closeout_continues_committed_task_with_receipts(held_verdicts, prefaces):

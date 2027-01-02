@@ -374,6 +374,53 @@ def test_recent_room_exchange_keeps_native_preparation_private_until_reviewed():
     assert result == [NativeAssistantTurn("", (), disposition="ignored")]
 
 
+def test_only_confirmed_room_speech_informs_the_next_live_admission():
+    import json
+
+    ambiguous = "The door was open earlier."
+    room = "Morgan, check the other door."
+    caller = "Phosphor, how do I adjust this hinge?"
+    reply = "Which kind of hinge is it?"
+    reviews = []
+
+    class Backplane:
+        live_public_delivery_review = True
+        direct_acoustic_streaming = True
+
+        def complete_direct_acoustic_turn(self, *_args, **_options):
+            return NativeAssistantTurn(reply, ())
+
+        def review_live_address(self, messages, **_options):
+            evidence = json.loads(messages[-1]["content"])
+            heard = evidence["latest_speech"]
+            reviews.append(evidence["recent_unaddressed_room_speech"])
+            return {ambiguous: "quiet", room: "elsewhere", caller: "addressed"}[heard]
+
+        def review_live_delivery(self, *_args, **_options):
+            return "speak"
+
+    class Speech:
+        def frames(self, text, *_args, **_options):
+            assert text == reply
+            yield b"\1\0"
+
+        def continuing_frames(self, *_args, **_options):
+            pytest.fail("This reply has no speculative speech prefix")
+
+    runtime = NativeTurnRuntime(Backplane(), Speech())
+    history = [{"role": "user", "content": ""}]
+    for heard in (ambiguous, room):
+        assert list(runtime.run_committed_turn(history, media=SimpleNamespace(transcript_evidence=heard),
+                                               conversation_disposition=True)) == [
+            NativeAssistantTurn("", (), disposition="ignored"),
+        ]
+    assert list(runtime.run_committed_turn(history, media=SimpleNamespace(transcript_evidence=caller),
+                                           conversation_disposition=True)) == [
+        NativeAssistantTurn(reply, ()), NativeSpeechFrame(b"\1\0"),
+    ]
+    assert reviews == [[], [], [room]]
+
+
 def test_task_delivery_review_keeps_current_success_before_a_run_of_failures():
     observed = []
 

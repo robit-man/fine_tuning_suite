@@ -21,6 +21,7 @@ from training_suite.models.acoustic_input import AUDIO_SAMPLE_RATE
 from training_suite.models.native_turn import NativeAssistantTurn
 from training_suite.models.qwen4_audio_backplane import QWEN4_REASONING_EFFORTS as TURN_REASONING_LEVELS, TURN_REASONING
 from training_suite.sophon_acoustic_protocol import INPUT_FRAME_BYTES
+from training_suite.sophon_public_delivery import live_delivery_heard
 from training_suite.sophon_runtime import (
     ACOUSTIC_PREVIEW, AcousticPreview, NativeSpeechFailure, NativeSpeechFrame, NativeSpeechSegmentDone,
     NativeToolBudgetExhausted, NativeToolResult,
@@ -74,6 +75,7 @@ class AcousticTurnDone:
     error: str | None = None
     error_code: str | None = None
     disposition: str | None = None
+    transcript: str | None = None
 
 
 @dataclass(frozen=True)
@@ -95,6 +97,7 @@ class _Turn:
     reasoning: str | None = None
     cancelled: Event = field(default_factory=Event)
     committed: bool = False
+    observe_transcript: bool = False
     terminal_received: bool = False
     consume_bytes: int | None = None
     preparing: bool = False
@@ -272,7 +275,7 @@ class AcousticTurnSession:
             self._changed.notify_all()
             return turn.generation
 
-    def commit(self, generation: int) -> bool:
+    def commit(self, generation: int, *, observe_transcript: bool = False) -> bool:
         """Release the current draft exactly once and retain later input frames."""
         with self._changed:
             self._require_open()
@@ -281,6 +284,7 @@ class AcousticTurnSession:
                 return False
             pcm_file = self._save_input_pcm(turn) if self._trace_input_pcm_dir is not None else None
             del self._pcm[:len(turn.pcm) if turn.consume_bytes is None else turn.consume_bytes]
+            turn.observe_transcript = observe_transcript
             turn.committed = True
             self._trace(turn, "committed")
             self._changed.notify_all()
@@ -488,7 +492,9 @@ class AcousticTurnSession:
             return
         if not turn.preparing and self._await_commit(turn):
             self._trace(turn, "worker_done")
-            self._emit(turn, AcousticTurnDone("ok", disposition="ignored" if "ignored" in observed else None))
+            transcript = live_delivery_heard(media)[:4096] if turn.observe_transcript else None
+            self._emit(turn, AcousticTurnDone("ok", disposition="ignored" if "ignored" in observed else None,
+                                             transcript=transcript))
 
     def _generate_events(self, turn: _Turn, media, gate, observed: set) -> bool:
         """Emit the turn's events; return False when the client stopped accepting them."""

@@ -444,18 +444,18 @@ class NativeTurnRuntime:
                         messages, _ = intent_messages(history, audio_index, heard, recent_room_speech=room_speech)
                         evidence = self.backplane.classify_address_evidence(messages, media=media, cancelled=cancel)
                         if evidence == "elsewhere":
-                            result = "quiet"
+                            result = "elsewhere"
                 if result is None and not cancel.is_set() and (heard or self.addressee is None):
                     prompt = public_address_prompt(history, audio_index, heard, room_speech)
                     result = self.backplane.review_live_address(prompt, media=media, heard=heard, cancelled=cancel)
                 if not cancel.is_set() and isinstance(result, str):
                     answer = result.strip().casefold()
-                    if answer in PUBLIC_ADDRESS_DECISIONS:
+                    if answer in (*PUBLIC_ADDRESS_DECISIONS, "elsewhere"):
                         # An extractor can find a span in almost any utterance.
                         # Only the independent address decision can request repetition.
                         if quote_requested and answer in {"addressed", "repeat"}:
                             decision = "repeat"
-                        elif ((requires_repetition and answer != "repeat")
+                        elif ((requires_repetition and answer == "addressed")
                               or (answer == "repeat" and quote_requested is False)):
                             decision = "quiet"
                         else:
@@ -649,7 +649,7 @@ class NativeTurnRuntime:
                     if address is None:
                         return None
                     verdict = address.result()
-                    if (revised_address is None and verdict in {"quiet", "unavailable"} and not cancel.is_set()
+                    if (revised_address is None and verdict in {"quiet", "elsewhere", "unavailable"} and not cancel.is_set()
                             and (heard := live_delivery_heard(media)) and heard != reviewed_heard):
                         revised_address = self._review_live_address(history, media, audio_index, cancel, activity_observer)
                     return revised_address or verdict
@@ -916,11 +916,11 @@ class NativeTurnRuntime:
                         not release() or cancel.is_set()):
                     return
                 if conversation_disposition and media is not None and round_index == 0:
-                    if turn.disposition == "ignored":
+                    if turn.disposition == "ignored" and address_verdict() in {None, "elsewhere"}:
                         caller = live_delivery_heard(media)
                         if isinstance(caller, str) and caller.strip():
                             self._recent_room_speech.append((time.monotonic(), caller[-500:]))
-                    else:
+                    elif turn.disposition != "ignored":
                         self._recent_room_speech.clear()
                 tool_preface = defer_tool_speech and bool(turn.calls)
                 public_text = _public_task_text(turn) if task_speech else turn.text

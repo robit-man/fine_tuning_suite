@@ -159,6 +159,11 @@ def _control(message: str, *, accepts_current_image: bool, accepts_current_video
         if body["reasoning"] not in _TURN_REASONING:
             raise _ProtocolError("invalid_control_value")
         expected.add("reasoning")
+    observe_transcript = kind == "input.commit" and "observe_transcript" in body
+    if observe_transcript:
+        if type(body["observe_transcript"]) is not bool:
+            raise _ProtocolError("invalid_control_value")
+        expected.add("observe_transcript")
     if with_image and with_video:
         raise _ProtocolError("invalid_control_fields")
     if with_video:
@@ -179,6 +184,8 @@ def _control(message: str, *, accepts_current_image: bool, accepts_current_video
         raise _ProtocolError("invalid_control_value")
     if kind == "input.assess":
         return kind, value, {"before_seq": before, "previous_reply": previous}
+    if observe_transcript:
+        return kind, value, {"observe_transcript": body["observe_transcript"]}
     if with_video:
         return kind, value, _decode_current_video(body["video"])
     return kind, value, _decode_current_image(body["image"]) if with_image else None
@@ -287,13 +294,15 @@ async def _send(socket: ServerConnection, payload: dict | bytes) -> None:
 
 
 class _Connection:
-    def __init__(self, socket: ServerConnection, owned: AcousticWebSocketSession, executor: ThreadPoolExecutor):
+    def __init__(self, socket: ServerConnection, owned: AcousticWebSocketSession, executor: ThreadPoolExecutor,
+                 *, private_details=False):
         self.socket = socket
         self.session = owned.session
         self.messages = owned.messages
         self.accepts_current_image = owned.accepts_current_image
         self.accepts_current_video = owned.accepts_current_video
         self.executor = executor
+        self.private_details = private_details
         self.replies: asyncio.Queue[dict] = asyncio.Queue(maxsize=16)
         self.next_input_seq = 0
         self.audio_generation = 0
@@ -364,7 +373,10 @@ class _Connection:
                 else:
                     self._reply({"type": "input.staged", "generation": generation, "through_seq": value})
             elif kind == "input.commit":
-                if self.session.commit(value):
+                observe = bool(media and media["observe_transcript"])
+                if observe and not self.private_details:
+                    raise _ProtocolError("unsupported_control")
+                if self.session.commit(value, observe_transcript=observe):
                     self._reply({"type": "input.committed", "generation": value})
                 else:
                     self._reply({"type": "input.rejected", "reason": "stale_generation", "generation": value})
@@ -445,6 +457,8 @@ class _Connection:
                 payload["error_code"] = event.error_code
             if event.disposition == "ignored":
                 payload["reason"] = "conversation_ignored"
+            if self.private_details and event.transcript is not None:
+                payload["transcript"] = event.transcript
             await self._send_current(generation, payload)
         else:
             raise TypeError("unrecognized native acoustic event")
@@ -460,7 +474,8 @@ class _Connection:
             await self._event(item)
 
 
-async def _handle(socket: ServerConnection, factory: SessionFactory, speech_variant: str | None = None) -> None:
+async def _handle(socket: ServerConnection, factory: SessionFactory, speech_variant: str | None = None,
+                  *, private_details=False) -> None:
     loop = asyncio.get_running_loop()
     executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="native-acoustic-websocket")
     stack = ExitStack()
@@ -500,6 +515,8 @@ async def _handle(socket: ServerConnection, factory: SessionFactory, speech_vari
         if application.assess_turn is not None:
             ready["input"]["native_floor"] = True
             ready["input"]["native_preview"] = True
+        if private_details:
+            ready["input"]["observe_transcript"] = True
         if application.accepts_current_image:
             ready["input"]["current_image"] = {
                 "mime_types": list(_IMAGE_FORMATS), "max_bytes": _MAX_IMAGE_BYTES, "max_pixels": _MAX_IMAGE_PIXELS,
@@ -511,7 +528,7 @@ async def _handle(socket: ServerConnection, factory: SessionFactory, speech_vari
                 "min_fps": 0.1, "max_fps": 30,
             }
         await _send(socket, ready)
-        connection = _Connection(socket, application, executor)
+        connection = _Connection(socket, application, executor, private_details=private_details)
         tasks = [asyncio.create_task(connection.read()), asyncio.create_task(connection.write())]
         done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
         for task in tasks:
@@ -570,7 +587,8 @@ async def serve_acoustic_websocket(
         active_sessions += 1
         try:
             path = socket.request.path
-            await _handle(socket, paths[path], acoustic_path_variant(path))
+            await _handle(socket, paths[path], acoustic_path_variant(path),
+                          private_details=token is not None and "Origin" not in socket.request.headers)
         finally:
             active_sessions -= 1
 

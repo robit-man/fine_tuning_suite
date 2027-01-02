@@ -173,6 +173,38 @@ def test_tool_enabled_loopback_requires_the_operator_token():
     asyncio.run(check())
 
 
+def test_only_opted_in_native_operator_receives_committed_transcript():
+    token = "test-token-for-operator-observatory"
+    words = "This is the recognized turn."
+
+    def run_turn(_messages, *, media, await_commit, **_options):
+        if await_commit():
+            media.reference_transcript = words
+        yield from ()
+
+    @contextmanager
+    def factory():
+        with AcousticTurnSession(run_turn, lambda *_: SimpleNamespace()) as session:
+            yield AcousticWebSocketSession(session, _MESSAGES)
+
+    async def check():
+        auth = {"Authorization": f"Bearer {token}"}
+        async with serve_acoustic_websocket(factory, port=0, token=token, allowed_origins=(_ALLOWED_ORIGIN,)) as server:
+            for origin, option in ((None, False), (None, True), (_ALLOWED_ORIGIN, True)):
+                async with connect(_url(server), additional_headers=auth, origin=origin, proxy=None) as socket:
+                    assert (await _read(socket))["input"].get("observe_transcript", False) is (origin is None)
+                    generation = await _stage(socket, 0)
+                    await _control(socket, "input.commit", generation=generation,
+                                   **({"observe_transcript": True} if option else {}))
+                    if origin is not None:
+                        assert await _read(socket) == {"type": "error", "code": "unsupported_control"}
+                        continue
+                    assert (await _read(socket))["type"] == "input.committed"
+                    assert (await _read(socket)).get("transcript") == (words if option else None)
+
+    asyncio.run(check())
+
+
 def test_speech_variants_share_token_and_single_native_model_slot():
     token = "test-token-for-registered-speech-variants"
     headers = {"Authorization": f"Bearer {token}"}

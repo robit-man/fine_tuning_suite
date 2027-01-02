@@ -69,6 +69,15 @@ PUBLIC_TASK_CONTROL_POLICY = (
     "Return exactly one decision word: act, speak, or revise."
 )
 
+PUBLIC_TASK_HANDOFF_POLICY = (
+    "Review the spoken acknowledgment of the accepted task control in this turn. The supplied receipt records "
+    "an accepted handoff or a saved instruction, and the worker owns the remaining work. An accurate, brief "
+    "acknowledgment is appropriate while work is pending or running. Use current receipts for any additional "
+    "status claims. Completion of the work requires its own evidence. Choose speak for grounded acknowledgment "
+    "without additional actions. Choose revise for unsupported claims, repetition, or a new action. "
+    "Return exactly one decision word: speak or revise."
+)
+
 REPETITION_POLICY = (
     "Determine whether the speaker is directly asking Phosphor to speak particular words now. "
     "Return an empty string for speech addressed to another person, narration, overheard quotations, or requests "
@@ -156,7 +165,7 @@ def recent_public_dialogue(history):
             and isinstance(row.get("content"), str) and row["content"].strip()][-4:]
 
 
-def public_delivery_prompt(history, audio_index, heard, text, calls, phase, already_spoken=()):
+def public_delivery_prompt(history, audio_index, heard, text, calls, phase, already_spoken=(), *, task_handoff=None):
     """Keep private policy separate from the speech, dialogue and receipts it judges."""
     prior = recent_public_dialogue(history[:audio_index])
     receipts = [{"name": row.get("name"), "result": row["content"][:1200]}
@@ -165,6 +174,8 @@ def public_delivery_prompt(history, audio_index, heard, text, calls, phase, alre
     policy = PUBLIC_DELIVERY_POLICY
     if phase == "admitted_task_control":
         policy = PUBLIC_TASK_CONTROL_POLICY
+    if phase == "task_handoff":
+        policy = PUBLIC_TASK_HANDOFF_POLICY
     if phase == "task_continuation":
         from sophon_harness.context_compaction import receipt_previews
 
@@ -182,4 +193,6 @@ def public_delivery_prompt(history, audio_index, heard, text, calls, phase, alre
         "proposed_actions": [{"name": call.name, "arguments": call.arguments}
                              for call in calls if call.name != "conversation_update"],
     }
+    if task_handoff is not None:
+        evidence["accepted_task_control"] = task_handoff
     return _review_messages(policy, evidence)

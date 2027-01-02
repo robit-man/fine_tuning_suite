@@ -471,7 +471,14 @@ def test_admitted_task_controls_close_only_when_the_worker_accepts_them(accepted
         arguments["task_id"] = "test-task"
     start = NativeToolCall("start", "background_task", arguments)
     final = "I queued the build." if accepted else "The worker did not accept the build."
-    drafts = iter([NativeAssistantTurn("", (start,)), NativeAssistantTurn(final, ())])
+    if accepted and action == "update":
+        final = "I sent the change to the worker. The build is still running."
+    premature = "The build is complete."
+    drafts = [NativeAssistantTurn("", (start,))]
+    if accepted:
+        drafts.append(NativeAssistantTurn(premature, ()))
+    drafts.append(NativeAssistantTurn(final, ()))
+    drafts = iter(drafts)
     menus = []
     calls = []
     review_phases = []
@@ -487,7 +494,14 @@ def test_admitted_task_controls_close_only_when_the_worker_accepts_them(accepted
             return "addressed"
 
         def review_live_delivery(self, messages, **_options):
-            review_phases.append(json.loads(messages[-1]["content"])["phase"])
+            evidence = json.loads(messages[-1]["content"])
+            review_phases.append(evidence["phase"])
+            if evidence["phase"] == "task_handoff":
+                receipt = evidence["accepted_task_control"]
+                assert receipt["action"] == action and receipt["receipt"]["accepted"] is True
+                assert "remaining work" in messages[0]["content"]
+                if evidence["proposed_speech"] == premature:
+                    return "revise"
             return "speak"
 
         def classify_conversation(self, _messages, choices, **_options):
@@ -517,7 +531,9 @@ def test_admitted_task_controls_close_only_when_the_worker_accepts_them(accepted
         tools=tools, dispatch=dispatch, speak=True, conversation_disposition=True, max_tool_rounds=None,
     ))
     assert calls == [start]
-    assert review_phases == ["admitted_task_control", "task_continuation"]
+    assert review_phases == ["admitted_task_control"] + (
+        ["task_handoff", "task_handoff"] if accepted else ["task_continuation"]
+    )
     assert "shell" in menus[0]
     assert not menus[1] if accepted else "shell" in menus[1]
     assert [event.text for event in events if isinstance(event, NativeAssistantTurn)] == ["", final]

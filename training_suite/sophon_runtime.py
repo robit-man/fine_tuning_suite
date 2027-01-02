@@ -370,7 +370,7 @@ class NativeTurnRuntime:
             warm(messages, definitions, timing=timing)
 
     def _review_live_delivery(self, history, media, audio_index, text, calls, phase, cancel,
-                              activity_observer, already_spoken=()):
+                              activity_observer, already_spoken=(), *, task_handoff=None):
         started = time.monotonic()
         activity_id = f"public-delivery-{time.monotonic_ns()}"
         decision = "revise"
@@ -378,12 +378,16 @@ class NativeTurnRuntime:
             activity_observer(event="public_delivery_review_started", activity_id=activity_id, phase="start", stage=phase)
         try:
             heard = live_delivery_heard(media)
-            prompt = public_delivery_prompt(history, audio_index, heard, text, calls, phase, already_spoken)
+            prompt = public_delivery_prompt(history, audio_index, heard, text, calls, phase, already_spoken,
+                                            task_handoff=task_handoff)
             result = self.backplane.review_live_delivery(prompt, media=media, heard=heard, cancelled=cancel)
             if not cancel.is_set() and isinstance(result, str):
                 answer = result.strip().casefold()
-                if answer in PUBLIC_DELIVERY_DECISIONS and not (
-                        phase == "admitted_task_control" and answer == "quiet"):
+                decisions = {
+                    "admitted_task_control": ("act", "speak", "revise"),
+                    "task_handoff": ("speak", "revise"),
+                }.get(phase, PUBLIC_DELIVERY_DECISIONS)
+                if answer in decisions:
                     decision = answer
         except (RuntimeError, ValueError, OSError, TypeError, KeyError) as error:
             logging.getLogger(__name__).warning("Native public delivery review failed: %s", type(error).__name__)
@@ -554,7 +558,7 @@ class NativeTurnRuntime:
         silent_rounds = progress_reminders = 0
         failed_calls = {}
         recovering_delivery = False
-        background_handoff = False
+        background_handoff = None
 
         def public_speech_rendered(acknowledgment=None, *, record_history=True):
             nonlocal progress_since, silent_rounds, progress_reminders
@@ -591,7 +595,8 @@ class NativeTurnRuntime:
                     prompt, prompt_audio_index,
                     "The durable worker accepted the task control in the current tool receipt. "
                     "Briefly report the accepted work or guidance and return the conversational floor. "
-                    "The worker owns the requested build. Its acceptance establishes a handoff.",
+                    "The worker owns the remaining work. State what was accepted or queued. Claim a finished "
+                    "result only when a separate receipt verifies it.",
                 )
             elif task_speech:
                 guidance = _TASK_SPEECH_GUIDANCE
@@ -785,12 +790,14 @@ class NativeTurnRuntime:
                     return
                 if review_delivery and (turn.text or turn.calls) and literal_repetition is None:
                     phase = "initial_reply" if round_index == 0 else "task_continuation"
-                    if (round_index == 0 and address is not None and address.result() == "addressed"
+                    if background_handoff:
+                        phase = "task_handoff"
+                    elif (round_index == 0 and address is not None and address.result() == "addressed"
                             and any(call.name == "background_task" for call in turn.calls)):
                         phase = "admitted_task_control"
 
                     def check_delivery(proposal):
-                        if proposal.disposition == "intentional_repeat":
+                        if proposal.disposition == "intentional_repeat" or (background_handoff and proposal.calls):
                             return "revise"
                         words = _public_task_text(proposal) if task_speech else proposal.text
                         if defer_tool_speech and proposal.calls:
@@ -807,7 +814,8 @@ class NativeTurnRuntime:
                         if words and continuing is None:
                             prepare_private_speech(words)
                         return self._review_live_delivery(history, media, audio_index, words, proposal.calls,
-                                                          phase, cancel, activity_observer, spoken_this_turn)
+                                                          phase, cancel, activity_observer, spoken_this_turn,
+                                                          task_handoff=background_handoff)
 
                     decision = check_delivery(turn)
                     if (decision == "revise" or decision == "quiet" and review_address) and not cancel.is_set():
@@ -994,14 +1002,15 @@ class NativeTurnRuntime:
                                 and result.data.get("accepted") is True):
                             action = result.call.arguments.get("action")
                             accepted_task = result.data.get("task")
-                            background_handoff |= (
+                            if (
                                 action == "start" and isinstance(result.data.get("task_id"), str)
                                 and bool(result.data["task_id"])
                             ) or (
                                 action == "update" and isinstance(accepted_task, dict)
                                 and isinstance(accepted_task.get("task_id"), str)
                                 and accepted_task["task_id"] == result.call.arguments.get("task_id")
-                            )
+                            ):
+                                background_handoff = {"action": action, "receipt": result.data}
                         signature = (result.call.name, json.dumps(result.call.arguments, sort_keys=True))
                         if (result.status == "error" and isinstance(result.data, dict)
                                 and result.data.get("retry_mode") in {"correct_arguments", "change_capability", "report_failure"}):

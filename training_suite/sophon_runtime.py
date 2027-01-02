@@ -411,7 +411,8 @@ class NativeTurnRuntime:
         reference = getattr(media, "transcript_future", None) or getattr(media, "reference_recognition", None)
         if not heard and reference is not None and not cancel.is_set():
             try:
-                heard = reference.result(timeout=8 if self.addressee is not None else 0.8) or ""
+                wait_for_words = 3 if callable(getattr(self.backplane, "begin_live_recognition", None)) else 0.8
+                heard = reference.result(timeout=8 if self.addressee is not None else wait_for_words) or ""
             except (CancelledError, TimeoutError, OSError, ValueError, RuntimeError):
                 pass
         if report_heard is not None:
@@ -759,7 +760,11 @@ class NativeTurnRuntime:
                         and getattr(self.backplane, "direct_acoustic_streaming", False)
                         and (review_delivery or not self._recent_room_speech) and callable(stream_acoustic)
                         and callable(getattr(self.speech, "continuing_frames", None))):
-                    if getattr(media, "transcript_future", None) is not None:
+                    prefetch = getattr(self.backplane, "begin_live_recognition", None)
+                    if review_address and callable(prefetch):
+                        prefetch(media, cancel)
+                    if (getattr(media, "transcript_future", None) is not None
+                            or getattr(media, "reference_recognition", None) is not None):
                         start_address_review()
                     turn, continuing = yield from self._complete_with_speech_prefix(
                         prompt, media, visible, prompt_audio_index, max_new_tokens, cancel, language, release, resources,

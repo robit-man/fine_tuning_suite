@@ -485,6 +485,49 @@ def test_followup_after_failed_delivery_uses_admitted_context_without_tool_autho
     ])
 
 
+def test_live_admission_uses_recognition_while_the_native_draft_is_pending():
+    from concurrent.futures import Future
+
+    hearing = "Which shelf is closer?"
+    reply = "The lower shelf is closer."
+    reviewing = Event()
+
+    class Backplane:
+        live_public_delivery_review = True
+        direct_acoustic_streaming = True
+
+        def begin_live_recognition(self, media, _cancel):
+            assert media.reference_recognition is None
+            media.reference_recognition = Future()
+
+        def complete_direct_acoustic_turn(self, _history, media, *_args, **_options):
+            media.reference_recognition.set_result(hearing)
+            assert reviewing.wait(1), "Admission waited for the native draft"
+            return NativeAssistantTurn(reply, ())
+
+        def review_live_address(self, _messages, *, heard, **_options):
+            assert heard == hearing
+            reviewing.set()
+            return "addressed"
+
+        def review_live_delivery(self, *_args, **_options):
+            return "speak"
+
+    class Speech:
+        def frames(self, text, *_args, **_options):
+            assert text == reply
+            yield bytes((1, 0))
+
+        def continuing_frames(self, *_args, **_options):
+            pytest.fail("This turn has no spoken prefix")
+
+    events = list(NativeTurnRuntime(Backplane(), Speech()).run_committed_turn(
+        [{"role": "user", "content": ""}], media=SimpleNamespace(reference_recognition=None),
+        conversation_disposition=True,
+    ))
+    assert events == [NativeAssistantTurn(reply, ()), NativeSpeechFrame(bytes((1, 0)))]
+
+
 def test_task_delivery_review_keeps_current_success_before_a_run_of_failures():
     observed = []
 

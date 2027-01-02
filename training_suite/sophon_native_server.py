@@ -8,6 +8,7 @@ import hashlib
 import json
 import os
 import re
+import signal
 from contextlib import ExitStack, contextmanager
 from functools import partial
 from pathlib import Path
@@ -23,6 +24,7 @@ _QWEN4_BF16_KERNEL_FLAGS = ("fused_bf16_decode", "fused_bf16_prefill")
 _DONOR_PINS = {"index_sha256", "config_sha256", "preprocessor_sha256"}
 _VIDEO_PROCESSOR_PINS = {"processor_sha256", "preprocessor_sha256"}
 _DEFAULT_INPUT_FRAMES = 1_500
+managed_task_service = None
 _GPU_UUID = re.compile(r"GPU-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}", re.IGNORECASE)
 _EXPRESSION_LEVELS = (
     "Keep the delivery flat and steady. Use plain words and punctuation without expression cues.",
@@ -514,6 +516,13 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
                         warmed_prefix.task_prefix = task_prefix
                         metadata["native_warmed_task_prefix_tokens"] = tokens
 
+    tasks = None
+    if managed_task_service is not None and harness_settings is not None and "qwen4" in profile:
+        tasks = managed_task_service(backplane, harness_settings)
+        embed_pcm = tasks.admission.foreground(embed_pcm)
+        if assess_turn is not None:
+            assess_turn = tasks.admission.foreground(assess_turn)
+
     @contextmanager
     def factory(*, speech_variant=None):
         prefix_cache = warmed_prefix
@@ -531,6 +540,8 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
                                    prepare_messages=phosphor_round_prompt, max_tool_rounds=FILE_TOOL_ROUNDS, **options)
                 if "qwen4" in profile:
                     run_turn = PhosphorConversation(run_turn, conversation_visual=getattr(backplane, "conversation_visual", None))
+                if tasks is not None:
+                    run_turn = tasks.admission.foreground_stream(run_turn)
             elif mcp_settings is None:
                 run_turn = partial(runtime.run_committed_turn, **options)
             else:
@@ -545,6 +556,7 @@ def load_sessions(profile: dict, memory_limit_mib: int, *, trace_input_digests: 
             yield AcousticWebSocketSession(session, messages, accepts_current_image=accepts_current_image,
                                            accepts_current_video=accepts_current_video, assess_turn=assess_turn)
 
+    factory.tasks = tasks
     return factory, {"architecture": backplane.signature.architecture, **metadata}
 
 
@@ -779,8 +791,28 @@ def run_cli(args: argparse.Namespace) -> None:
                              for name in runtime.get("speech_worker_variants", ())},
         ) as server:
             port = server.sockets[0].getsockname()[1]
-            print(json.dumps({"status": "ready", "url": f"ws://127.0.0.1:{port}{PATH}", **runtime}), flush=True)
-            await server.serve_forever()
+            with ExitStack() as stack:
+                stop_tasks = None
+                if (tasks := getattr(factory, "tasks", None)) is not None:
+                    try:
+                        stack.enter_context(tasks.running())
+                        runtime["background_task_workers"] = tasks.workers
+                        stop_tasks = asyncio.Event()
+                    except (ImportError, KeyError, OSError, RuntimeError, ValueError) as error:
+                        import logging
+
+                        logging.getLogger(__name__).warning("Durable Prism tasks could not start: %s", error)
+                        runtime["background_task_workers"] = 0
+                print(json.dumps({"status": "ready", "url": f"ws://127.0.0.1:{port}{PATH}", **runtime}), flush=True)
+                if stop_tasks is None:
+                    await server.serve_forever()
+                else:
+                    loop = asyncio.get_running_loop()
+                    loop.add_signal_handler(signal.SIGTERM, stop_tasks.set)
+                    try:
+                        await stop_tasks.wait()
+                    finally:
+                        loop.remove_signal_handler(signal.SIGTERM)
 
     try:
         asyncio.run(run())

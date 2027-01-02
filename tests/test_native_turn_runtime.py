@@ -271,6 +271,64 @@ def test_learned_admission_waits_for_recognition_from_the_final_turn():
     assert result == "unavailable"
 
 
+def test_late_recognition_reopens_silence_and_keeps_admission_through_delivery():
+    import json
+
+    heard = "How many sides does a hexagon have?"
+    first_review = Event()
+    assessments = []
+    private_draft = "A hexagon has five sides."
+    reply = "A hexagon has six sides."
+
+    class Recognizer:
+        def done(self):
+            return False
+
+        def result(self, *, timeout):
+            return ""
+
+    class Backplane:
+        live_public_delivery_review = True
+        direct_acoustic_streaming = True
+
+        def review_live_address(self, messages, **_options):
+            latest = json.loads(messages[-1]["content"])["latest_speech"]
+            assessments.append(latest)
+            first_review.set()
+            return "addressed" if latest == heard else "quiet"
+
+        def complete_direct_acoustic_turn(self, _history, media, *_args, **_options):
+            assert first_review.wait(2)
+            media.transcript_evidence = heard
+            return NativeAssistantTurn(private_draft, ())
+
+        def complete_admitted_live_text(self, _history, reference, *_args):
+            assert reference == heard
+            return NativeAssistantTurn(reply, ())
+
+        def complete_turn(self, *_args, **_options):
+            pytest.fail("The admitted text path can supply the revision")
+
+        def review_live_delivery(self, messages, **_options):
+            evidence = json.loads(messages[-1]["content"])
+            assert evidence["phase"] == "admitted_reply"
+            return "quiet" if evidence["proposed_speech"] == private_draft else "speak"
+
+    class Speech:
+        def frames(self, text, _language, *, cancelled):
+            yield b"\1\0" if text == reply else b"\2\0"
+
+        def continuing_frames(self, *_args, **_options):
+            pytest.fail("The direct draft has no streaming prefix")
+
+    events = list(NativeTurnRuntime(Backplane(), Speech()).run_committed_turn(
+        [{"role": "user", "content": ""}], media=SimpleNamespace(transcript_future=Recognizer()),
+        conversation_disposition=True,
+    ))
+    assert assessments == ["", heard]
+    assert events == [NativeAssistantTurn(reply, ()), NativeSpeechFrame(b"\1\0")]
+
+
 def test_recent_room_exchange_keeps_native_preparation_private_until_reviewed():
     import json
     from time import monotonic

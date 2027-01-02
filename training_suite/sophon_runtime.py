@@ -384,6 +384,7 @@ class NativeTurnRuntime:
             if not cancel.is_set() and isinstance(result, str):
                 answer = result.strip().casefold()
                 decisions = {
+                    "admitted_reply": ("act", "speak", "revise"),
                     "admitted_task_control": ("act", "speak", "revise"),
                     "task_handoff": ("speak", "revise"),
                 }.get(phase, PUBLIC_DELIVERY_DECISIONS)
@@ -397,7 +398,7 @@ class NativeTurnRuntime:
                                   stage=phase, decision=decision, elapsed_s=time.monotonic() - started)
         return decision
 
-    def _review_live_address(self, history, media, audio_index, cancel, activity_observer):
+    def _review_live_address(self, history, media, audio_index, cancel, activity_observer, *, report_heard=None):
         started = time.monotonic()
         activity_id = f"public-address-{time.monotonic_ns()}"
         decision = "unavailable"
@@ -411,6 +412,8 @@ class NativeTurnRuntime:
                 heard = reference.result(timeout=8 if self.addressee is not None else 0.8) or ""
             except (CancelledError, TimeoutError, OSError, ValueError, RuntimeError):
                 pass
+        if report_heard is not None:
+            report_heard(heard)
         if not cancel.is_set():
             try:
                 result = None
@@ -623,19 +626,36 @@ class NativeTurnRuntime:
                 continuing = None
                 held_speech = None
                 address = None
+                reviewed_heard = ""
+                revised_address = None
                 review_address = (review_delivery and round_index == 0 and not preparing
                                   and callable(getattr(self.backplane, "review_live_address", None)))
+
+                def record_reviewed_heard(heard):
+                    nonlocal reviewed_heard
+                    reviewed_heard = heard
 
                 def start_address_review():
                     nonlocal address
                     if review_address and address is None and not cancel.is_set():
                         executor = resources.enter_context(ThreadPoolExecutor(max_workers=1))
                         address = executor.submit(contextvars.copy_context().run, self._review_live_address,
-                                                  history, media, audio_index, cancel, activity_observer)
+                                                  history, media, audio_index, cancel, activity_observer,
+                                                  report_heard=record_reviewed_heard)
+
+                def address_verdict():
+                    nonlocal revised_address
+                    start_address_review()
+                    if address is None:
+                        return None
+                    verdict = address.result()
+                    if (revised_address is None and verdict in {"quiet", "unavailable"} and not cancel.is_set()
+                            and (heard := live_delivery_heard(media)) and heard != reviewed_heard):
+                        revised_address = self._review_live_address(history, media, audio_index, cancel, activity_observer)
+                    return revised_address or verdict
 
                 def addressed():
-                    start_address_review()
-                    return address is None or address.result() in {"addressed", "repeat"}
+                    return address_verdict() in {None, "addressed", "repeat"}
 
                 def prepare_private_speech(text, *, prefix=False):
                     nonlocal held_speech
@@ -689,7 +709,7 @@ class NativeTurnRuntime:
                     from sophon_harness.conversation_recovery import resolve_disposition
 
                     fast_text = None
-                    if not speculative and address is not None and address.result() == "addressed":
+                    if not speculative and address_verdict() == "addressed":
                         fast_text = getattr(self.backplane, "complete_admitted_live_text", None)
                     if fast_text is None:
                         fast_text = getattr(self.backplane, "complete_live_text", None)
@@ -741,7 +761,7 @@ class NativeTurnRuntime:
                     if (turn is None or review_delivery and turn.disposition == "ignored") and not cancel.is_set():
                         if not addressed():
                             turn = NativeAssistantTurn("", (), disposition="ignored")
-                        elif address is None or address.result() != "repeat":
+                        elif address_verdict() != "repeat":
                             turn = regenerate_latest_speech() if review_address else None
                             if (turn is None or turn.disposition == "ignored") and not cancel.is_set():
                                 turn = yield from complete_conversation()
@@ -765,7 +785,7 @@ class NativeTurnRuntime:
                 extract_repetition = getattr(self.backplane, "extract_live_repetition", None)
                 if review_address:
                     start_address_review()
-                if address is not None and address.result() == "repeat" and not cancel.is_set():
+                if address_verdict() == "repeat" and not cancel.is_set():
                     # A literal request authorizes only the verified span. A
                     # failed extraction cannot release the unrelated draft.
                     turn = NativeAssistantTurn("", (), disposition="ignored")
@@ -792,9 +812,11 @@ class NativeTurnRuntime:
                     phase = "initial_reply" if round_index == 0 else "task_continuation"
                     if background_handoff:
                         phase = "task_handoff"
-                    elif (round_index == 0 and address is not None and address.result() == "addressed"
-                            and any(call.name == "background_task" for call in turn.calls)):
-                        phase = "admitted_task_control"
+                    elif round_index == 0 and address_verdict() == "addressed":
+                        if any(call.name == "background_task" for call in turn.calls):
+                            phase = "admitted_task_control"
+                        elif not turn.calls:
+                            phase = "admitted_reply"
 
                     def check_delivery(proposal):
                         if proposal.disposition == "intentional_repeat" or (background_handoff and proposal.calls):

@@ -1,6 +1,7 @@
 """Build the native review input for one exact public speech and action proposal."""
 
 from concurrent.futures import CancelledError
+from datetime import datetime
 import json
 
 from training_suite.sophon_speculative_response import LIVE_AUDIO_INSTRUCTION, LIVE_SPEAKER_GUIDANCE
@@ -47,6 +48,14 @@ PUBLIC_DELIVERY_POLICY = (
 )
 
 PUBLIC_DELIVERY_DECISIONS = ("speak", "act", "quiet", "revise")
+
+PUBLIC_ADMITTED_REPLY_POLICY = (
+    "The current microphone turn has been admitted as addressed to Phosphor. Review whether the proposed "
+    "reply and actions answer the current request. Choose speak for a natural, relevant reply with grounded "
+    "claims and appropriate actions. Choose act when the actions advance the request and the accompanying "
+    "speech should be withheld. Choose revise for irrelevant, copied, unsupported, or incomplete proposals. "
+    "Return exactly one decision word: speak, act, or revise."
+)
 
 PUBLIC_TASK_CONTINUATION_POLICY = (
     "Review a proposal for the current voice task after addressee admission and committed tool use. "
@@ -165,6 +174,11 @@ def recent_public_dialogue(history):
             and isinstance(row.get("content"), str) and row["content"].strip()][-4:]
 
 
+def local_clock_observation(instant=None):
+    local = datetime.now().astimezone() if instant is None else instant
+    return local.strftime("%A, %Y-%m-%d %H:%M:%S %Z (%z)")
+
+
 def public_delivery_prompt(history, audio_index, heard, text, calls, phase, already_spoken=(), *, task_handoff=None):
     """Keep private policy separate from the speech, dialogue and receipts it judges."""
     prior = recent_public_dialogue(history[:audio_index])
@@ -172,6 +186,8 @@ def public_delivery_prompt(history, audio_index, heard, text, calls, phase, alre
                 for row in history[audio_index + 1:]
                 if row.get("role") == "tool" and isinstance(row.get("content"), str)][-4:]
     policy = PUBLIC_DELIVERY_POLICY
+    if phase == "admitted_reply":
+        policy = PUBLIC_ADMITTED_REPLY_POLICY
     if phase == "admitted_task_control":
         policy = PUBLIC_TASK_CONTROL_POLICY
     if phase == "task_handoff":
@@ -185,6 +201,7 @@ def public_delivery_prompt(history, audio_index, heard, text, calls, phase, alre
                                                  call_limit=360, result_limit=400)[-4:]]
     evidence = {
         "latest_speech": heard,
+        "device_local_clock": local_clock_observation(),
         "recent_dialogue": prior,
         "current_tool_results": receipts,
         "already_spoken_this_turn": [words[-420:] for words in already_spoken[-4:]],
@@ -195,4 +212,6 @@ def public_delivery_prompt(history, audio_index, heard, text, calls, phase, alre
     }
     if task_handoff is not None:
         evidence["accepted_task_control"] = task_handoff
+    policy += (" Use the device clock as evidence for claims about the current local date, weekday, and time. "
+               "Use revise when a claim contradicts that observation or the applicable clock receipt.")
     return _review_messages(policy, evidence)

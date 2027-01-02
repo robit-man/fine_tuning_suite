@@ -447,6 +447,13 @@ class AcousticTurnSession:
                     turn.preview.close()
 
     def _generate(self, turn: _Turn) -> None:
+        media = None
+
+        def observed_transcript():
+            if turn.observe_transcript and media is not None:
+                return live_delivery_heard(media)[:4096]
+            return None
+
         def release_reply() -> bool:
             if turn.preparing:
                 return False
@@ -488,13 +495,12 @@ class AcousticTurnSession:
                 else:
                     code = "generation_failed"
                     _LOG.exception("Native acoustic generation %d failed", turn.generation)
-                self._emit(turn, AcousticTurnDone("error", str(exc), code))
+                self._emit(turn, AcousticTurnDone("error", str(exc), code, transcript=observed_transcript()))
             return
         if not turn.preparing and self._await_commit(turn):
             self._trace(turn, "worker_done")
-            transcript = live_delivery_heard(media)[:4096] if turn.observe_transcript else None
             self._emit(turn, AcousticTurnDone("ok", disposition="ignored" if "ignored" in observed else None,
-                                             transcript=transcript))
+                                             transcript=observed_transcript()))
 
     def _generate_events(self, turn: _Turn, media, gate, observed: set) -> bool:
         """Emit the turn's events; return False when the client stopped accepting them."""

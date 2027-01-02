@@ -364,6 +364,49 @@ def test_failed_operation_stays_failed_after_an_unrelated_success():
     assert events[-1] == final
 
 
+def test_repeated_failed_capability_can_use_an_available_alternative():
+    from training_suite.models.native_turn import NativeAssistantTurn, NativeToolCall
+    from training_suite.sophon_runtime import NativeToolResult, NativeTurnRuntime
+
+    failed = NativeToolCall("first", "fetch", {"source": "missing"})
+    repeated = [NativeToolCall(identifier, failed.name, failed.arguments) for identifier in ("second", "third")]
+    search = NativeToolCall("search", "search", {"source": "current index"})
+    corrected = NativeToolCall("corrected", "fetch", {"source": "found"})
+    final = NativeAssistantTurn("I found and opened the resource.", ())
+    drafts = iter([NativeAssistantTurn("", (call,)) for call in (failed, *repeated, search, corrected)] + [final])
+    menus = []
+    calls = []
+
+    class Backplane:
+        def complete_turn(self, _messages, *, tools, **_options):
+            menus.append([tool["function"]["name"] for tool in tools])
+            return next(drafts)
+
+        def classify_conversation(self, _messages, choices, **_options):
+            return "respond" if "respond" in choices else "accept"
+
+    def dispatch(call, _cancelled):
+        calls.append(call)
+        if call == failed:
+            return NativeToolResult(call, "error", {
+                "retry_mode": "change_capability", "alternative_tools": ["search"],
+                "message": "This source does not exist.",
+            })
+        return NativeToolResult(call, "ok", {"source": "found"})
+
+    tools = [{"type": "function", "function": {"name": name, "parameters": {
+        "type": "object", "properties": {"source": {"type": "string"}}, "required": ["source"],
+    }}} for name in ("fetch", "search")]
+    events = list(NativeTurnRuntime(Backplane()).run_committed_turn(
+        [{"role": "system", "content": "Answer spoken requests."}, {"role": "user", "content": ""}],
+        media=SimpleNamespace(transcript_evidence="Find and open the current resource."),
+        tools=tools, dispatch=dispatch, speak=False, conversation_disposition=True, max_tool_rounds=None,
+    ))
+    assert menus[1:5] == [["fetch", "search"], ["fetch", "search"], ["search"], ["fetch", "search"]]
+    assert calls == [failed, search, corrected]
+    assert events[-1] == final
+
+
 @pytest.mark.parametrize("held_verdicts", [("revise", "revise"), ("quiet",)])
 @pytest.mark.parametrize("prefaces", [True, False])
 def test_held_public_closeout_continues_committed_task_with_receipts(held_verdicts, prefaces):

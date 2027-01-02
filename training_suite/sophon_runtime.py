@@ -545,7 +545,7 @@ class NativeTurnRuntime:
         last_public_speech = None
         spoken_this_turn = []
         receipts_since_speech = 0
-        failed_calls = set()
+        failed_calls = {}
         recovering_delivery = False
 
         def public_speech_rendered(acknowledgment=None, *, record_history=True):
@@ -971,9 +971,9 @@ class NativeTurnRuntime:
                         signature = (result.call.name, json.dumps(result.call.arguments, sort_keys=True))
                         if (result.status == "error" and isinstance(result.data, dict)
                                 and result.data.get("retry_mode") in {"correct_arguments", "change_capability", "report_failure"}):
-                            failed_calls.add(signature)
+                            failed_calls[signature] = result.data
                         elif result.status == "ok":
-                            failed_calls.discard(signature)
+                            failed_calls.pop(signature, None)
                         history.append(message)
                         if result.call.name != _UPDATE_NAME:
                             receipts_since_speech += 1
@@ -984,7 +984,7 @@ class NativeTurnRuntime:
                     executor.shutdown(wait=False, cancel_futures=True)
 
     def _complete_conversation_turn(self, history, media, definitions, audio_index, max_new_tokens, cancel,
-                                    trace_decode, activity_observer=None, *, continued_task=False, failed_calls=(),
+                                    trace_decode, activity_observer=None, *, continued_task=False, failed_calls=None,
                                     acknowledge=False, release=None, language="en", public_speech_rendered=None,
                                     prepare_private_speech=None, discard_private_speech=None, review_delivery=False):
         """Resolve conversational intent before committing speech or any device action."""
@@ -1412,6 +1412,8 @@ class NativeTurnRuntime:
                          "you can speak a brief preface with the actual native call; progress updates become available during work.")
         prompt, index = _with_system_notice(history, audio_index, guidance)
         previous = previous_replies[0] if previous_replies else ""
+        failed_calls = failed_calls or {}
+        withheld_tools = set()
         for attempt in range(3):
             if cancel.is_set():
                 return None
@@ -1421,13 +1423,15 @@ class NativeTurnRuntime:
             turn = self._complete_turn(prompt, media, tools, index, max_new_tokens, cancel, trace_decode=trace)
             if turn is None or cancel.is_set():
                 return None
-            repeated_failure = False
+            repeated_failures = {}
             premature_update = False
             unavailable_disposition = False
             try:
                 unavailable_disposition = not allow_disposition and any(call.name == CONTROL_NAME for call in turn.calls)
                 if unavailable_disposition:
                     raise NativeAssistantFormatError("conversation disposition was not offered for an admitted response")
+                if any(call.name in withheld_tools for call in turn.calls):
+                    raise NativeAssistantFormatError("the proposed tool was unavailable for this recovery draft")
                 turn = resolve_disposition(turn)
                 unconfirmed_repeat = turn.disposition == "intentional_repeat" and intent != "repeat"
                 if unconfirmed_repeat:
@@ -1448,11 +1452,13 @@ class NativeTurnRuntime:
                 reason = str(error)
             else:
                 premature_update = not allow_update and any(call.name == _UPDATE_NAME for call in turn.calls)
-                repeated_failure = any((call.name, json.dumps(call.arguments, sort_keys=True)) in failed_calls
-                                       for call in turn.calls)
+                repeated_failures = {
+                    call.name: failure for call in turn.calls
+                    if (failure := failed_calls.get((call.name, json.dumps(call.arguments, sort_keys=True)))) is not None
+                }
                 if premature_update:
                     reason = "a progress update was proposed without an ongoing task"
-                elif repeated_failure:
+                elif repeated_failures:
                     reason = "the same tool and arguments already failed with instructions to change the approach"
                     if continued_task and audio_index is not None:
                         # Keep the current audio and every receipt for the active task.
@@ -1552,7 +1558,7 @@ class NativeTurnRuntime:
                       "Inspect the specific error and any suggested alternatives in the receipt. Select a materially "
                       "different action supported by what you already observed. A guessed input is not evidence. "
                       "If one path is blocked, continue other requested work that is still possible."
-                      if repeated_failure else
+                      if repeated_failures else
                       "Respond to the caller's actual subject in your own voice. Finish the thought and leave a pause. "
                       "Your previous reply contained unrelated commentary, unsupported claims or a service invitation. "
                       "Give a substantive answer from the current evidence and your selected personality."
@@ -1561,6 +1567,17 @@ class NativeTurnRuntime:
                       "Use any permitted method that can advance the request. Investigate uncertainty or a failed attempt, "
                       "and give final speech when you have a supported answer or a specific unresolved blocker."
                       if reason == "response did not establish completion using available capabilities" else COPY_REPAIR)
+            if continued_task and attempt and repeated_failures:
+                offered = {tool["function"]["name"] for tool in tools} - repeated_failures.keys()
+                for name, failure in repeated_failures.items():
+                    alternatives = failure.get("alternative_tools")
+                    if (failure["retry_mode"] == "change_capability" and isinstance(alternatives, list)
+                            and any(isinstance(other, str) and other in offered for other in alternatives)):
+                        withheld_tools.add(name)
+                if withheld_tools:
+                    tools = [tool for tool in tools if tool["function"]["name"] not in withheld_tools]
+                    repair += (" The repeated capability is temporarily unavailable for this draft. "
+                               "Use the remaining tools to advance the request, or report what is still unresolved.")
             prompt, index = _with_system_notice(history, audio_index, guidance + "\n" + repair)
         return None
 

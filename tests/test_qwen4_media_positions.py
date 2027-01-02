@@ -7,11 +7,42 @@ import pytest
 
 from training_suite.models import qwen4_video_backplane
 from training_suite.models.native_turn import NativeAssistantFormatError
-from training_suite.models.qwen4_audio_backplane import Qwen4AudioBackplane, Qwen4AudioInput, Qwen4SystemPrefixCache
+from training_suite.models.qwen4_audio_backplane import (
+    Qwen4AudioBackplane, Qwen4AudioInput, Qwen4SystemPrefixCache, _AssistantCodecTokenizer,
+)
 from training_suite.training.feature_alignment import fit_affine_ridge
 
 
 torch = pytest.importorskip("torch")
+
+
+@pytest.mark.parametrize(("body", "expected"), [
+    (
+        "\n<function=terminal_session>\n<parameter=action>read\n</parameter>\n"
+        "<parameter=handle>\nterminal-one\n</parameter>\n</function>\n",
+        "\n<function=terminal_session>\n<parameter=action>\nread\n</parameter>\n"
+        "<parameter=handle>\nterminal-one\n</parameter>\n</function>\n",
+    ),
+    (
+        "\n<function=shell>\n<parameter=command>\n  echo hello\n  echo world\n</parameter>\n</function>\n",
+        "\n<function=shell>\n<parameter=command>\n  echo hello\n  echo world\n</parameter>\n</function>\n",
+    ),
+    (
+        "\n<function=terminal_session>\n<parameter=action>read\n"
+        "<parameter=handle>\nterminal-one\n</parameter>\n</function>\n",
+        "\n<function=terminal_session>\n<parameter=action>read\n"
+        "<parameter=handle>\nterminal-one\n</parameter>\n</function>\n",
+    ),
+])
+def test_assistant_codec_accepts_inline_parameter_values_without_reencoding(body, expected):
+    ids = [51, 52]
+
+    def decode(actual):
+        assert actual is ids
+        return body
+
+    tokenizer = _AssistantCodecTokenizer(SimpleNamespace(decode=decode))
+    assert tokenizer.decode(ids) == expected
 
 
 def test_qwen4_system_prefix_hit_preserves_projected_suffix_and_snapshot():

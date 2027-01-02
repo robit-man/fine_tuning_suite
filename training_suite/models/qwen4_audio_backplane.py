@@ -6,6 +6,7 @@ import contextvars
 import json
 import hashlib
 import importlib
+import re
 from collections import OrderedDict
 from concurrent.futures import CancelledError, TimeoutError as FutureTimeout
 from contextlib import contextmanager
@@ -387,6 +388,45 @@ def verified_qwen4_codec(snapshot: Path, *, tokenizer_sha256: str, encoder_sha25
     tokenizer = tokenizer_class.from_pretrained(snapshot, local_files_only=True)
     codec = importlib.import_module(type(tokenizer).__module__.rsplit(".", 1)[0] + ".encoding_qwen4")
     return tokenizer, codec
+
+
+_TOOL_FUNCTION_BODY = re.compile(
+    r"\r?\n<function=[A-Za-z0-9_.-]+>\r?\n(?P<body>.*?)</function>\r?\n", re.DOTALL
+)
+_TOOL_PARAMETER_BODY = re.compile(
+    r"\s*<parameter=[^<>\r\n]+>(?P<newline>\r?\n)?(?P<value>.*?)\r?\n</parameter>", re.DOTALL
+)
+
+
+class _AssistantCodecTokenizer:
+    """Keep native token boundaries and accept an inline parameter value."""
+
+    def __init__(self, tokenizer):
+        self.tokenizer = tokenizer
+
+    def tokenize_segment(self, *args, **kwargs):
+        return self.tokenizer.tokenize_segment(*args, **kwargs)
+
+    def decode(self, *args, **kwargs):
+        text = self.tokenizer.decode(*args, **kwargs)
+        function = _TOOL_FUNCTION_BODY.fullmatch(text)
+        if function is None:
+            return text
+        body = function["body"]
+        cursor = 0
+        insertions = []
+        while body[cursor:].strip():
+            parameter = _TOOL_PARAMETER_BODY.match(body, cursor)
+            if parameter is None:
+                return text
+            if parameter["newline"] is None:
+                if "\n<parameter=" in parameter["value"]:
+                    return text
+                insertions.append(function.start("body") + parameter.start("value"))
+            cursor = parameter.end()
+        for position in reversed(insertions):
+            text = text[:position] + "\n" + text[position:]
+        return text
 
 
 class Qwen4AudioBackplane:
@@ -1022,7 +1062,7 @@ class Qwen4AudioBackplane:
         if not finished:
             raise RuntimeError("Qwen4 exhausted the token budget before finishing the turn")
         try:
-            decoded = self.parse_assistant_ids(tokens, self.tokenizer)
+            decoded = self.parse_assistant_ids(tokens, _AssistantCodecTokenizer(self.tokenizer))
             calls = tuple(_tool_call(call, "arguments") for call in decoded["tool_calls"])
         except ValueError as exc:
             raise NativeAssistantFormatError("native assistant reply did not match its response format") from exc

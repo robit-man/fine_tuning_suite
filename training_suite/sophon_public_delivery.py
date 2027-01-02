@@ -63,6 +63,7 @@ PUBLIC_TASK_CONTINUATION_POLICY = (
     "to resolve references in the current request. Judge progress from the matched operation and its actual outcome. "
     "Return act when the proposed native actions advance a remaining part of the request while the speech should stay private. "
     "Return speak for relevant public speech with valid actions, including an honest result or verified blocker. "
+    "A reply may report verified findings and plainly state which parts remain unresolved. "
     "A durable task receipt also supports a brief acknowledgment of a queued or running handoff. "
     "Plans and attempted actions are insufficient evidence of completion. Return revise for an unsupported claim, "
     "an unnecessary repetition or an unrelated action. Return exactly one decision word: speak, act, or revise."
@@ -196,9 +197,17 @@ def public_delivery_prompt(history, audio_index, heard, text, calls, phase, alre
         from sophon_harness.context_compaction import receipt_previews
 
         policy = PUBLIC_TASK_CONTINUATION_POLICY
+        steps = receipt_previews(history[audio_index + 1:], full_result_limit=550,
+                                 call_limit=360, result_limit=400)
+        selected = steps[-4:]
+        # A burst of failures can otherwise hide every verified observation
+        # from the reviewer of an honest partial result.
+        if not any(step["status"] == "ok" for step in selected):
+            previous_success = next((step for step in reversed(steps[:-4]) if step["status"] == "ok"), None)
+            if previous_success is not None:
+                selected = [previous_success, *selected[-3:]]
         receipts = [{"name": step["tool"], "call": step["call"], "status": step["status"], "result": step["result"]}
-                    for step in receipt_previews(history[audio_index + 1:], full_result_limit=550,
-                                                 call_limit=360, result_limit=400)[-4:]]
+                    for step in selected]
     evidence = {
         "latest_speech": heard,
         "device_local_clock": local_clock_observation(),

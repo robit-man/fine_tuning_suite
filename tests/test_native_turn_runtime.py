@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
+import json
 from threading import Event, current_thread
 from types import SimpleNamespace
 
@@ -371,6 +372,32 @@ def test_recent_room_exchange_keeps_native_preparation_private_until_reviewed():
     ))
     assert prepared.is_set()
     assert result == [NativeAssistantTurn("", (), disposition="ignored")]
+
+
+def test_task_delivery_review_keeps_current_success_before_a_run_of_failures():
+    observed = []
+
+    class Backplane:
+        def review_live_delivery(self, messages, **_options):
+            observed.extend(json.loads(messages[-1]["content"])["current_tool_results"])
+            return "speak"
+
+    def receipt(name, status, data):
+        content = json.dumps({"status": status, "data": data})
+        return {"role": "tool", "name": name, "tool_call_id": name, "content": content}
+
+    heard = "Check the listener count and recent errors."
+    history = [receipt("old", "ok", {"listeners": 10}), {"role": "user", "content": heard},
+               receipt("listeners", "ok", {"listeners": 3})]
+    history.extend(receipt(f"logs-{attempt}", "error", {"error": "deadline"}) for attempt in range(5))
+    runtime = NativeTurnRuntime(Backplane())
+    result = runtime._review_live_delivery(history, SimpleNamespace(user_text=heard), 1,
+                                           "Three listeners. The log check timed out.", (),
+                                           "task_continuation", Event(), None)
+
+    assert result == "speak"
+    assert [item["name"] for item in observed] == ["listeners", "logs-2", "logs-3", "logs-4"]
+    assert observed[0]["result"] == {"listeners": 3}
 
 
 @pytest.mark.parametrize("verdict", ["act", "quiet", "unaddressed", "defer"])

@@ -756,11 +756,28 @@ class NativeTurnRuntime:
                     return None
 
                 stream_acoustic = getattr(self.backplane, "complete_direct_acoustic_turn", None)
+                prefer_recognized = getattr(self.backplane, "prefer_recognized_live_turn", None)
+                prefetch = getattr(self.backplane, "begin_live_recognition", None)
+                recognized_route = False
                 if (round_index == 0 and conversation_disposition and media is not None and speak
+                        and callable(prefer_recognized) and callable(prefetch) and prefer_recognized(media)):
+                    if preparing:
+                        return
+                    if review_address and not cancel.is_set():
+                        prefetch(media, cancel)
+                        admission = address_verdict()
+                        if live_delivery_heard(media) and not cancel.is_set():
+                            recognized_route = True
+                            if activity_observer is not None:
+                                activity_observer(event="public_delivery_recognized_turn", stage="admission", decision=admission)
+
+                if recognized_route:
+                    turn = (regenerate_latest_speech() if admission == "addressed" else
+                            NativeAssistantTurn("", (), disposition="ignored"))
+                elif (round_index == 0 and conversation_disposition and media is not None and speak
                         and getattr(self.backplane, "direct_acoustic_streaming", False)
                         and (review_delivery or not self._recent_room_speech) and callable(stream_acoustic)
                         and callable(getattr(self.speech, "continuing_frames", None))):
-                    prefetch = getattr(self.backplane, "begin_live_recognition", None)
                     if review_address and callable(prefetch):
                         prefetch(media, cancel)
                     if (getattr(media, "transcript_future", None) is not None

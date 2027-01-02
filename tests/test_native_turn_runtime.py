@@ -528,6 +528,60 @@ def test_live_admission_uses_recognition_while_the_native_draft_is_pending():
     assert events == [NativeAssistantTurn(reply, ()), NativeSpeechFrame(bytes((1, 0)))]
 
 
+def test_recognized_turn_under_pressure_retains_tools_without_drafting_audio():
+    from concurrent.futures import Future
+
+    hearing = "What's the weather in Seattle?"
+    reply = "It is clear in Seattle."
+    call = NativeToolCall("under-pressure", "weather", {"city": "Seattle"})
+    dispatched = []
+
+    class Backplane:
+        live_public_delivery_review = True
+        direct_acoustic_streaming = True
+
+        def prefer_recognized_live_turn(self, _media):
+            return True
+
+        def begin_live_recognition(self, media, _cancel):
+            media.reference_recognition = Future()
+            media.reference_recognition.set_result(hearing)
+
+        def complete_direct_acoustic_turn(self, *_args, **_options):
+            pytest.fail("A constrained recognized turn must not draft the same audio")
+
+        def complete_admitted_live_text(self, _history, heard, tools, *_args):
+            assert heard == hearing and tools == _DEFINITIONS
+            return NativeAssistantTurn("", (call,))
+
+        def complete_turn(self, history, **_options):
+            assert history[-1]["role"] == "tool"
+            return NativeAssistantTurn(reply, ())
+
+        def review_live_address(self, _messages, *, heard, **_options):
+            assert heard == hearing
+            return "addressed"
+
+        def review_live_delivery(self, *_args, **_options):
+            return "speak"
+
+    class Speech:
+        def frames(self, text, *_args, **_options):
+            assert text == reply
+            yield bytes((1, 0))
+
+    def dispatch(proposal, _cancelled):
+        dispatched.append(proposal)
+        return NativeToolResult(proposal, "ok", {"forecast": "clear"})
+
+    events = list(NativeTurnRuntime(Backplane(), Speech(), speak_tool_prefaces=False).run_committed_turn(
+        [{"role": "user", "content": ""}], media=SimpleNamespace(reference_recognition=None),
+        tools=_DEFINITIONS, dispatch=dispatch, conversation_disposition=True,
+    ))
+    assert dispatched == [call]
+    assert events[-2:] == [NativeAssistantTurn(reply, ()), NativeSpeechFrame(bytes((1, 0)))]
+
+
 def test_task_delivery_review_keeps_current_success_before_a_run_of_failures():
     observed = []
 
